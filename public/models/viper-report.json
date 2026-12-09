@@ -1,0 +1,12 @@
+{
+  "file": "public/models/viper.glb",
+  "bytes": 1179856,
+  "megabytes": 1.13,
+  "triangles": 129154,
+  "materials": 2,
+  "meshes": [
+    "Cloth_mesh",
+    "Trim_mesh"
+  ],
+  "textures": 2
+}

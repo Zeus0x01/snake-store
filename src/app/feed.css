@@ -1,0 +1,562 @@
+﻿/* ============================================================
+   HOME 3D FEED â€” persistent canvas behind the hero + product slides
+   ============================================================ */
+
+.scroller {
+  position: relative;
+  z-index: 2;
+}
+
+/* hide the old photos only after the model is actually ready */
+.hero-photo {
+  transition: opacity 0.55s ease, visibility 0.55s ease;
+}
+
+/* readability scrim over the model, under the slide content */
+.slide::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent 0%, transparent 24%, transparent 48%, rgba(251,248,241, 0.84) 100%);
+}
+
+@media (max-width: 899px) {
+  .slide::after {
+    background: linear-gradient(180deg, transparent 0%, transparent 22%, transparent 38%, rgba(251,248,241, 0.88) 56%, #FBF8F1 100%);
+  }
+}
+
+.slide-head {
+  z-index: 5;
+}
+
+.slide-info,
+.media {
+  position: relative;
+  z-index: 2;
+}
+
+@media (max-width: 899px) {
+  .slide-head {
+    position: relative;
+    z-index: 2;
+  }
+}
+
+/* cross-slide motion */
+.slide .slide-head,
+.slide .slide-info {
+  transition: opacity 0.55s ease, transform 0.65s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.slide:not(.active) .slide-head {
+  opacity: 0.55;
+}
+
+.slide:not(.active) .slide-info {
+  opacity: 0.35;
+  transform: translateY(12px);
+}
+
+.slide.active .slide-head,
+.slide.active .slide-info {
+  opacity: 1;
+  transform: none;
+}
+
+/* progress HUD */
+.feed-progress {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 42;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 9px;
+  border: 1px solid rgba(23,18,8, 0.16);
+  background: rgba(251,248,241, 0.78);
+  direction: ltr;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.45s ease, visibility 0.45s ease;
+}
+
+.feed-progress[data-visible="true"] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.feed-progress-count,
+.feed-progress-label {
+  font-family: var(--mono);
+  font-size: 7.5px;
+  letter-spacing: 0.16em;
+  color: var(--steel);
+  white-space: nowrap;
+}
+
+.feed-progress-label {
+  color: var(--verm);
+}
+
+.feed-progress-bars {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.feed-progress-bars button {
+  width: 13px;
+  height: 2px;
+  padding: 0;
+  border: 0;
+  background: rgba(23,18,8, 0.24);
+  cursor: pointer;
+  transition: width 0.3s ease, background 0.3s ease;
+}
+
+.feed-progress-bars button.active {
+  width: 24px;
+  background: var(--verm);
+}
+
+.feed-progress-bars button:focus-visible {
+  outline: 1px solid var(--verm);
+  outline-offset: 3px;
+}
+
+/* end card */
+.feed-end {
+  position: relative;
+  height: 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 84px 22px calc(32px + env(safe-area-inset-bottom));
+  background:
+    radial-gradient(70% 58% at 50% 42%, rgba(23,18,8, 0.07), transparent 70%),
+    #FBF8F1;
+}
+
+.feed-end-word {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-family: var(--display);
+  font-size: 44vw;
+  line-height: 0.7;
+  letter-spacing: -0.09em;
+  color: transparent;
+  -webkit-text-stroke: 1px rgba(23,18,8, 0.1);
+  pointer-events: none;
+  user-select: none;
+}
+
+.feed-end-inner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  max-width: 640px;
+  text-align: center;
+}
+
+.feed-end-kicker {
+  color: var(--verm);
+}
+
+.feed-end h2 {
+  margin: 0;
+  font-family: var(--sans);
+  font-weight: 800;
+  font-size: clamp(40px, 10.4vw, 62px);
+  line-height: 0.98;
+  letter-spacing: -0.03em;
+}
+
+.feed-end p {
+  margin: 0;
+  max-width: 34ch;
+  color: var(--steel);
+  font-size: 12.5px;
+  line-height: 1.9;
+}
+
+.feed-end-cta {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 15px 26px;
+  border: 1px solid var(--bone);
+  color: var(--bone);
+  text-decoration: none;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  transition: background 0.25s ease, color 0.25s ease;
+}
+
+.feed-end-cta i {
+  font-style: normal;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.feed-end-cta:active,
+.feed-end-cta:hover {
+  background: var(--bone);
+  color: var(--void);
+}
+
+.feed-end-note {
+  margin-top: 8px;
+  font-size: 7.5px;
+  letter-spacing: 0.16em;
+  color: var(--steel);
+}
+
+@media (min-width: 900px) {
+  .slide::after {
+    background: linear-gradient(180deg, transparent 0%, transparent 34%, transparent 62%, rgba(251,248,241, 0.58) 100%);
+  }
+
+  .slide {
+    gap: 40px;
+  }
+
+  .feed-progress {
+    top: 82px;
+    gap: 11px;
+    padding: 7px 11px;
+  }
+
+  .feed-progress-count,
+  .feed-progress-label {
+    font-size: 8px;
+  }
+
+  .feed-end {
+    padding: 116px 44px 42px;
+  }
+
+  .feed-end-word {
+    font-size: 31vw;
+  }
+
+  .feed-end h2 {
+    font-size: clamp(64px, 7.2vw, 116px);
+  }
+
+  .feed-end p {
+    font-size: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feed-3d,
+  .feed-progress,
+  .hero-photo,
+  .slide .spin,
+  .slide .slide-head,
+  .slide .slide-info,
+  .feed-drag-hint {
+    transition: none;
+  }
+}
+@media (min-width: 900px) {
+
+  .hero-photo {
+    width: min(60vw, 780px);
+    height: 84vh;
+  }
+}
+
+@media (max-width: 899px) {
+  .slide {
+    padding-bottom: 270px;
+  }
+}
+
+.ap-img {
+  width: 100%;
+  height: 160px;
+  object-fit: cover;
+  display: block;
+  margin-bottom: 10px;
+  background: var(--void);
+}
+
+@media (min-width: 900px) {
+  .ap-img {
+    height: 190px;
+  }
+}
+
+.swatch{width:16px;height:16px;border-radius:50%;border:1px solid var(--line);padding:0;cursor:pointer;flex:0 0 auto}
+.swatch[aria-pressed="true"]{outline:2px solid var(--verm);outline-offset:2px}
+.variant-swatches .swatch{width:22px;height:22px}
+
+/* ============================================================
+   GLB FEED — persistent canvas behind hero + slides (white theme)
+   ============================================================ */
+
+.feed-3d {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: min(100vw, 480px);
+  transform: translateX(-50%);
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.3s ease, visibility 0.3s ease;
+  background: #FBF8F1;
+}
+
+.feed-3d[data-visible="true"] {
+  opacity: 1;
+  visibility: visible;
+}
+
+.feed-3d::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: none;
+}
+
+.feed-3d-halo {
+  display: none;
+}
+
+.feed-3d-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+
+.feed-3d[data-ready="true"] .feed-3d-canvas {
+  opacity: 1;
+}
+
+.feed-canvas-inner {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+}
+
+.hero-photo {
+  transition: opacity 0.55s ease, visibility 0.55s ease;
+}
+
+.app[data-feed-3d="loading"] .hero-photo,
+.app[data-feed-3d="on"] .hero-photo {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.app[data-feed-3d="loading"] .slide .spin,
+.app[data-feed-3d="loading"] .slide .hint,
+.app[data-feed-3d="loading"] .slide [data-detail],
+.app[data-feed-3d="on"] .slide .spin,
+.app[data-feed-3d="on"] .slide .hint,
+.app[data-feed-3d="on"] .slide [data-detail] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.slide .spin {
+  transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.feed-drag {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  touch-action: pan-y;
+  cursor: grab;
+}
+
+.feed-drag:active {
+  cursor: grabbing;
+}
+
+.feed-drag-hero {
+  z-index: 2;
+}
+
+.app[data-feed-3d="off"] .feed-drag {
+  display: none;
+}
+
+.feed-drag-hint {
+  position: absolute;
+  inset-inline-end: 10px;
+  bottom: 8px;
+  z-index: 4;
+  font-family: var(--mono);
+  font-size: 7.5px;
+  letter-spacing: 0.16em;
+  color: var(--steel);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.app[data-feed-3d="on"] .feed-drag-hint {
+  opacity: 1;
+}
+
+@media (min-width: 900px) {
+  .feed-3d {
+    left: 0;
+    width: 100vw;
+    transform: none;
+    background: #FBF8F1;
+  }
+
+  .feed-3d::after {
+    background: none;
+  }
+}
+
+/* restored scroll-chrome fixes (were between reduced-motion and lens section) */
+.hero-stage::after,
+.slide {
+  background: none;
+}
+
+.allpieces {
+  scroll-snap-align: start;
+}
+
+.top {
+  padding-bottom: 20px;
+  background: linear-gradient(180deg, rgba(251, 248, 241, 0.95) 0%, rgba(251, 248, 241, 0.82) 45%, rgba(251, 248, 241, 0) 100%);
+}
+
+@media (max-width: 899px) {
+  .snake-path,
+  .scroll-progress {
+    left: 50%;
+    right: auto;
+    width: min(100vw, 480px);
+    transform: translateX(-50%);
+  }
+
+  .sticky-cta {
+    left: 50%;
+    right: auto;
+    width: min(100vw, 480px);
+    transform: translateX(-50%) translateY(100%);
+  }
+
+  .sticky-cta.show {
+    transform: translateX(-50%);
+  }
+
+  .back-top {
+    right: calc((100vw - min(100vw, 480px)) / 2 + 12px);
+  }
+}
+
+@media (max-width: 520px) {
+  .feed-progress {
+    top: 68px;
+    gap: 6px;
+    padding: 5px 7px;
+  }
+
+  .feed-progress-bars button {
+    width: 9px;
+  }
+
+  .feed-progress-bars button.active {
+    width: 16px;
+  }
+
+  .feed-progress-count,
+  .feed-progress-label {
+    font-size: 6.5px;
+  }
+}
+
+@media (min-width: 900px) {
+  .bar .sizeguide-btn {
+    width: auto;
+    flex: 0 0 auto;
+    margin-bottom: 0;
+    padding: 11px 14px;
+    white-space: nowrap;
+  }
+
+  .bar .sizes {
+    flex: 1 1 230px;
+    min-width: 210px;
+  }
+
+  .bar .size {
+    min-width: 50px;
+  }
+}
+
+.media::before { background: none; }
+
+
+body .hero-stage::after { background: none; }
+
+
+body .hero-stage::before { background: none; }
+
+
+.slide-info p {
+  color: var(--bone);
+  opacity: 0.78;
+  font-size: 12.5px;
+}
+
+.slide-care {
+  font-size: 10px;
+  color: var(--bone);
+  opacity: 0.65;
+}
+
+@media (max-width: 899px) {
+  .slide-variants {
+    display: none;
+  }
+}
+
+@media (min-width: 900px) {
+  .slide-info p {
+    font-size: 14px;
+  }
+}
+
+.hero,
+.slide,
+.mf,
+.foot,
+.feed-end {
+  scroll-snap-stop: normal;
+}

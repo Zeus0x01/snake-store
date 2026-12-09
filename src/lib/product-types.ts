@@ -1,0 +1,22 @@
+export type PublicProduct = {
+  id: string;
+  slug: string;
+  name: string;
+  nameAr: string;
+  type: string;
+  code: string;
+  sizeLabel: string;
+  sub: string;
+  blurb: string;
+  price: number;
+  color: string;
+  accent: string;
+  badge: string;
+  hot: boolean;
+  care: string;
+  images: string[];
+  frames: string[];
+  variants: string[];
+  sizes: string[];
+  stock: Record<string, number>;
+};

@@ -1,0 +1,70 @@
+{
+ "file": "public\\models\\chocolate-zip-set.glb",
+ "bytes": 64144,
+ "megabytes": 0.064,
+ "triangles": 12965,
+ "meshes": [
+  {
+   "name": "top",
+   "triangles": 4056
+  },
+  {
+   "name": "trousers",
+   "triangles": 8909
+  }
+ ],
+ "mesh_count": 2,
+ "materials": [
+  {
+   "name": "M_ChocolateJersey",
+   "baseColorFactor": [
+    0.04817182570695877,
+    0.019382361322641373,
+    0.015208514407277107,
+    1
+   ],
+   "metallicFactor": 0,
+   "roughnessFactor": 0.9200000166893005,
+   "hasBaseColorTexture": false
+  },
+  {
+   "name": "M_ZipperMetal",
+   "baseColorFactor": [
+    0.4564110338687897,
+    0.4564110338687897,
+    0.48514994978904724,
+    1
+   ],
+   "metallicFactor": null,
+   "roughnessFactor": 0.3499999940395355,
+   "hasBaseColorTexture": false
+  }
+ ],
+ "material_count": 2,
+ "textures": 0,
+ "images": 0,
+ "extensionsUsed": [
+  "EXT_meshopt_compression",
+  "KHR_materials_sheen",
+  "KHR_mesh_quantization"
+ ],
+ "bounds_m": {
+  "min": [
+   -0.527,
+   0.002,
+   -0.099
+  ],
+  "max": [
+   0.527,
+   1.682,
+   0.283
+  ],
+  "dims": [
+   1.054,
+   1.68,
+   0.382
+  ],
+  "note": "dequantized world bounds via Blender re-import; verifier accessor bounds are int16-quantized under meshopt"
+ },
+ "errors": []
+}
