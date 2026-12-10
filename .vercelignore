@@ -1,0 +1,18 @@
+# keep the deployment upload small and store-only
+assets/
+GLTF.zip
+.cache/
+.superpowers/
+_rejected/
+site/
+tools/shots/
+tools/__pycache__/
+dev.db
+dev.db-journal
+.next/
+node_modules/
+.env.local
+*.log
+brand-font-test.ttf
+design-*.png
+shot-home.png
