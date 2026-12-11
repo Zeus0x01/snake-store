@@ -37,3 +37,5 @@ Thumbs.db
 .superpowers/
 _rejected/
 
+.vercel
+.env*

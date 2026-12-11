@@ -560,3 +560,56 @@ body .hero-stage::before { background: none; }
 .feed-end {
   scroll-snap-stop: normal;
 }
+
+/* ---------- editorial home sections ---------- */
+.ed-campaign{position:relative;overflow:hidden;border-top:1px solid var(--line)}
+.ed-campaign>img{width:100%;height:min(78vh,720px);object-fit:cover;display:block}
+.ed-campaign-body{position:absolute;inset-inline:0;bottom:0;padding:26px 22px calc(26px + env(safe-area-inset-bottom));background:linear-gradient(180deg,transparent,rgba(251,248,241,.94) 55%)}
+.ed-campaign-body h2{font-family:var(--display);font-size:clamp(36px,8vw,84px);line-height:.9;letter-spacing:-.04em;margin:8px 0 10px}
+.ed-campaign-body p{color:var(--steel);font-size:13px;line-height:1.9;max-width:44ch;margin:0 0 16px}
+.ed-cta{display:inline-flex;align-items:center;gap:10px;padding:13px 22px;border:1px solid var(--bone);background:var(--bone);color:var(--void);text-decoration:none;font-size:12px;font-weight:700;cursor:pointer}
+.ed-cta i{font-style:normal;font-family:var(--mono)}
+.ed-details{display:grid;grid-template-columns:1fr;gap:0;border-top:1px solid var(--line)}
+.ed-details-img img{width:100%;height:320px;object-fit:cover;display:block}
+.ed-details-body{padding:26px 22px 30px}
+.ed-details-body h2{font-family:var(--display);font-size:clamp(30px,6vw,52px);margin:10px 0 16px;letter-spacing:-.03em}
+.ed-specs{list-style:none;margin:0 0 20px;padding:0;border-top:1px solid var(--line)}
+.ed-specs li{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:12px 0;border-bottom:1px solid var(--line)}
+.ed-specs b{font-family:var(--display);font-size:15px;white-space:nowrap}
+.ed-specs span{color:var(--steel);font-size:11.5px;text-align:end}
+.ed-head{display:flex;justify-content:space-between;gap:12px;padding:18px 22px;border-top:1px solid var(--line)}
+.ed-look{border-top:1px solid var(--line)}
+.ed-look-row{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:0 22px 22px}
+.ed-look-card{border:1px solid var(--line);text-decoration:none;color:inherit;display:block}
+.ed-look-card img{width:100%;height:180px;object-fit:cover;display:block}
+.ed-look-card span{display:flex;justify-content:space-between;gap:10px;padding:10px 12px;font-size:12px}
+.ed-look-card em{font-style:normal;color:var(--verm);font-family:var(--mono);font-size:10px;white-space:nowrap}
+.ed-look-plus{position:absolute;left:50%;top:86px;transform:translateX(-50%);width:30px;height:30px;border-radius:50%;background:var(--bone);color:var(--void);display:grid;place-items:center;font-size:16px;z-index:2}
+.ed-community{border-top:1px solid var(--line)}
+.ed-community-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:0 22px}
+.ed-community-grid a{display:block;overflow:hidden}
+.ed-community-grid img{width:100%;height:130px;object-fit:cover;display:block;transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+.ed-community-grid a:hover img{transform:scale(1.06)}
+.ed-community-note{padding:14px 22px 24px;color:var(--steel);font-size:12px;line-height:1.9;margin:0}
+.ed-community-note a{color:var(--verm)}
+.ed-newsletter{padding:34px 22px 40px;border-top:1px solid var(--line);text-align:center}
+.ed-newsletter h2{font-family:var(--display);font-size:clamp(32px,7vw,56px);margin:10px 0 8px;letter-spacing:-.03em}
+.ed-newsletter p{color:var(--steel);font-size:12.5px;line-height:1.9;margin:0 auto 18px;max-width:40ch}
+.ed-newsletter-form{display:flex;gap:8px;max-width:520px;margin:0 auto;position:relative}
+.ed-newsletter-form .st-input{flex:1;text-align:end}
+.ed-newsletter-form .ed-cta{flex:0 0 auto}
+.ed-newsletter-msg{margin:14px auto 0 !important;color:var(--verm) !important}
+.ed-newsletter-msg--error{color:var(--verm) !important}
+@media (min-width:900px){
+  .ed-campaign-body{padding:44px}
+  .ed-details{grid-template-columns:1.05fr .95fr}
+  .ed-details-img img{height:100%;min-height:420px}
+  .ed-details-body{padding:44px}
+  .ed-head{padding:22px 44px}
+  .ed-look-row{padding:0 44px 26px;gap:16px}
+  .ed-look-card img{height:260px}
+  .ed-community-grid{padding:0 44px;gap:12px}
+  .ed-community-grid img{height:200px}
+  .ed-community-note{padding:16px 44px 30px}
+  .ed-newsletter{padding:56px 44px 64px}
+}

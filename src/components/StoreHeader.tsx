@@ -32,6 +32,19 @@ export default function StoreHeader() {
           <Link href="/shop" aria-current={path === '/shop' ? 'page' : undefined}>
             SHOP
           </Link>
+          <Link
+            href="/lookbook"
+            className="st-nav-extra"
+            aria-current={path?.startsWith('/lookbook') ? 'page' : undefined}
+          >
+            LOOKBOOK
+          </Link>
+          <Link href="/about" className="st-nav-extra" aria-current={path === '/about' ? 'page' : undefined}>
+            ABOUT
+          </Link>
+          <Link href="/track-order" aria-current={path === '/track-order' ? 'page' : undefined}>
+            TRACK
+          </Link>
           <Link href="/wishlist" aria-current={path === '/wishlist' ? 'page' : undefined}>
             WISHLIST
             {wishCount > 0 && <span className="st-cart-count">{wishCount}</span>}

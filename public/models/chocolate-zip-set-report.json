@@ -1,68 +1,99 @@
 {
  "file": "public\\models\\chocolate-zip-set.glb",
- "bytes": 64144,
- "megabytes": 0.064,
- "triangles": 12965,
+ "bytes": 829336,
+ "megabytes": 0.829,
+ "triangles": 44974,
  "meshes": [
   {
+   "name": "shoes.001",
+   "triangles": 284
+  },
+  {
    "name": "top",
-   "triangles": 4056
+   "triangles": 17472
   },
   {
    "name": "trousers",
-   "triangles": 8909
+   "triangles": 27218
   }
  ],
- "mesh_count": 2,
+ "mesh_count": 3,
  "materials": [
   {
-   "name": "M_ChocolateJersey",
+   "name": "M_BlackShoes",
    "baseColorFactor": [
-    0.04817182570695877,
-    0.019382361322641373,
-    0.015208514407277107,
+    0.006048833020031452,
+    0.006048833020031452,
+    0.006995410192757845,
     1
    ],
    "metallicFactor": 0,
-   "roughnessFactor": 0.9200000166893005,
+   "roughnessFactor": 0.550000011920929,
    "hasBaseColorTexture": false
+  },
+  {
+   "name": "M_ChocolateJersey",
+   "baseColorFactor": null,
+   "metallicFactor": 0,
+   "roughnessFactor": null,
+   "hasBaseColorTexture": true
   },
   {
    "name": "M_ZipperMetal",
    "baseColorFactor": [
-    0.4564110338687897,
-    0.4564110338687897,
-    0.48514994978904724,
+    0.4019777774810791,
+    0.4019777774810791,
+    0.42869049310684204,
     1
    ],
-   "metallicFactor": null,
-   "roughnessFactor": 0.3499999940395355,
+   "metallicFactor": 0.3499999940395355,
+   "roughnessFactor": 0.5,
    "hasBaseColorTexture": false
+  },
+  {
+   "name": "M_WhiteUnderlayer",
+   "baseColorFactor": [
+    0.8307698965072632,
+    0.8307698965072632,
+    0.7912979125976562,
+    1
+   ],
+   "metallicFactor": 0,
+   "roughnessFactor": 0.8999999761581421,
+   "hasBaseColorTexture": false
+  },
+  {
+   "name": "M_MiltonTrousers",
+   "baseColorFactor": null,
+   "metallicFactor": 0,
+   "roughnessFactor": null,
+   "hasBaseColorTexture": true
   }
  ],
- "material_count": 2,
- "textures": 0,
- "images": 0,
+ "material_count": 5,
+ "textures": 6,
+ "images": 6,
  "extensionsUsed": [
   "EXT_meshopt_compression",
+  "EXT_texture_webp",
   "KHR_materials_sheen",
   "KHR_mesh_quantization"
  ],
  "bounds_m": {
   "min": [
-   -0.527,
-   0.002,
-   -0.099
+   -0.322,
+   0.0,
+   -0.101
   ],
   "max": [
-   0.527,
-   1.682,
-   0.283
+   0.324,
+   1.701,
+   0.24
   ],
   "dims": [
-   1.054,
-   1.68,
-   0.382
+   0.646,
+   1.701,
+   0.341
   ],
   "note": "dequantized world bounds via Blender re-import; verifier accessor bounds are int16-quantized under meshopt"
  },

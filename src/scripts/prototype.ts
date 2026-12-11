@@ -1,12 +1,8 @@
 import { addToCart } from '@/lib/cart-client';
+import { SIZE_GUIDE } from '@/lib/size-guide';
 import type { PublicProduct } from '@/lib/product-types';
 
-const SIZE_GUIDE: Record<string, Record<string, string>> = {
-  HOODIE: { S: '54×68', M: '58×70', L: '62×72', XL: '66×74' },
-  TEE: { S: '50×68', M: '54×70', L: '58×72', XL: '62×74' },
-  LONGSLEEVE: { S: '50×68', M: '54×70', L: '58×72', XL: '62×74' },
-  'ZIP HOODIE': { M: '58×70', L: '62×72', XL: '66×74' },
-};
+
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const egp = (n: number) => n.toLocaleString('en-US') + ' EGP';

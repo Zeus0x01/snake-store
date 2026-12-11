@@ -274,6 +274,8 @@ export default function CheckoutForm({ cardEnabled }: { cardEnabled: boolean }) 
         <h2 className="st-h2">طلبك</h2>
         {lines.map((l) => (
           <div className="st-sum-row" key={`${l.productId}|${l.size}|${l.color || ''}`}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className="sum-thumb" src={l.image} alt="" />
             <span>
               {l.name} × {l.qty}
               <br />

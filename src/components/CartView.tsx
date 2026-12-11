@@ -37,7 +37,8 @@ export default function CartView() {
   }
 
   const subtotal = cartSubtotal(lines);
-  const free = subtotal >= Number(process.env.NEXT_PUBLIC_FREE_SHIPPING_OVER || 2500);
+  const freeOver = Number(process.env.NEXT_PUBLIC_FREE_SHIPPING_OVER || 2500);
+  const free = subtotal >= freeOver;
   const waUrl = whatsappOrderUrl(lines);
 
   return (
@@ -102,6 +103,12 @@ export default function CartView() {
 
       <aside className="st-summary">
         <h2 className="st-h2">الملخص</h2>
+        <div className="ship-progress" aria-hidden="true">
+          <span style={{ width: `${Math.min(100, (subtotal / freeOver) * 100)}%` }} />
+        </div>
+        <p className="st-note" style={{ marginTop: 0 }}>
+          {free ? 'الشحن مجاني على السلة دي.' : `باقي ${egp(freeOver - subtotal)} للشحن المجاني.`}
+        </p>
         <div className="st-sum-row">
           <span>الإجمالي الفرعي</span>
           <b>{egp(subtotal)}</b>

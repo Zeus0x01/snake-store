@@ -102,13 +102,21 @@ and exports. Reproduce the finish from the FashionCraft export:
   "$env:USERPROFILE\Documents\FashionCraft\chocolate-zip-set.glb" `
   "$env:TEMP\chocolate-zip-set-blender.glb"
 
-# 3. Web optimize (meshopt; keep top/trousers separate, no palette textures)
-& "node_modules\.bin\gltf-transform.cmd" optimize `
-  "$env:TEMP\chocolate-zip-set-blender.glb" `
+# 3. Blender realism pass (solidify, decimate, wrinkle displacement,
+#    2048 rib / 1024 milton texture sets, lofted shoes, weighted normals)
+& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" --background `
+  --python tools/blender_realism.py -- `
   public\models\chocolate-zip-set.glb `
-  --compress meshopt --join false --palette false --texture-compress false
+  "$env:TEMP\chocolate-zip-set-realism.glb"
 
-# 4. Verify (accessor bounds are int16-quantized under meshopt; true world
+# 4. Web optimize (meshopt; keep top/trousers/shoes separate, no palette)
+& "node_modules\.bin\gltf-transform.cmd" optimize `
+  "$env:TEMP\chocolate-zip-set-realism.glb" `
+  public\models\chocolate-zip-set.glb `
+  --compress meshopt --join false --palette false --texture-compress webp `
+  --simplify-ratio 0.7 --simplify-lock-border true
+
+# 5. Verify (accessor bounds are int16-quantized under meshopt; true world
 #    bounds come from a Blender re-import — see report note)
 python tools/verify_glb.py public\models\chocolate-zip-set.glb `
   --json-report public\models\chocolate-zip-set-report.json
@@ -116,13 +124,27 @@ python tools/verify_glb.py public\models\chocolate-zip-set.glb `
 # View it live in Blender GUI:  tools/blender_open_live.py
 ```
 
-Result: 66 KB GLB, 13,159 triangles, two meshes (`top` 4,105 /
-`trousers` 9,054 incl. drawstring cords), two materials
-(`M_ChocolateJersey` shared cloth, `M_ZipperMetal`), no avatar geometry,
-1.67 m tall on the floor. The Blender pass also bends the sleeves down
-from FashionCraft's Rest pose, folds the collar top edge over at the
-front, suppresses the waist, flares the hem, and pleats/shirrs the
-trousers — see `tools/blender_photo_match.py`. Known deltas vs the reference photo: sleeves
+Result: 829 KB GLB, 44,974 triangles, three meshes (`top` 17,472 incl.
+zipper tube and white underlayer / `trousers` 27,218 incl. drawstring
+cords and metal tips / `shoes` 284 lofted black under the hems), five
+materials (`M_ChocolateJersey` with generated 2048 fine-rib
+shade+normal+roughness textures, `M_MiltonTrousers` with generated
+1024 milton textures, `M_ZipperMetal`, `M_WhiteUnderlayer`,
+`M_BlackShoes`), six embedded WebP textures, no avatar geometry,
+1.70 m tall on the floor. Asset QA: 0 non-manifold/boundary/loose
+verts on garment meshes (shoes have 12 boundary edges at the sole). Mesh density comes from a Blender SIMPLE
+subdivision of the 25 mm FashionCraft mesh (a 10 mm FashionCraft
+re-sim was blocked by OGC initial-intersection checks on the remeshed
+arrangement).
+The Blender pass also bends the sleeves down from FashionCraft's Rest
+pose (longer, over the wrist), lengthens and folds the collar top edge
+open at the front, suppresses the waist with princess seam grooves and
+a waist-seam groove, tucks the hem snug to the body, and pleats/shirrs
+the trousers — see `tools/blender_photo_match.py`. Note: final optimize
+uses `--texture-compress webp` (works on the file-backed byte PNGs the
+script generates now); Blender 5.3 generated-image pitfalls (pack() and
+pre-save colorspace tagging zero the pixels) are documented in
+`apply_rib_texture`. Known deltas vs the reference photo: sleeves
 keep FashionCraft's Rest-pose angle (pattern-level re-posing to
 arms-down fails placement in FashionCraft); the bottom zipper opening
 reads as teeth meeting at the hem (top opening is visible).

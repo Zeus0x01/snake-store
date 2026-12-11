@@ -15,6 +15,7 @@ export default function AddToCartPanel({ product }: { product: PublicProduct }) 
     fromUrl && product.sizes.includes(fromUrl) && (product.stock[fromUrl] ?? 0) > 0 ? fromUrl : null;
   const [size, setSize] = useState<string | null>(initial);
   const [color, setColor] = useState(product.variants?.[0] || '');
+  const [qty, setQty] = useState(1);
   const [error, setError] = useState('');
   const [added, setAdded] = useState(false);
 
@@ -35,7 +36,7 @@ export default function AddToCartPanel({ product }: { product: PublicProduct }) 
         price: product.price,
         image: product.frames[0] || product.images[0] || '/img/viper-hero.webp',
       },
-      1
+      qty
     );
     setAdded(true);
     if (go) {
@@ -97,6 +98,24 @@ export default function AddToCartPanel({ product }: { product: PublicProduct }) 
             </button>
           );
         })}
+      </div>
+
+      <div className="pdp-label">
+        <span>QTY — الكمية</span>
+        <span style={{ color: 'var(--steel)' }}>
+          <a className="st-link" href="/size-guide">
+            جدول المقاسات ↗
+          </a>
+        </span>
+      </div>
+      <div className="st-qty pdp-qty">
+        <button type="button" aria-label="قلل الكمية" onClick={() => setQty(Math.max(1, qty - 1))} disabled={qty <= 1}>
+          −
+        </button>
+        <span>{qty}</span>
+        <button type="button" aria-label="زود الكمية" onClick={() => setQty(Math.min(9, qty + 1))}>
+          +
+        </button>
       </div>
 
       {error && <div className="st-error">{error}</div>}

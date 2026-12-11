@@ -52,6 +52,12 @@ function Piece({ p, i }: { p: PublicProduct; i: number }) {
       <Link className="cat-media" href={`/product/${p.slug}`} aria-label={`${p.name} — التفاصيل`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={p.images[0] || p.frames[0]} alt={`${p.name} — ${p.sub}`} loading={i < 2 ? 'eager' : 'lazy'} />
+        {p.images[1] && (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className="cat-img-alt" src={p.images[1]} alt="" loading="lazy" aria-hidden="true" />
+          </>
+        )}
       </Link>
 
       <div className="cat-info">
@@ -115,16 +121,24 @@ function Piece({ p, i }: { p: PublicProduct; i: number }) {
 export default function ShopList({ products }: { products: PublicProduct[] }) {
   const [type, setType] = useState('all');
   const [sort, setSort] = useState<SortKey>('featured');
+  const [size, setSize] = useState('all');
+  const [color, setColor] = useState('');
+  const [inStock, setInStock] = useState(false);
 
   const types = useMemo(() => [...new Set(products.map((p) => p.type))], [products]);
+  const sizes = useMemo(() => [...new Set(products.flatMap((p) => p.sizes))], [products]);
+  const colors = useMemo(() => [...new Set(products.flatMap((p) => p.variants || []))], [products]);
 
   const visible = useMemo(() => {
-    const filtered = type === 'all' ? [...products] : products.filter((p) => p.type === type);
+    let filtered = type === 'all' ? [...products] : products.filter((p) => p.type === type);
+    if (size !== 'all') filtered = filtered.filter((p) => (p.stock[size] ?? 0) > 0);
+    if (color) filtered = filtered.filter((p) => (p.variants || []).includes(color));
+    if (inStock) filtered = filtered.filter((p) => p.sizes.some((s) => (p.stock[s] ?? 0) > 0));
     if (sort === 'price-asc') filtered.sort((a, b) => a.price - b.price);
     else if (sort === 'price-desc') filtered.sort((a, b) => b.price - a.price);
     else if (sort === 'name') filtered.sort((a, b) => a.name.localeCompare(b.name));
     return filtered;
-  }, [products, type, sort]);
+  }, [products, type, sort, size, color, inStock]);
 
   return (
     <>
@@ -149,6 +163,33 @@ export default function ShopList({ products }: { products: PublicProduct[] }) {
               {TYPE_LABELS[t] || t}
             </button>
           ))}
+        </div>
+        <div className="shop-filters">
+          <select className="st-select shop-select" value={size} onChange={(e) => setSize(e.target.value)} aria-label="فلترة بالمقاس">
+            <option value="all">كل المقاسات</option>
+            {sizes.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+          <div className="shop-colors" role="group" aria-label="فلترة باللون">
+            {colors.map((c) => (
+              <button
+                key={c}
+                type="button"
+                className="shop-color"
+                style={{ background: c }}
+                aria-pressed={color === c}
+                aria-label={`لون ${c}`}
+                title={c}
+                onClick={() => setColor(color === c ? '' : c)}
+              />
+            ))}
+          </div>
+          <label className="shop-stock">
+            <input type="checkbox" checked={inStock} onChange={(e) => setInStock(e.target.checked)} /> المتاح بس
+          </label>
         </div>
         <label className="shop-sort">
           <span className="st-label" style={{ margin: 0, display: 'inline' }}>

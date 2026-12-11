@@ -2,10 +2,13 @@
 
 import { useEffect } from 'react';
 import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
 
 export default function SnakeMotion() {
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    gsap.registerPlugin(ScrollTrigger);
 
     const ctx = gsap.context(() => {
       gsap.fromTo(
@@ -23,6 +26,20 @@ export default function SnakeMotion() {
         { y: -12, opacity: 0 },
         { y: 0, opacity: 1, duration: 0.7, ease: 'power2.out', stagger: 0.08, delay: 1.25 },
       );
+
+      gsap.utils.toArray<HTMLElement>('[data-reveal]').forEach((el) => {
+        gsap.fromTo(
+          el,
+          { y: 36, opacity: 0 },
+          {
+            y: 0,
+            opacity: 1,
+            duration: 0.85,
+            ease: 'power3.out',
+            scrollTrigger: { trigger: el, scroller: '#scroller', start: 'top 88%', once: true },
+          },
+        );
+      });
     });
 
     const onFeed = (event: Event) => {

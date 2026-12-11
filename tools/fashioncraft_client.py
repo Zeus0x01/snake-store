@@ -36,6 +36,7 @@ class FashionCraftClient:
         *,
         headless: bool = False,
         documents: str | None = None,
+        project: str | None = None,
         timeout_s: float = DEFAULT_TIMEOUT_S,
     ) -> None:
         args = [exe, "mcp"]
@@ -43,6 +44,8 @@ class FashionCraftClient:
             args.append("--headless")
             if documents:
                 args += ["--documents", documents]
+            if project:
+                args += ["--project", project]
         self._timeout_s = timeout_s
         self._next_id = 0
         self._lines: queue.Queue[str] = queue.Queue()

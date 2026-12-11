@@ -1,15 +1,57 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { init } from '@/scripts/prototype';
 import Feed3D from '@/components/feed/Feed3D';
 import SnakeMotion from '@/components/feed/SnakeMotion';
+import { egp } from '@/lib/money';
 import type { PublicProduct } from '@/lib/product-types';
 
 export default function Prototype({ products }: { products: PublicProduct[] }) {
+  const [nlEmail, setNlEmail] = useState('');
+  const [nlTrap, setNlTrap] = useState('');
+  const [nlState, setNlState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle');
+  const [nlMsg, setNlMsg] = useState('');
+
   useEffect(() => {
     init(products);
   }, [products]);
+
+  async function subscribe(e: FormEvent) {
+    e.preventDefault();
+    if (nlState === 'sending') return;
+    setNlState('sending');
+    setNlMsg('');
+    try {
+      const res = await fetch('/api/newsletter', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: nlEmail, company: nlTrap }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setNlState('error');
+        setNlMsg(data.error || 'حصلت مشكلة — جرّب تاني');
+        return;
+      }
+      setNlState('done');
+      setNlMsg('اتسجلت. هتوصلك أخبار الدروب الجاي قبل أي حد.');
+      setNlEmail('');
+    } catch {
+      setNlState('error');
+      setNlMsg('مش قادرين نوصل للسيرفر — جرّب تاني');
+    }
+  }
+
+  const bySlug = (slug: string) => products.find((p) => p.slug === slug);
+  const combos: [string, string][] = [
+    ['viper-hoodie', 'night-shift-tee'],
+    ['molt-hoodie', 'fang-longsleeve'],
+    ['cold-blood-tee', 'shed-zip'],
+  ];
+  const lookPairs = combos
+    .map(([a, b]) => [bySlug(a), bySlug(b)] as const)
+    .filter((pair): pair is [PublicProduct, PublicProduct] => !!pair[0] && !!pair[1]);
 
   const heroImage = products[0]?.images?.[0] || '/img/viper-hero.webp';
 
@@ -193,6 +235,125 @@ export default function Prototype({ products }: { products: PublicProduct[] }) {
             <span>PAY ON DELIVERY · 14 DAY EXCHANGE</span>
             <span>CAIRO · EG</span>
           </div>
+        </section>
+
+        <section className="ed-campaign" data-reveal aria-label="حملة DROP 01">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={products[0]?.images[0] || '/img/viper-hero.webp'} alt="حملة DROP 01 — القاهرة" loading="lazy" />
+          <div className="ed-campaign-body">
+            <span className="mono">CAMPAIGN — DROP 01 / CAIRO</span>
+            <h2>المدينة التقيلة.</h2>
+            <p>أول حملة لـSNAKE: ست قطع، قطن تقيل، وقصة أوفرسايز من شوارع القاهرة.</p>
+            <a className="ed-cta" href="/campaigns">
+              اكتشف الحملة <i>↗</i>
+            </a>
+          </div>
+        </section>
+
+        <section className="ed-details" data-reveal aria-label="تفاصيل الخامة">
+          <div className="ed-details-img">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/img/fabric.webp" alt="خامة القطن التقيلة — SNAKE" loading="lazy" />
+          </div>
+          <div className="ed-details-body">
+            <span className="mono">THE DETAILS — 450 GSM</span>
+            <h2>الخامة بتتكلم.</h2>
+            <ul className="ed-specs">
+              <li>
+                <b>450 GSM</b>
+                <span>وزن القطن في القطع التقيلة</span>
+              </li>
+              <li>
+                <b>OVERSIZE</b>
+                <span>قصة كتف ساقطة وحجم واسع مقصود</span>
+              </li>
+              <li>
+                <b>{products[0]?.care || 'غسيل بارد 30°'}</b>
+                <span>تعليمات العناية بالقطعة</span>
+              </li>
+            </ul>
+            <a className="ed-cta" href="/size-guide">
+              جدول المقاسات <i>↗</i>
+            </a>
+          </div>
+        </section>
+
+        {lookPairs.length > 0 && (
+          <section className="ed-look" data-reveal aria-label="أكمل اللوك">
+            <div className="ed-head mono">
+              <span>COMPLETE THE LOOK</span>
+              <span>DROP 01 / 06</span>
+            </div>
+            {lookPairs.map(([a, b]) => (
+              <div className="ed-look-row" key={a.slug + b.slug}>
+                {[a, b].map((p) => (
+                  <a className="ed-look-card" href={`/product/${p.slug}`} key={p.id}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={p.images[0] || p.frames[0]} alt={p.name} loading="lazy" />
+                    <span>
+                      <b>{p.name}</b>
+                      <em>{egp(p.price)}</em>
+                    </span>
+                  </a>
+                ))}
+                <span className="ed-look-plus" aria-hidden="true">
+                  +
+                </span>
+              </div>
+            ))}
+          </section>
+        )}
+
+        <section className="ed-community" data-reveal aria-label="المجتمع">
+          <div className="ed-head mono">
+            <span>COMMUNITY — WORN IN CAIRO</span>
+            <span>@SNAKE</span>
+          </div>
+          <div className="ed-community-grid">
+            {products.map((p) => (
+              <a href={`/product/${p.slug}`} key={p.id} aria-label={p.name}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={p.images[0] || p.frames[0]} alt={`${p.name} — DROP 01`} loading="lazy" />
+              </a>
+            ))}
+          </div>
+          <p className="ed-community-note">
+            لابس قطعة من الدروب؟ شاركنا صورتك وهتظهر هنا قريب. تصفح <a href="/lookbook">اللوكبوك</a> كمان.
+          </p>
+        </section>
+
+        <section className="ed-newsletter" data-reveal aria-label="النشرة البريدية" id="newsletter">
+          <span className="mono">NEWSLETTER — DROP 02 SOON</span>
+          <h2>اعرف قبل الكل.</h2>
+          <p>أخبار الدروب الجاي والوصول المبكر لما ينزل. من غير إزعاج.</p>
+          <form onSubmit={subscribe} noValidate className="ed-newsletter-form">
+            <input
+              type="email"
+              className="st-input"
+              value={nlEmail}
+              onChange={(e) => setNlEmail(e.target.value)}
+              placeholder="إيميلك"
+              aria-label="الإيميل"
+              required
+            />
+            <input
+              type="text"
+              value={nlTrap}
+              onChange={(e) => setNlTrap(e.target.value)}
+              tabIndex={-1}
+              autoComplete="off"
+              aria-hidden="true"
+              style={{ position: 'absolute', opacity: 0, pointerEvents: 'none', height: 0, width: 0 }}
+            />
+            <button type="submit" className="ed-cta" disabled={nlState === 'sending'}>
+              {nlState === 'sending' ? '…' : 'اشترك'}
+            </button>
+          </form>
+          {nlMsg && (
+            <p className={nlState === 'error' ? 'ed-newsletter-msg ed-newsletter-msg--error' : 'ed-newsletter-msg'} role="status">
+              {nlMsg}
+            </p>
+          )}
         </section>
 
         <footer className="foot">

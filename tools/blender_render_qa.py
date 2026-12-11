@@ -77,6 +77,7 @@ def main():
 
     render((0, -3.6, 1.2), (0, 0, 0.92), prefix + "-front.png")
     render((0, -1.7, 0.78), (0, 0, 0.72), prefix + "-legs.png")
+    render((-3.4, 0, 1.15), (0, 0, 0.95), prefix + "-side.png")
     return 0
 
 
