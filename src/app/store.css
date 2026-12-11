@@ -1223,3 +1223,51 @@
 .pdp-main.zoomed{transform:scale(1.8);cursor:zoom-out}
 @media (max-width:639px){.st-nav-extra{display:none}}
 @media (min-width:900px){.lb-grid{grid-template-columns:repeat(3,1fr);gap:16px}.lb-cell--wide{grid-column:span 2}}
+
+/* ---------- shared footer ---------- */
+.site-foot{border-top:1px solid var(--line);margin-top:24px;padding:34px 0 0;overflow:hidden}
+.site-foot-nav{display:flex;flex-wrap:wrap;gap:16px 26px;padding:0 4px 20px}
+.site-foot-nav a{font-family:var(--mono);font-size:10px;letter-spacing:.18em;color:var(--bone);text-decoration:none}
+.site-foot-nav a:hover{color:var(--verm)}
+.site-foot-row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;padding:14px 4px;border-top:1px solid var(--line);color:var(--steel);font-size:8.5px;letter-spacing:.16em}
+.site-foot-row a{color:inherit;text-decoration:none}
+.site-foot-row a:hover{color:var(--verm)}
+.site-foot-word{font-family:var(--display);font-size:clamp(72px,21vw,300px);line-height:.78;letter-spacing:-.055em;text-align:center;color:transparent;-webkit-text-stroke:1px rgba(23,18,8,.38);transform:translateY(18%);user-select:none}
+
+/* ---------- PDP story / campaigns gallery / about image ---------- */
+.pdp-story{border-top:1px solid var(--line);margin-top:34px}
+.story-row{padding:24px 0;border-bottom:1px solid var(--line)}
+.story-row h2{font-family:var(--display);font-size:clamp(24px,4vw,40px);margin:8px 0 8px;letter-spacing:-.02em}
+.story-row p{color:var(--steel);font-size:13px;line-height:1.95;max-width:62ch;margin:0}
+.camp-gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:0 18px 18px}
+.camp-gallery a{overflow:hidden;display:block}
+.camp-gallery img{width:100%;height:150px;object-fit:cover;display:block;transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+.camp-gallery a:hover img{transform:scale(1.05)}
+.about-img{margin:22px 0 6px;border:1px solid var(--line)}
+.about-img img{width:100%;height:min(46vh,380px);object-fit:cover;display:block}
+@media (min-width:900px){.camp-gallery{grid-template-columns:repeat(6,1fr)}.camp-gallery img{height:180px}}
+
+/* ---------- site navigation (desktop links / mobile menu) ---------- */
+.st-nav-desktop{display:none}
+.st-mobile-bar{display:flex;align-items:center;gap:14px}
+.st-mobile-cart{font-family:var(--mono);font-size:10px;letter-spacing:.16em;color:var(--bone);text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.st-menu-btn{font-family:var(--mono);font-size:10px;letter-spacing:.16em;background:none;border:1px solid var(--line);color:var(--bone);padding:8px 12px;cursor:pointer;border-radius:2px}
+.st-menu-panel{display:flex;flex-direction:column;border-bottom:1px solid var(--line);background:var(--void);padding:8px 0 14px}
+.st-menu-panel a{font-family:var(--display);font-size:24px;letter-spacing:-.01em;color:var(--bone);text-decoration:none;padding:10px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+@media (min-width:900px){
+  .st-nav-desktop{display:flex}
+  .st-mobile-bar{display:none}
+  .st-menu-panel{display:none}
+}
+
+/* ---------- journal ---------- */
+.journal-row{display:grid;grid-template-columns:1fr;gap:14px;padding:22px 0;border-bottom:1px solid var(--line);text-decoration:none;color:inherit}
+.journal-img img{width:100%;height:260px;object-fit:cover;display:block}
+.journal-body{display:flex;flex-direction:column;gap:8px}
+.journal-body b{font-family:var(--display);font-size:clamp(26px,5vw,44px);letter-spacing:-.02em;line-height:1}
+.journal-body em{font-style:normal;color:var(--steel);font-size:12.5px;line-height:1.9;max-width:44ch}
+@media (min-width:900px){
+  .journal-row{grid-template-columns:1.1fr .9fr;align-items:center}
+  .journal-row.flip .journal-img{order:2}
+  .journal-img img{height:340px}
+}

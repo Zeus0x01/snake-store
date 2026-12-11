@@ -1,4 +1,5 @@
 import StoreHeader from '@/components/StoreHeader';
+import SiteFooter from '@/components/SiteFooter';
 import CartView from '@/components/CartView';
 
 export const metadata = { title: 'السلة — SNAKE' };
@@ -14,6 +15,7 @@ export default function CartPage() {
         </div>
         <CartView />
       </div>
+          <SiteFooter />
     </div>
   );
 }

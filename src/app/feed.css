@@ -613,3 +613,73 @@ body .hero-stage::before { background: none; }
   .ed-community-note{padding:16px 44px 30px}
   .ed-newsletter{padding:56px 44px 64px}
 }
+
+.top a,
+.top button {
+  pointer-events: auto;
+}
+
+.top-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.top-nav {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+
+.top-nav a,
+.top-nav button {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  color: var(--bone);
+  text-decoration: none;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  padding: 0;
+}
+
+.home-menu {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  background: var(--void);
+  display: flex;
+  flex-direction: column;
+  padding: 22px;
+  overflow-y: auto;
+}
+
+.home-menu nav {
+  display: flex;
+  flex-direction: column;
+  margin-top: 28px;
+}
+
+.home-menu nav a {
+  font-family: var(--display);
+  font-size: clamp(28px, 7vw, 44px);
+  letter-spacing: -0.02em;
+  color: var(--bone);
+  text-decoration: none;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.home-menu-close {
+  align-self: flex-start;
+  background: none;
+  border: 1px solid var(--line);
+  color: var(--bone);
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: 15px;
+}

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import StoreHeader from '@/components/StoreHeader';
+import SiteFooter from '@/components/SiteFooter';
 
 export const metadata = {
   title: 'ABOUT — SNAKE',
@@ -34,6 +35,11 @@ export default function AboutPage() {
           </p>
         </div>
 
+        <div className="about-img">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/img/fabric.webp" alt="خامة SNAKE الثقيلة" loading="lazy" />
+        </div>
+
         {STATEMENTS.map((s, i) => (
           <section key={s.title} className="about-row" data-reveal>
             <span className="about-idx">{String(i + 1).padStart(2, '0')}</span>
@@ -48,6 +54,7 @@ export default function AboutPage() {
           </Link>
         </div>
       </div>
+          <SiteFooter />
     </div>
   );
 }

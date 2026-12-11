@@ -1,4 +1,5 @@
 import StoreHeader from '@/components/StoreHeader';
+import SiteFooter from '@/components/SiteFooter';
 import { SIZE_GUIDE, SIZE_GUIDE_LABELS, SIZE_TIPS } from '@/lib/size-guide';
 
 export const metadata = {
@@ -55,6 +56,7 @@ export default function SizeGuidePage() {
           <p className="st-note">مش متأكد من مقاسك؟ ابعتلنا على واتساب من صفحة السلة وهنساعدك تختار.</p>
         </section>
       </div>
+          <SiteFooter />
     </div>
   );
 }

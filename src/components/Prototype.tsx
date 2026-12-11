@@ -12,6 +12,7 @@ export default function Prototype({ products }: { products: PublicProduct[] }) {
   const [nlTrap, setNlTrap] = useState('');
   const [nlState, setNlState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle');
   const [nlMsg, setNlMsg] = useState('');
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     init(products);
@@ -80,10 +81,38 @@ export default function Prototype({ products }: { products: PublicProduct[] }) {
         <a className="brand-mark" href="/" aria-label="SNAKE — الرئيسية">
           SNAKE<sup>®</sup>
         </a>
-        <a className="top-meta" href="/shop" title="كل القطع">
-          DROP 01 <span className="sep">/</span> CAIRO
-        </a>
+        <div className="top-actions">
+          <a className="top-meta" href="/shop" title="كل القطع">
+            DROP 01 <span className="sep">/</span> CAIRO
+          </a>
+          <nav className="top-nav" aria-label="روابط سريعة">
+            <a href="/cart">CART</a>
+            <button type="button" onClick={() => setMenuOpen(true)} aria-expanded={menuOpen} aria-label="فتح القائمة">
+              ☰ MENU
+            </button>
+          </nav>
+        </div>
       </header>
+
+      {menuOpen && (
+        <div className="home-menu" role="dialog" aria-label="قائمة الموقع">
+          <button type="button" className="home-menu-close" onClick={() => setMenuOpen(false)} aria-label="إغلاق القائمة">
+            ✕
+          </button>
+          <nav>
+            <a href="/shop">SHOP</a>
+            <a href="/drops">DROPS</a>
+            <a href="/journal">JOURNAL</a>
+            <a href="/lookbook">LOOKBOOK</a>
+            <a href="/campaigns">CAMPAIGNS</a>
+            <a href="/about">ABOUT</a>
+            <a href="/wishlist">WISHLIST</a>
+            <a href="/track-order">TRACK ORDER</a>
+            <a href="/size-guide">SIZE GUIDE</a>
+            <a href="/cart">CART</a>
+          </nav>
+        </div>
+      )}
 
       <main id="scroller" className="scroller">
         <section className="hero" aria-label="DROP 01">
@@ -237,19 +266,6 @@ export default function Prototype({ products }: { products: PublicProduct[] }) {
           </div>
         </section>
 
-        <section className="ed-campaign" data-reveal aria-label="حملة DROP 01">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={products[0]?.images[0] || '/img/viper-hero.webp'} alt="حملة DROP 01 — القاهرة" loading="lazy" />
-          <div className="ed-campaign-body">
-            <span className="mono">CAMPAIGN — DROP 01 / CAIRO</span>
-            <h2>المدينة التقيلة.</h2>
-            <p>أول حملة لـSNAKE: ست قطع، قطن تقيل، وقصة أوفرسايز من شوارع القاهرة.</p>
-            <a className="ed-cta" href="/campaigns">
-              اكتشف الحملة <i>↗</i>
-            </a>
-          </div>
-        </section>
-
         <section className="ed-details" data-reveal aria-label="تفاصيل الخامة">
           <div className="ed-details-img">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -274,6 +290,19 @@ export default function Prototype({ products }: { products: PublicProduct[] }) {
             </ul>
             <a className="ed-cta" href="/size-guide">
               جدول المقاسات <i>↗</i>
+            </a>
+          </div>
+        </section>
+
+        <section className="ed-campaign" data-reveal aria-label="حملة DROP 01">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={products[0]?.images[0] || '/img/viper-hero.webp'} alt="حملة DROP 01 — القاهرة" loading="lazy" />
+          <div className="ed-campaign-body">
+            <span className="mono">CAMPAIGN — DROP 01 / CAIRO</span>
+            <h2>المدينة التقيلة.</h2>
+            <p>أول حملة لـSNAKE: ست قطع، قطن تقيل، وقصة أوفرسايز من شوارع القاهرة.</p>
+            <a className="ed-cta" href="/campaigns">
+              اكتشف الحملة <i>↗</i>
             </a>
           </div>
         </section>

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import StoreHeader from '@/components/StoreHeader';
+import SiteFooter from '@/components/SiteFooter';
 import { getProducts } from '@/lib/products';
 
 export const dynamic = 'force-dynamic';
@@ -47,6 +48,7 @@ export default async function LookbookPage() {
           </Link>
         </div>
       </div>
+          <SiteFooter />
     </div>
   );
 }

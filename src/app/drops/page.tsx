@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import StoreHeader from '@/components/StoreHeader';
+import SiteFooter from '@/components/SiteFooter';
 import { getProducts } from '@/lib/products';
 import { egp } from '@/lib/money';
 
@@ -56,6 +57,7 @@ export default async function DropsPage() {
           <p>الدروب الجاي في الطريق. اشترك في النشرة البريدية من الصفحة الرئيسية عشان توصلك أول ما ينزل.</p>
         </section>
       </div>
+          <SiteFooter />
     </div>
   );
 }

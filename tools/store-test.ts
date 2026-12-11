@@ -26,6 +26,7 @@ async function main() {
     ['/drops', 'DROP 02'],
     ['/size-guide', '66×74'],
     ['/track-order', 'طلبك فين'],
+    ['/journal', 'المجلة.'],
   ] as const) {
     const res = await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle' });
     const text = (await page.locator('body').textContent()) || '';

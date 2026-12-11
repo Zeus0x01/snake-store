@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import StoreHeader from '@/components/StoreHeader';
+import SiteFooter from '@/components/SiteFooter';
 import ProductGallery from '@/components/ProductGallery';
 import AddToCartPanel from '@/components/AddToCartPanel';
 import { getProductBySlug, getProducts } from '@/lib/products';
@@ -51,6 +52,21 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           </div>
         </div>
 
+        <section className="pdp-story">
+          <div className="story-row">
+            <span className="mono">THE SILHOUETTE</span>
+            <h2>{p.name}</h2>
+            <p>{p.blurb}</p>
+          </div>
+          <div className="story-row">
+            <span className="mono">THE MATERIAL</span>
+            <h2>{p.sub}</h2>
+            <p>
+              {p.sizeLabel} · {p.sizes.join(' · ')} — {p.care}
+            </p>
+          </div>
+        </section>
+
         {related.length > 0 && (
           <div className="st-section">
             <div className="st-head">
@@ -76,6 +92,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           </div>
         )}
       </div>
+          <SiteFooter />
     </div>
   );
 }

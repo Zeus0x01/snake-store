@@ -1,4 +1,5 @@
 import StoreHeader from '@/components/StoreHeader';
+import SiteFooter from '@/components/SiteFooter';
 import TrackOrderForm from '@/components/TrackOrderForm';
 
 export const metadata = {
@@ -18,6 +19,7 @@ export default function TrackOrderPage() {
         </div>
         <TrackOrderForm />
       </div>
+          <SiteFooter />
     </div>
   );
 }

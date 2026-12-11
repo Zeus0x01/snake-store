@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import StoreHeader from '@/components/StoreHeader';
+import SiteFooter from '@/components/SiteFooter';
 import ShopList from '@/components/ShopList';
 import { getProducts } from '@/lib/products';
 
@@ -37,6 +38,7 @@ export default async function ShopPage() {
           </Link>
         </div>
       </div>
+          <SiteFooter />
     </div>
   );
 }

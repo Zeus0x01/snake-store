@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import StoreHeader from '@/components/StoreHeader';
+import SiteFooter from '@/components/SiteFooter';
 import { getProducts } from '@/lib/products';
 
 export const dynamic = 'force-dynamic';
@@ -40,12 +41,21 @@ export default async function CampaignsPage() {
               </Link>
             </div>
           </div>
+          <div className="camp-gallery">
+            {products.map((item) => (
+              <a key={item.id} href={`/product/${item.slug}`} aria-label={item.name}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={item.images[0] || item.frames[0]} alt={`${item.name} — DROP 01`} loading="lazy" />
+              </a>
+            ))}
+          </div>
         </article>
 
         <div className="st-section">
           <p className="st-note">الحملات الجاية هتظهر هنا مع كل دروب جديد.</p>
         </div>
       </div>
+          <SiteFooter />
     </div>
   );
 }

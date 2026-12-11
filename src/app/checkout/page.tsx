@@ -1,4 +1,5 @@
 import StoreHeader from '@/components/StoreHeader';
+import SiteFooter from '@/components/SiteFooter';
 import CheckoutForm from '@/components/CheckoutForm';
 import { paymobEnabled } from '@/lib/paymob';
 
@@ -12,6 +13,7 @@ export default function CheckoutPage() {
       <div className="st-wrap">
         <CheckoutForm cardEnabled={paymobEnabled()} />
       </div>
+          <SiteFooter />
     </div>
   );
 }

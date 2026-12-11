@@ -1,4 +1,5 @@
 import StoreHeader from '@/components/StoreHeader';
+import SiteFooter from '@/components/SiteFooter';
 import WishlistView from '@/components/WishlistView';
 import { getProducts } from '@/lib/products';
 
@@ -17,6 +18,7 @@ export default async function WishlistPage() {
         </div>
         <WishlistView products={products} />
       </div>
+          <SiteFooter />
     </div>
   );
 }
