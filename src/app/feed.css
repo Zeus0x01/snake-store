@@ -647,12 +647,16 @@ body .hero-stage::before { background: none; }
 
 .home-menu {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  max-height: 72%;
   z-index: 60;
   background: var(--void);
+  border-bottom: 1px solid var(--line);
   display: flex;
   flex-direction: column;
-  padding: 22px;
+  padding: 18px 22px 22px;
   overflow-y: auto;
 }
 
@@ -664,11 +668,11 @@ body .hero-stage::before { background: none; }
 
 .home-menu nav a {
   font-family: var(--display);
-  font-size: clamp(28px, 7vw, 44px);
+  font-size: clamp(19px, 4.5vw, 26px);
   letter-spacing: -0.02em;
   color: var(--bone);
   text-decoration: none;
-  padding: 10px 0;
+  padding: 7px 0;
   border-bottom: 1px solid var(--line);
 }
 
@@ -749,4 +753,80 @@ body .hero-stage::before { background: none; }
 }
 
 .app .cta,.app .hero-cta { color: #0A0A0A; }
+
+
+/* ---------- drop intro + home footer nav ---------- */
+.ed-dropintro {
+  scroll-snap-align: start;
+  display: grid;
+  grid-template-columns: 1fr;
+  border-top: 1px solid var(--line);
+}
+
+.ed-dropintro-img img {
+  width: 100%;
+  height: 300px;
+  object-fit: cover;
+  display: block;
+}
+
+.ed-dropintro-body {
+  padding: 26px 22px 30px;
+}
+
+.ed-dropintro-body h2 {
+  font-family: var(--display);
+  font-size: clamp(34px, 7vw, 64px);
+  margin: 10px 0;
+  letter-spacing: -0.03em;
+  line-height: 0.95;
+}
+
+.ed-dropintro-body p {
+  color: var(--steel);
+  font-size: 12.5px;
+  line-height: 1.95;
+  max-width: 44ch;
+  margin: 0 0 18px;
+}
+
+.foot-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+}
+
+.foot-nav a {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  color: var(--bone);
+  text-decoration: none;
+}
+
+.foot-nav a:hover {
+  color: var(--verm);
+}
+
+@media (min-width: 900px) {
+  .ed-dropintro {
+    grid-template-columns: 1.1fr 0.9fr;
+  }
+
+  .ed-dropintro-img img {
+    height: 100%;
+    min-height: 440px;
+  }
+
+  .ed-dropintro-body {
+    padding: 44px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+}
+
+.app .foot-word { -webkit-text-stroke: 1px rgba(255, 255, 255, 0.4); }
 

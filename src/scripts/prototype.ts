@@ -328,7 +328,6 @@ export function init(PRODUCTS: PublicProduct[]) {
   const stickyCtaName = $('stickyCtaName');
   const stickyCtaPrice = $('stickyCtaPrice');
   const stickyCtaBtn = $('stickyCtaBtn');
-  const feedEndEl = document.querySelector<HTMLElement>('[data-testid="feed-end"]');
   stickyCtaBtn?.addEventListener('click', () => order(PRODUCTS[state.index] || PRODUCTS[0]));
 
   /* ---------------- modals ---------------- */
@@ -506,6 +505,29 @@ export function init(PRODUCTS: PublicProduct[]) {
     snakeLen = 0;
   }
 
+  let settleTimer = 0;
+  function scheduleSettle() {
+    window.clearTimeout(settleTimer);
+    settleTimer = window.setTimeout(() => {
+      const slides = [...slidesEl!.children] as HTMLElement[];
+      if (!slides.length) return;
+      const yNow = scroller!.scrollTop;
+      const firstTop = slides[0].offsetTop;
+      const lastTop = slides[slides.length - 1].offsetTop;
+      if (yNow < firstTop - scroller!.clientHeight * 0.5 || yNow > lastTop + 24) return;
+      let target = firstTop;
+      let best = Infinity;
+      for (const s of slides) {
+        const d = Math.abs(s.offsetTop - yNow);
+        if (d < best) {
+          best = d;
+          target = s.offsetTop;
+        }
+      }
+      if (best > 24) scroller!.scrollTo({ top: target, behavior: 'smooth' });
+    }, 130);
+  }
+
   scroller.addEventListener(
     'scroll',
     () => {
@@ -525,14 +547,6 @@ export function init(PRODUCTS: PublicProduct[]) {
         const feedEnd = last.offsetTop + last.offsetHeight - h * 0.15;
         feedVisible = y < feedEnd;
         emitFeed(state.index >= 0 ? state.index : 0, feedVisible, y < h - 1);
-      }
-
-      if (feedEndEl) {
-        const prox = y >= feedEndEl.offsetTop;
-        if (scroller.dataset.snapProx !== String(prox)) {
-          scroller.dataset.snapProx = String(prox);
-          scroller.style.scrollSnapType = prox ? 'y proximity' : 'y mandatory';
-        }
       }
 
       if (heroStrip && y < h) {
@@ -568,6 +582,7 @@ export function init(PRODUCTS: PublicProduct[]) {
 
       const remaining = dropEnd - Date.now();
       countdownEl?.classList.toggle('urgent', remaining > 0 && remaining < 3600000);
+      scheduleSettle();
     },
     { passive: true }
   );

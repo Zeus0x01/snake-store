@@ -87,8 +87,8 @@ body{
 }
 @media (min-width:900px) and (pointer:fine){
   .cursor{display:block}
-  html,body{cursor:none}
-  a,button,.size,.hero-word{cursor:none}
+  body:has(> .app){cursor:none}
+  .app a,.app button,.app .size,.app .hero-word{cursor:none}
 }
 .cursor.big{width:44px;height:44px;opacity:.85}
 
@@ -154,7 +154,7 @@ body{
   height:100%;
   overflow-y:auto;
   overflow-x:hidden;
-  scroll-snap-type:y mandatory;
+  scroll-snap-type:y proximity;
   scrollbar-width:none;
   overscroll-behavior-y:contain;
 }

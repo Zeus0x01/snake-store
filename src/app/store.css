@@ -1253,7 +1253,7 @@
 .st-mobile-cart{font-family:var(--mono);font-size:10px;letter-spacing:.16em;color:var(--bone);text-decoration:none;display:inline-flex;align-items:center;gap:6px}
 .st-menu-btn{font-family:var(--mono);font-size:10px;letter-spacing:.16em;background:none;border:1px solid var(--line);color:var(--bone);padding:8px 12px;cursor:pointer;border-radius:2px}
 .st-menu-panel{display:flex;flex-direction:column;border-bottom:1px solid var(--line);background:var(--void);padding:8px 0 14px}
-.st-menu-panel a{font-family:var(--display);font-size:24px;letter-spacing:-.01em;color:var(--bone);text-decoration:none;padding:10px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+.st-menu-panel a{font-family:var(--display);font-size:17px;letter-spacing:-.01em;color:var(--bone);text-decoration:none;padding:9px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
 @media (min-width:900px){
   .st-nav-desktop{display:flex}
   .st-mobile-bar{display:none}

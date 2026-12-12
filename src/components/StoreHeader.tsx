@@ -27,6 +27,12 @@ export default function StoreHeader() {
     setOpen(false);
   }, [path]);
 
+  const waNum = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '').replace(/\D/g, '');
+  const waHref =
+    waNum.length >= 10
+      ? `https://wa.me/${waNum}?text=${encodeURIComponent('أهلًا SNAKE، عندي استفسار')}`
+      : null;
+
   return (
     <header className="st-top">
       <div className="st-wrap st-top-in">
@@ -77,6 +83,11 @@ export default function StoreHeader() {
           </Link>
           <Link href="/track-order">TRACK ORDER</Link>
           <Link href="/size-guide">SIZE GUIDE</Link>
+          {waHref && (
+            <a href={waHref} target="_blank" rel="noreferrer">
+              WHATSAPP
+            </a>
+          )}
           <Link href="/cart">
             CART{count > 0 && <span className="st-cart-count">{count}</span>}
           </Link>

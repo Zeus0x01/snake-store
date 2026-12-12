@@ -44,6 +44,12 @@ export default function Prototype({ products }: { products: PublicProduct[] }) {
   }
 
 
+  const waNum = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '').replace(/\D/g, '');
+  const waHref =
+    waNum.length >= 10
+      ? `https://wa.me/${waNum}?text=${encodeURIComponent('أهلًا SNAKE، عندي استفسار')}`
+      : null;
+
   const heroImage = products[0]?.images?.[0] || '/img/viper-hero.webp';
 
   return (
@@ -99,6 +105,11 @@ export default function Prototype({ products }: { products: PublicProduct[] }) {
             <a href="/wishlist">WISHLIST</a>
             <a href="/track-order">TRACK ORDER</a>
             <a href="/size-guide">SIZE GUIDE</a>
+            {waHref && (
+              <a href={waHref} target="_blank" rel="noreferrer">
+                WHATSAPP
+              </a>
+            )}
             <a href="/cart">CART</a>
           </nav>
         </div>
@@ -187,6 +198,21 @@ export default function Prototype({ products }: { products: PublicProduct[] }) {
             <i>60</i> قطعة / تصميم
           </span>
         </div>
+
+        <section className="ed-dropintro" data-reveal aria-label="DROP 01">
+          <div className="ed-dropintro-img">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={products[0]?.images[0] || '/img/viper-hero.webp'} alt="DROP 01 — المدينة التقيلة" loading="lazy" />
+          </div>
+          <div className="ed-dropintro-body">
+            <span className="mono">DROP 01 — CAIRO</span>
+            <h2>المدينة التقيلة.</h2>
+            <p>أول إصدار محدود من SNAKE: ست قطع أوفرسايز بوزن قطن تقيل، من شوارع القاهرة. كل قطعة بتتعمل مرة واحدة.</p>
+            <a className="ed-cta" href="/shop">
+              EXPLORE THE DROP <i>↗</i>
+            </a>
+          </div>
+        </section>
 
         <div id="slides" />
 
@@ -318,9 +344,31 @@ export default function Prototype({ products }: { products: PublicProduct[] }) {
               اشتري الدروب <i>↗</i>
             </button>
           </div>
+          <nav className="foot-nav mono" aria-label="روابط الموقع">
+            <a href="/shop">SHOP</a>
+            <a href="/about">ABOUT</a>
+            <a href="/size-guide">SIZE GUIDE</a>
+            <a href="/track-order">TRACK ORDER</a>
+            <a href="/lookbook">LOOKBOOK</a>
+            {waHref && (
+              <a href={waHref} target="_blank" rel="noreferrer">
+                WHATSAPP
+              </a>
+            )}
+          </nav>
           <div className="foot-rows mono">
             <span>© 2026 SNAKE</span>
-            <span>INSTAGRAM / WHATSAPP</span>
+            <span>
+              INSTAGRAM
+              {waHref && (
+                <>
+                  {' / '}
+                  <a href={waHref} target="_blank" rel="noreferrer">
+                    WHATSAPP
+                  </a>
+                </>
+              )}
+            </span>
           </div>
           <div className="foot-word" aria-hidden="true">
             SNAKE

@@ -33,6 +33,20 @@ async function main() {
     ok(res?.status() === 200 && text.includes(needle), `${path} loads with expected content`, String(res?.status()));
   }
 
+  // custom cursor must only hide the native cursor on the home page
+  await page.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(1500);
+  ok(
+    (await page.evaluate(() => getComputedStyle(document.body).cursor)) === 'none',
+    'custom cursor hides native cursor on home (desktop)',
+  );
+  await page.goto(`${BASE}/shop`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(800);
+  ok(
+    (await page.evaluate(() => getComputedStyle(document.body).cursor)) !== 'none',
+    'native cursor visible on store pages',
+  );
+
   // newsletter API
   const goodEmail = `test${Date.now()}@example.com`;
   const good = await page.evaluate(async (email) => {

@@ -149,10 +149,18 @@ async function main() {
   await page.waitForTimeout(800);
   ok(await page.locator('[data-testid="feed-end"]').isVisible(), 'end card is visible');
   ok(!(await page.locator('#bar').evaluate((el) => el.classList.contains('show'))), 'buy bar hides after the feed');
-  ok(
-    (await page.locator('[data-testid="feed-progress"]').getAttribute('data-visible')) === 'false',
-    'progress hides after the feed',
-  );
+  let pillHidden = false;
+  try {
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="feed-progress"]')?.getAttribute('data-visible') === 'false',
+      undefined,
+      { timeout: 5000 },
+    );
+    pillHidden = true;
+  } catch {
+    pillHidden = false;
+  }
+  ok(pillHidden, 'progress hides after the feed');
   await page.screenshot({ path: `${SHOTS}/home-desktop-3d-end.png`, fullPage: false });
   await desktop.close();
 
