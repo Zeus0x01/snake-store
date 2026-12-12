@@ -1,25 +1,32 @@
 import StoreHeader from '@/components/StoreHeader';
 import SiteFooter from '@/components/SiteFooter';
+import { getProducts } from '@/lib/products';
 import { SIZE_GUIDE, SIZE_GUIDE_LABELS, SIZE_TIPS } from '@/lib/size-guide';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata = {
   title: 'SIZE GUIDE — SNAKE',
   description: 'جدول مقاسات SNAKE DROP 01 — العرض × الطول بالسنتيمتر.',
 };
 
-export default function SizeGuidePage() {
+export default async function SizeGuidePage() {
+  const products = await getProducts();
+  const activeTypes = new Set(products.map((p) => p.sizeLabel));
+  const guides = Object.entries(SIZE_GUIDE).filter(([type]) => activeTypes.has(type));
+
   return (
     <div className="st">
       <StoreHeader />
-      <div className="st-wrap">
+      <main className="st-wrap">
         <div className="lb-hero">
           <div className="st-kicker">SIZE GUIDE — DROP 01</div>
           <h1 className="lb-title">جدول المقاسات.</h1>
           <p className="lb-lead">المقاسات بالسنتيمتر (العرض × الطول). القطع أوفرسايز — لو بين مقاسين، اختار الأكبر.</p>
         </div>
 
-        {Object.entries(SIZE_GUIDE).map(([type, rows]) => (
-          <section key={type} className="sg-block" data-reveal>
+        {guides.map(([type, rows]) => (
+          <section key={type} className="sg-block">
             <h2>
               {SIZE_GUIDE_LABELS[type] || type} <span className="mono">{type}</span>
             </h2>
@@ -46,7 +53,7 @@ export default function SizeGuidePage() {
           </section>
         ))}
 
-        <section className="sg-block" data-reveal>
+        <section className="sg-block">
           <h2>إزاي تقيس؟</h2>
           <ul className="sg-tips">
             {SIZE_TIPS.map((t) => (
@@ -55,8 +62,8 @@ export default function SizeGuidePage() {
           </ul>
           <p className="st-note">مش متأكد من مقاسك؟ ابعتلنا على واتساب من صفحة السلة وهنساعدك تختار.</p>
         </section>
-      </div>
-          <SiteFooter />
+      </main>
+      <SiteFooter />
     </div>
   );
 }

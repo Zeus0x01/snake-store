@@ -18,36 +18,32 @@ async function main() {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
 
-  // new editorial routes
+  // retained service routes
   for (const [path, needle] of [
-    ['/lookbook', 'اللوكبوك'],
     ['/about', 'مفيش لوجو'],
-    ['/campaigns', 'المدينة التقيلة'],
-    ['/drops', 'DROP 02'],
     ['/size-guide', '66×74'],
     ['/track-order', 'طلبك فين'],
-    ['/journal', 'المجلة.'],
+    ['/policies', 'الوضوح أولًا'],
   ] as const) {
     const res = await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle' });
     const text = (await page.locator('body').textContent()) || '';
     ok(res?.status() === 200 && text.includes(needle), `${path} loads with expected content`, String(res?.status()));
   }
 
-  // custom cursor must only hide the native cursor on the home page
+  // obsolete editorial routes are gone
+  for (const path of ['/lookbook', '/campaigns', '/drops', '/journal', '/wishlist']) {
+    const res = await page.goto(`${BASE}${path}`, { waitUntil: 'domcontentloaded' });
+    ok(res?.status() === 404, `${path} is retired`, String(res?.status()));
+  }
+
+  // native cursor is visible everywhere
   await page.goto(`${BASE}/`, { waitUntil: 'networkidle' });
-  await page.waitForTimeout(1500);
-  ok(
-    (await page.evaluate(() => getComputedStyle(document.body).cursor)) === 'none',
-    'custom cursor hides native cursor on home (desktop)',
-  );
-  await page.goto(`${BASE}/shop`, { waitUntil: 'networkidle' });
-  await page.waitForTimeout(800);
   ok(
     (await page.evaluate(() => getComputedStyle(document.body).cursor)) !== 'none',
-    'native cursor visible on store pages',
+    'native cursor remains visible on home',
   );
 
-  // newsletter API
+  // newsletter API survives the visual rebuild
   const goodEmail = `test${Date.now()}@example.com`;
   const good = await page.evaluate(async (email) => {
     const r = await fetch('/api/newsletter', {
@@ -69,7 +65,7 @@ async function main() {
   });
   ok(bad.status === 400 && bad.body?.ok !== true, 'newsletter rejects an invalid email', String(bad.status));
 
-  // order tracking end-to-end (creates a real test order)
+  // order tracking end-to-end (creates a real test order on COLD BLOOD)
   const phone = '01012345678';
   const created = await page.evaluate(async (ph) => {
     const r = await fetch('/api/orders', {
@@ -81,12 +77,16 @@ async function main() {
         city: 'القاهرة',
         address: '١٢ شارع التحرير، الدقي، الدور الثالث',
         paymentMethod: 'COD',
-        items: [{ productId: 'viper-hoodie', size: 'L', color: '#8E8B84', qty: 1 }],
+        items: [{ productId: 'cold-blood-tee', size: 'S', color: '#242424', qty: 1 }],
       }),
     });
     return { status: r.status, body: await r.json() };
   }, phone);
-  ok(created.body?.ok === true && !!created.body?.orderId, 'test order created for tracking', JSON.stringify(created.body).slice(0, 120));
+  ok(
+    created.body?.ok === true && !!created.body?.orderId,
+    'test order created for tracking',
+    JSON.stringify(created.body).slice(0, 120),
+  );
 
   const tracked = await page.evaluate(
     async ({ id, ph }) => {
@@ -96,7 +96,9 @@ async function main() {
     { id: String(created.body?.orderId || ''), ph: phone },
   );
   ok(
-    tracked.body?.ok === true && tracked.body?.order?.status === 'PLACED' && tracked.body?.order?.items?.[0]?.color === '#8E8B84',
+    tracked.body?.ok === true &&
+      tracked.body?.order?.status === 'PLACED' &&
+      tracked.body?.order?.items?.[0]?.color === '#242424',
     'track returns the order with its color',
     JSON.stringify(tracked.body).slice(0, 160),
   );

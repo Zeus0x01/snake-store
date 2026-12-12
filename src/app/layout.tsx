@@ -1,24 +1,25 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import './store.css';
-import './feed.css';
+import './shop.css';
+import './home.css';
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'),
   title: 'SNAKE — DROP 01 / CAIRO',
   description:
-    'SNAKE DROP 01 — 6 قطع streetwear، 450 GSM، أوفرسايز. دفع عند الاستلام، دفع بالكارت، استبدال 14 يوم.',
+    'SNAKE DROP 01 — قطعتان أوفرسايز من القاهرة. قطن تقيل، دفع عند الاستلام، وتوصيل 24–48 ساعة.',
   openGraph: {
     title: 'SNAKE — DROP 01',
-    description: '6 قطع · 450 GSM · أوفرسايز · القاهرة',
+    description: 'DROP 01 · CAIRO · TWO PIECES',
     type: 'website',
-    images: ['/img/viper-hero.webp'],
+    images: ['/img/look-05.webp'],
   },
   twitter: { card: 'summary_large_image' },
 };
 
 export const viewport: Viewport = {
-  themeColor: '#FBF8F1',
+  themeColor: '#0A0A0A',
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',

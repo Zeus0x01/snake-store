@@ -22,6 +22,7 @@ type Seed = {
   frames?: string[];
   variants?: string[];
   sizes: Record<string, number>;
+  active: boolean;
 };
 
 const teeFrames = Array.from({ length: 9 }, (_, i) => `/img/tee/f${String(i + 1).padStart(2, '0')}.webp`);
@@ -44,9 +45,10 @@ const PRODUCTS: Seed[] = [
     badge: 'NEW',
     hot: true,
     care: 'غسيل بارد 30° · لا تجفيف · كي على ظهر · لا تبييض',
-    images: ['/img/viper-hero.webp', '/img/look-01.webp', '/img/look-07.webp'],
+    images: ['/img/viper-hero.webp', '/img/look-05.webp', '/img/look-01.webp'],
     variants: ['#242424', '#8E8B84', '#DAD5C9'],
     sizes: { S: 2, M: 0, L: 4, XL: 1 },
+    active: true,
   },
   {
     id: 'cold-blood-tee',
@@ -67,6 +69,7 @@ const PRODUCTS: Seed[] = [
     images: ['/img/look-19.webp', '/img/look-20.webp', '/img/look-04.webp'],
     variants: ['#DAD5C9', '#242424'],
     sizes: { S: 5, M: 3, L: 2, XL: 0 },
+    active: true,
   },
   {
     id: 'molt-hoodie',
@@ -87,6 +90,7 @@ const PRODUCTS: Seed[] = [
     care: 'غسيل بارد 30° · لا تجفيف · كي على ظهر',
     images: ['/img/look-02.webp', '/img/look-03.webp', '/img/look-13.webp'],
     sizes: { M: 1, L: 0, XL: 2 },
+    active: false,
   },
   {
     id: 'night-shift-tee',
@@ -108,6 +112,7 @@ const PRODUCTS: Seed[] = [
     frames: teeFrames,
     variants: ['#101010', '#4a4a4a'],
     sizes: { S: 0, M: 4, L: 3 },
+    active: false,
   },
   {
     id: 'fang-longsleeve',
@@ -128,6 +133,7 @@ const PRODUCTS: Seed[] = [
     images: ['/img/look-21.webp', '/img/look-22.webp', '/img/look-18.webp'],
     variants: ['#E4DFD2'],
     sizes: { S: 3, M: 2, L: 1, XL: 4 },
+    active: false,
   },
   {
     id: 'shed-zip',
@@ -147,6 +153,7 @@ const PRODUCTS: Seed[] = [
     care: 'غسيل بارد 30° · لا تجفيف · كي على ظهر',
     images: ['/img/look-27.webp', '/img/look-05.webp', '/img/look-10.webp'],
     sizes: { M: 0, L: 2, XL: 1 },
+    active: false,
   },
 ];
 
@@ -170,7 +177,7 @@ async function main() {
       images: JSON.stringify(p.images),
       frames: JSON.stringify(p.frames ?? []),
       variants: JSON.stringify(p.variants ?? []),
-      active: true,
+      active: p.active,
     };
 
     await prisma.product.upsert({

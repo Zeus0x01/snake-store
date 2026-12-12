@@ -51,6 +51,9 @@ export async function getProducts(): Promise<PublicProduct[]> {
 }
 
 export async function getProductBySlug(slug: string): Promise<PublicProduct | null> {
-  const row = await prisma.product.findUnique({ where: { slug }, include: { sizes: true } });
+  const row = await prisma.product.findFirst({
+    where: { slug, active: true },
+    include: { sizes: true },
+  });
   return row ? toPublic(row) : null;
 }

@@ -4,23 +4,15 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { cartCount, subscribeCart } from '@/lib/cart-client';
-import { getWishIds, subscribeWish } from '@/lib/wishlist-client';
 
-export default function StoreHeader() {
+export default function StoreHeader({ overlay = false }: { overlay?: boolean }) {
   const path = usePathname();
   const [count, setCount] = useState(0);
-  const [wishCount, setWishCount] = useState(0);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
     setCount(cartCount());
-    setWishCount(getWishIds().length);
-    const unsubCart = subscribeCart((lines) => setCount(cartCount(lines)));
-    const unsubWish = subscribeWish((ids) => setWishCount(ids.length));
-    return () => {
-      unsubCart();
-      unsubWish();
-    };
+    return subscribeCart((lines) => setCount(cartCount(lines)));
   }, []);
 
   useEffect(() => {
@@ -32,15 +24,17 @@ export default function StoreHeader() {
     waNum.length >= 10
       ? `https://wa.me/${waNum}?text=${encodeURIComponent('أهلًا SNAKE، عندي استفسار')}`
       : null;
+  const ig = (process.env.NEXT_PUBLIC_INSTAGRAM_URL || '').trim();
+  const instagramHref = /^https?:\/\//.test(ig) ? ig : null;
 
   return (
-    <header className="st-top">
+    <header className={`st-top${overlay ? ' st-top--overlay' : ''}`}>
       <div className="st-wrap st-top-in">
         <Link href="/" className="st-brand" aria-label="SNAKE — الرئيسية">
           SNAKE<sup>®</sup>
         </Link>
 
-        <nav className="st-nav st-nav-desktop" aria-label="المتجر">
+        <nav className="st-nav st-nav-desktop" aria-label="Main navigation">
           <Link href="/shop" aria-current={path === '/shop' ? 'page' : undefined}>
             SHOP
           </Link>
@@ -71,26 +65,19 @@ export default function StoreHeader() {
       </div>
 
       {open && (
-        <nav className="st-menu-panel" aria-label="قائمة الموقع">
+        <nav className="st-menu-panel" aria-label="Mobile navigation">
           <Link href="/shop">SHOP</Link>
           <Link href="/about">ABOUT</Link>
-          <Link href="/drops">DROPS</Link>
-          <Link href="/journal">JOURNAL</Link>
-          <Link href="/lookbook">LOOKBOOK</Link>
-          <Link href="/campaigns">CAMPAIGNS</Link>
-          <Link href="/wishlist">
-            WISHLIST{wishCount > 0 && <span className="st-cart-count">{wishCount}</span>}
-          </Link>
-          <Link href="/track-order">TRACK ORDER</Link>
-          <Link href="/size-guide">SIZE GUIDE</Link>
           {waHref && (
             <a href={waHref} target="_blank" rel="noreferrer">
-              WHATSAPP
+              CONTACT
             </a>
           )}
-          <Link href="/cart">
-            CART{count > 0 && <span className="st-cart-count">{count}</span>}
-          </Link>
+          {instagramHref && (
+            <a href={instagramHref} target="_blank" rel="noreferrer">
+              INSTAGRAM
+            </a>
+          )}
         </nav>
       )}
     </header>

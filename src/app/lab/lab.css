@@ -1,4 +1,4 @@
-.lab {
+﻿.lab {
   --void:#0A0A0A;
   --bone:#F5F5F2;
   --verm:#FFFFFF;
@@ -6,7 +6,7 @@
   --line:rgba(255,255,255,.15);
   padding-bottom: 0;
   background:
-    radial-gradient(1200px 500px at 80% -10%, rgba(255, 46, 18, 0.08), transparent 60%),
+    radial-gradient(1200px 500px at 80% -10%, rgba(255, 255, 255, 0.05), transparent 60%),
     var(--void);
 }
 
@@ -52,7 +52,7 @@
   align-items: center;
   gap: 8px;
   padding: 7px 10px;
-  border: 1px solid rgba(255, 46, 18, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.3);
   color: var(--verm);
   font-family: var(--mono);
   font-size: 9px;
@@ -121,7 +121,7 @@
 
 .lab-control:hover {
   color: var(--bone);
-  border-color: rgba(244, 240, 232, 0.3);
+  border-color: rgba(245, 245, 242, 0.3);
 }
 
 .lab-control[aria-pressed='true'] {
@@ -134,11 +134,11 @@
   height: 10px;
   flex: none;
   border-radius: 50%;
-  border: 1px solid rgba(244, 240, 232, 0.35);
+  border: 1px solid rgba(245, 245, 242, 0.35);
 }
 
 .lab-dot--source {
-  background: #182a49;
+  background: #0A0A0A;
 }
 
 .lab-dot--black {
@@ -203,7 +203,7 @@
 
 .lab-panel--3d {
   background:
-    radial-gradient(circle at 50% 36%, #e8e1d3 0%, #d3c9b8 55%, #aa9f8d 100%);
+    radial-gradient(circle at 50% 36%, #E8E8E8 0%, #A8A8A8 55%, #888888 100%);
 }
 
 .lab-poster {
@@ -250,7 +250,7 @@
 
 .lab-chip--dark {
   align-self: flex-start;
-  border-color: rgba(244, 240, 232, 0.28);
+  border-color: rgba(245, 245, 242, 0.28);
   color: var(--bone);
 }
 
@@ -290,8 +290,8 @@
 .lab-fallback {
   margin: 12px 0 0;
   padding: 10px 12px;
-  border: 1px solid rgba(255, 46, 18, 0.45);
-  background: rgba(255, 46, 18, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  background: rgba(255, 255, 255, 0.05);
   color: var(--bone);
   font-size: 12px;
   line-height: 1.7;

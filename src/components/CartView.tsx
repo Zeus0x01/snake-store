@@ -28,7 +28,7 @@ export default function CartView() {
     return (
       <div className="st-empty">
         <h2>السلة فاضية</h2>
-        <p>لسه مختارتش قطعة. الدروب فيه 6 قطع.</p>
+        <p>لسه مختارتش قطعة. الدروب فيه قطعتين بس.</p>
         <Link className="st-btn" href="/shop">
           شوف الدروب
         </Link>

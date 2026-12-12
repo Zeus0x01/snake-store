@@ -4,7 +4,7 @@ import SiteFooter from '@/components/SiteFooter';
 
 export const metadata = {
   title: 'ABOUT — SNAKE',
-  description: 'SNAKE — ستريت وير من القاهرة. مفيش لوجو، فيه لبس.',
+  description: 'SNAKE — ستريت وير من القاهرة. قطع أقل، وزن أكتر.',
 };
 
 const STATEMENTS = [
@@ -13,8 +13,8 @@ const STATEMENTS = [
     body: 'مش هتلاقي حيّة مرسومة على صدرك. العلامة في وزن القطن، وقصة الكتف، والخياطة اللي بتبان من جوه — القطعة نفسها هي التوقيع.',
   },
   {
-    title: 'دروبات محدودة',
-    body: 'كل دروب ست قطع بس، وكل قطعة بتتعمل مرة واحدة. لما الدروب يخلص، القطعة بتتقفل وبتدخل الأرشيف.',
+    title: 'إصدار صغير',
+    body: 'DROP 01 فيه قطعتين بس: VIPER وCOLD BLOOD. كمية محدودة، من غير تكرار. لما تخلص، بنقفل الإصدار وبنبدأ اللي بعده.',
   },
   {
     title: 'من القاهرة',
@@ -26,7 +26,7 @@ export default function AboutPage() {
   return (
     <div className="st">
       <StoreHeader />
-      <div className="st-wrap">
+      <main className="st-wrap">
         <div className="lb-hero">
           <div className="st-kicker">ABOUT — SNAKE / CAIRO</div>
           <h1 className="lb-title">مفيش لوجو. فيه لبس.</h1>
@@ -41,7 +41,7 @@ export default function AboutPage() {
         </div>
 
         {STATEMENTS.map((s, i) => (
-          <section key={s.title} className="about-row" data-reveal>
+          <section key={s.title} className="about-row">
             <span className="about-idx">{String(i + 1).padStart(2, '0')}</span>
             <h2>{s.title}</h2>
             <p>{s.body}</p>
@@ -53,8 +53,8 @@ export default function AboutPage() {
             شوف الدروب الحالي
           </Link>
         </div>
-      </div>
-          <SiteFooter />
+      </main>
+      <SiteFooter />
     </div>
   );
 }
