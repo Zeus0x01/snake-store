@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { cartCount, subscribeCart } from '@/lib/cart-client';
 
-export default function StoreHeader({ overlay = false }: { overlay?: boolean }) {
+export default function StoreHeader() {
   const path = usePathname();
   const [count, setCount] = useState(0);
   const [open, setOpen] = useState(false);
@@ -28,7 +28,7 @@ export default function StoreHeader({ overlay = false }: { overlay?: boolean }) 
   const instagramHref = /^https?:\/\//.test(ig) ? ig : null;
 
   return (
-    <header className={`st-top${overlay ? ' st-top--overlay' : ''}`}>
+    <header className="st-top">
       <div className="st-wrap st-top-in">
         <Link href="/" className="st-brand" aria-label="SNAKE — الرئيسية">
           SNAKE<sup>®</sup>

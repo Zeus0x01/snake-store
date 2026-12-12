@@ -27,7 +27,7 @@ export default function Home({ products }: { products: PublicProduct[] }) {
 
   return (
     <div className="home">
-      <StoreHeader overlay />
+      <StoreHeader />
 
       <main>
         <section className="home-hero" aria-labelledby="home-hero-title">
