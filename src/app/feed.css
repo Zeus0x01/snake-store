@@ -564,7 +564,7 @@ body .hero-stage::before { background: none; }
 /* ---------- editorial home sections ---------- */
 .ed-campaign{position:relative;overflow:hidden;border-top:1px solid var(--line)}
 .ed-campaign>img{width:100%;height:min(78vh,720px);object-fit:cover;display:block}
-.ed-campaign-body{position:absolute;inset-inline:0;bottom:0;padding:26px 22px calc(26px + env(safe-area-inset-bottom));background:linear-gradient(180deg,transparent,rgba(251,248,241,.94) 55%)}
+.ed-campaign-body{position:absolute;inset-inline:0;bottom:0;padding:26px 22px calc(26px + env(safe-area-inset-bottom));background:linear-gradient(180deg,transparent,rgba(0,0,0,.88) 55%)}
 .ed-campaign-body h2{font-family:var(--display);font-size:clamp(36px,8vw,84px);line-height:.9;letter-spacing:-.04em;margin:8px 0 10px}
 .ed-campaign-body p{color:var(--steel);font-size:13px;line-height:1.9;max-width:44ch;margin:0 0 16px}
 .ed-cta{display:inline-flex;align-items:center;gap:10px;padding:13px 22px;border:1px solid var(--bone);background:var(--bone);color:var(--void);text-decoration:none;font-size:12px;font-weight:700;cursor:pointer}
@@ -692,6 +692,7 @@ body .hero-stage::before { background: none; }
   --steel: #888888;
   --line: rgba(255, 255, 255, 0.16);
   background: #000000;
+  color: #FFFFFF;
 }
 
 .app .feed-3d {
@@ -746,3 +747,6 @@ body .hero-stage::before { background: none; }
 .slide-idx {
   -webkit-text-stroke-color: rgba(255, 255, 255, 0.8);
 }
+
+.app .cta,.app .hero-cta { color: #0A0A0A; }
+

@@ -14,17 +14,17 @@ export default function SnakeMotion() {
       gsap.fromTo(
         '.hero-word span',
         { y: 46, opacity: 0, rotate: 4 },
-        { y: 0, opacity: 1, rotate: 0, duration: 0.9, ease: 'power3.out', stagger: 0.07, delay: 1.15 },
+        { y: 0, opacity: 1, rotate: 0, duration: 0.9, ease: 'power3.out', stagger: 0.07, delay: 0.7 },
       );
       gsap.fromTo(
         '.hero-card',
         { y: 28, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.9, ease: 'power3.out', delay: 1.45 },
+        { y: 0, opacity: 1, duration: 0.9, ease: 'power3.out', delay: 0.95 },
       );
       gsap.fromTo(
         '.hero-top > *',
         { y: -12, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.7, ease: 'power2.out', stagger: 0.08, delay: 1.25 },
+        { y: 0, opacity: 1, duration: 0.7, ease: 'power2.out', stagger: 0.08, delay: 0.8 },
       );
 
       gsap.utils.toArray<HTMLElement>('[data-reveal]').forEach((el) => {
