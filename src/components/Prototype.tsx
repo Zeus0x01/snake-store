@@ -4,7 +4,6 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { init } from '@/scripts/prototype';
 import Feed3D from '@/components/feed/Feed3D';
 import SnakeMotion from '@/components/feed/SnakeMotion';
-import { egp } from '@/lib/money';
 import type { PublicProduct } from '@/lib/product-types';
 
 export default function Prototype({ products }: { products: PublicProduct[] }) {
@@ -44,15 +43,6 @@ export default function Prototype({ products }: { products: PublicProduct[] }) {
     }
   }
 
-  const bySlug = (slug: string) => products.find((p) => p.slug === slug);
-  const combos: [string, string][] = [
-    ['viper-hoodie', 'night-shift-tee'],
-    ['molt-hoodie', 'fang-longsleeve'],
-    ['cold-blood-tee', 'shed-zip'],
-  ];
-  const lookPairs = combos
-    .map(([a, b]) => [bySlug(a), bySlug(b)] as const)
-    .filter((pair): pair is [PublicProduct, PublicProduct] => !!pair[0] && !!pair[1]);
 
   const heroImage = products[0]?.images?.[0] || '/img/viper-hero.webp';
 
@@ -101,11 +91,11 @@ export default function Prototype({ products }: { products: PublicProduct[] }) {
           </button>
           <nav>
             <a href="/shop">SHOP</a>
+            <a href="/about">ABOUT</a>
             <a href="/drops">DROPS</a>
             <a href="/journal">JOURNAL</a>
             <a href="/lookbook">LOOKBOOK</a>
             <a href="/campaigns">CAMPAIGNS</a>
-            <a href="/about">ABOUT</a>
             <a href="/wishlist">WISHLIST</a>
             <a href="/track-order">TRACK ORDER</a>
             <a href="/size-guide">SIZE GUIDE</a>
@@ -266,34 +256,6 @@ export default function Prototype({ products }: { products: PublicProduct[] }) {
           </div>
         </section>
 
-        <section className="ed-details" data-reveal aria-label="تفاصيل الخامة">
-          <div className="ed-details-img">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/img/fabric.webp" alt="خامة القطن التقيلة — SNAKE" loading="lazy" />
-          </div>
-          <div className="ed-details-body">
-            <span className="mono">THE DETAILS — 450 GSM</span>
-            <h2>الخامة بتتكلم.</h2>
-            <ul className="ed-specs">
-              <li>
-                <b>450 GSM</b>
-                <span>وزن القطن في القطع التقيلة</span>
-              </li>
-              <li>
-                <b>OVERSIZE</b>
-                <span>قصة كتف ساقطة وحجم واسع مقصود</span>
-              </li>
-              <li>
-                <b>{products[0]?.care || 'غسيل بارد 30°'}</b>
-                <span>تعليمات العناية بالقطعة</span>
-              </li>
-            </ul>
-            <a className="ed-cta" href="/size-guide">
-              جدول المقاسات <i>↗</i>
-            </a>
-          </div>
-        </section>
-
         <section className="ed-campaign" data-reveal aria-label="حملة DROP 01">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={products[0]?.images[0] || '/img/viper-hero.webp'} alt="حملة DROP 01 — القاهرة" loading="lazy" />
@@ -305,50 +267,6 @@ export default function Prototype({ products }: { products: PublicProduct[] }) {
               اكتشف الحملة <i>↗</i>
             </a>
           </div>
-        </section>
-
-        {lookPairs.length > 0 && (
-          <section className="ed-look" data-reveal aria-label="أكمل اللوك">
-            <div className="ed-head mono">
-              <span>COMPLETE THE LOOK</span>
-              <span>DROP 01 / 06</span>
-            </div>
-            {lookPairs.map(([a, b]) => (
-              <div className="ed-look-row" key={a.slug + b.slug}>
-                {[a, b].map((p) => (
-                  <a className="ed-look-card" href={`/product/${p.slug}`} key={p.id}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={p.images[0] || p.frames[0]} alt={p.name} loading="lazy" />
-                    <span>
-                      <b>{p.name}</b>
-                      <em>{egp(p.price)}</em>
-                    </span>
-                  </a>
-                ))}
-                <span className="ed-look-plus" aria-hidden="true">
-                  +
-                </span>
-              </div>
-            ))}
-          </section>
-        )}
-
-        <section className="ed-community" data-reveal aria-label="المجتمع">
-          <div className="ed-head mono">
-            <span>COMMUNITY — WORN IN CAIRO</span>
-            <span>@SNAKE</span>
-          </div>
-          <div className="ed-community-grid">
-            {products.map((p) => (
-              <a href={`/product/${p.slug}`} key={p.id} aria-label={p.name}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={p.images[0] || p.frames[0]} alt={`${p.name} — DROP 01`} loading="lazy" />
-              </a>
-            ))}
-          </div>
-          <p className="ed-community-note">
-            لابس قطعة من الدروب؟ شاركنا صورتك وهتظهر هنا قريب. تصفح <a href="/lookbook">اللوكبوك</a> كمان.
-          </p>
         </section>
 
         <section className="ed-newsletter" data-reveal aria-label="النشرة البريدية" id="newsletter">

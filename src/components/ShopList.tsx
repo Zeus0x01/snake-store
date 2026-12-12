@@ -14,13 +14,8 @@ const TYPE_LABELS: Record<string, string> = {
 
 type SortKey = 'featured' | 'price-asc' | 'price-desc' | 'name';
 
-function accentStroke(hex: string) {
-  const lum =
-    (parseInt(hex.slice(1, 3), 16) * 0.2126 +
-      parseInt(hex.slice(3, 5), 16) * 0.7152 +
-      parseInt(hex.slice(5, 7), 16) * 0.0722) /
-    255;
-  return lum > 0.7 || lum < 0.12 ? '#8E8B84' : hex;
+function accentStroke(_hex: string) {
+  return '#888888';
 }
 
 function Padding(n: number) {
@@ -142,6 +137,7 @@ export default function ShopList({ products }: { products: PublicProduct[] }) {
 
   return (
     <>
+      {products.length >= 4 && (
       <div className="shop-tools">
         <div className="shop-chips" role="group" aria-label="فلترة حسب النوع">
           <button
@@ -208,6 +204,7 @@ export default function ShopList({ products }: { products: PublicProduct[] }) {
           </select>
         </label>
       </div>
+      )}
 
       <div className="cat-list">
         {visible.map((p, i) => (

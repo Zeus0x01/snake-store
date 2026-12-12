@@ -6,8 +6,6 @@ import { useEffect, useState } from 'react';
 import { cartCount, subscribeCart } from '@/lib/cart-client';
 import { getWishIds, subscribeWish } from '@/lib/wishlist-client';
 
-const JOURNAL_PATHS = ['/journal', '/lookbook', '/campaigns'];
-
 export default function StoreHeader() {
   const path = usePathname();
   const [count, setCount] = useState(0);
@@ -29,8 +27,6 @@ export default function StoreHeader() {
     setOpen(false);
   }, [path]);
 
-  const journalActive = JOURNAL_PATHS.some((p) => path?.startsWith(p));
-
   return (
     <header className="st-top">
       <div className="st-wrap st-top-in">
@@ -41,12 +37,6 @@ export default function StoreHeader() {
         <nav className="st-nav st-nav-desktop" aria-label="المتجر">
           <Link href="/shop" aria-current={path === '/shop' ? 'page' : undefined}>
             SHOP
-          </Link>
-          <Link href="/drops" aria-current={path === '/drops' ? 'page' : undefined}>
-            DROPS
-          </Link>
-          <Link href="/journal" aria-current={journalActive ? 'page' : undefined}>
-            JOURNAL
           </Link>
           <Link href="/about" aria-current={path === '/about' ? 'page' : undefined}>
             ABOUT
@@ -77,11 +67,11 @@ export default function StoreHeader() {
       {open && (
         <nav className="st-menu-panel" aria-label="قائمة الموقع">
           <Link href="/shop">SHOP</Link>
+          <Link href="/about">ABOUT</Link>
           <Link href="/drops">DROPS</Link>
           <Link href="/journal">JOURNAL</Link>
           <Link href="/lookbook">LOOKBOOK</Link>
           <Link href="/campaigns">CAMPAIGNS</Link>
-          <Link href="/about">ABOUT</Link>
           <Link href="/wishlist">
             WISHLIST{wishCount > 0 && <span className="st-cart-count">{wishCount}</span>}
           </Link>

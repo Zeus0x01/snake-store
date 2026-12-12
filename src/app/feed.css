@@ -683,3 +683,66 @@ body .hero-stage::before { background: none; }
   cursor: pointer;
   font-size: 15px;
 }
+
+/* ---------- monochrome dual theme: dark home, white store ---------- */
+.app {
+  --void: #0A0A0A;
+  --bone: #FFFFFF;
+  --verm: #FFFFFF;
+  --steel: #888888;
+  --line: rgba(255, 255, 255, 0.16);
+  background: #000000;
+}
+
+.app .feed-3d {
+  background: #000000;
+}
+
+.top {
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.82) 45%, rgba(0, 0, 0, 0) 100%);
+}
+
+.slide::after {
+  background: linear-gradient(180deg, transparent 0%, transparent 34%, transparent 62%, rgba(0, 0, 0, 0.58) 100%);
+}
+
+@media (max-width: 899px) {
+  .slide::after {
+    background: linear-gradient(180deg, transparent 0%, transparent 22%, transparent 38%, rgba(0, 0, 0, 0.88) 56%, #000000 100%);
+  }
+}
+
+.feed-progress {
+  background: rgba(10, 10, 10, 0.82);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.feed-progress-bars button {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.feed-end {
+  background: #000000;
+}
+
+.feed-end-word {
+  -webkit-text-stroke: 1px rgba(255, 255, 255, 0.16);
+}
+
+.app .bar {
+  background: rgba(10, 10, 10, 0.92);
+}
+
+.app .sticky-cta {
+  background: rgba(10, 10, 10, 0.92);
+}
+
+.ed-newsletter .st-input {
+  background: #141414;
+  color: #FFFFFF;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.slide-idx {
+  -webkit-text-stroke-color: rgba(255, 255, 255, 0.8);
+}

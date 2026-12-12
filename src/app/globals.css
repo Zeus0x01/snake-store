@@ -1,9 +1,9 @@
 ﻿:root{
-  --void:#FBF8F1;
-  --bone:#171208;
-  --verm:#C75B27;
-  --steel:#7A6F5C;
-  --line:rgba(23,18,8,.16);
+  --void:#FFFFFF;
+  --bone:#0A0A0A;
+  --verm:#0A0A0A;
+  --steel:#888888;
+  --line:rgba(10,10,10,.16);
   --display:"Arial Black","Helvetica Neue",Helvetica,Arial,sans-serif;
   --sans:"Helvetica Neue",Arial,"Segoe UI",system-ui,sans-serif;
   --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
@@ -13,7 +13,7 @@
 html,body{height:100%}
 body{
   margin:0;
-  background:#FBF8F1;
+  background:#FFFFFF;
   color:var(--bone);
   font-family:var(--sans);
   overscroll-behavior:none;
@@ -286,7 +286,7 @@ body.ready .hero-canvas{opacity:1;transform:scale(1)}
   cursor:default;
   transition:letter-spacing .4s cubic-bezier(.2,.8,.2,1), text-shadow .4s ease;
 }
-.hero-word-strip:hover .hero-word{letter-spacing:-.02em;text-shadow:0 0 34px rgba(199,91,39,.32)}
+.hero-word-strip:hover .hero-word{letter-spacing:-.02em;text-shadow:0 0 34px rgba(255,255,255,.28)}
 .hero-word--back{position:relative;z-index:1}
 /* Ù†Ø³Ø®Ø© Ù‚ØµÙŠØ±Ø© Ù‚Ø¯Ø§Ù… Ø§Ù„Ù‚Ø·Ø¹Ø© â€” Ø§Ù„Ø¬Ø²Ø¡ Ø§Ù„Ø³ÙÙ„ÙŠ Ù…Ù† Ø§Ù„ÙƒÙ„Ù…Ø© Ø¨ÙŠØ¹Ø¯ÙŠ ÙÙˆÙ‚ Ø§Ù„Ù‡ÙˆØ¯ÙŠ */
 .hero-word--front{
@@ -393,7 +393,7 @@ body.ready .hero-card{opacity:1;transform:none}
   display:flex;
   overflow:hidden;
   border-block:1px solid var(--line);
-  background:rgba(251,248,241,.55);
+  background:rgba(10,10,10,.55);
   backdrop-filter:blur(4px);
 }
 .marquee-track{
@@ -1042,7 +1042,7 @@ body.ready .hero-card{opacity:1;transform:none}
   opacity:0;
   transform:scale(.85);
   animation:logoReveal .9s cubic-bezier(.2,.8,.2,1) .1s forwards;
-  filter:drop-shadow(0 0 18px rgba(199,91,39,.25));
+  filter:drop-shadow(0 0 18px rgba(255,255,255,.25));
 }
 @keyframes logoReveal{
   to{opacity:1;transform:scale(1)}

@@ -1,9 +1,9 @@
 .lab {
   --void:#0A0A0A;
-  --bone:#F4F0E8;
-  --verm:#FF2E12;
-  --steel:#8E8B84;
-  --line:rgba(244,240,232,.15);
+  --bone:#F5F5F2;
+  --verm:#FFFFFF;
+  --steel:#888888;
+  --line:rgba(255,255,255,.15);
   padding-bottom: 0;
   background:
     radial-gradient(1200px 500px at 80% -10%, rgba(255, 46, 18, 0.08), transparent 60%),
