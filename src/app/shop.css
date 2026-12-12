@@ -1,6 +1,6 @@
 ﻿/* ============================================================
    SNAKE â€” store surfaces
-   Minimal white shop + product page, shared store header/footer.
+   Dark shop, about + product pages, shared store header/footer.
    ============================================================ */
 
 /* ---------- header ---------- */
@@ -955,6 +955,332 @@
   -webkit-text-stroke: 1px rgba(10, 10, 10, 0.32);
   transform: translateY(15%);
   user-select: none;
+}
+
+/* ---------- dark shop, about + product pages ---------- */
+.st-dark-page {
+  --void: #000000;
+  --bone: #ffffff;
+  --verm: #ffffff;
+  --steel: #aaaaaa;
+  --line: rgba(255, 255, 255, 0.16);
+  --soft: #0a0a0a;
+  background: #000000;
+  color: #ffffff;
+}
+
+.st-dark-page .st-top {
+  background: #000000;
+  border-bottom-color: rgba(255, 255, 255, 0.14);
+}
+
+.st-dark-page .st-brand {
+  color: #ffffff;
+}
+
+.st-dark-page .st-nav a,
+.st-dark-page .st-mobile-cart,
+.st-dark-page .st-menu-btn {
+  color: #aaaaaa;
+}
+
+.st-dark-page .st-nav a:hover,
+.st-dark-page .st-nav a[aria-current='page'],
+.st-dark-page .st-mobile-cart:hover,
+.st-dark-page .st-menu-btn:hover {
+  color: #ffffff;
+}
+
+.st-dark-page .st-cart-count {
+  background: #ffffff;
+  color: #000000;
+}
+
+.st-dark-page .st-menu-btn {
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+.st-dark-page .st-menu-panel {
+  background: #000000;
+  border-bottom-color: rgba(255, 255, 255, 0.14);
+}
+
+.st-dark-page .st-menu-panel a {
+  color: #ffffff;
+  border-bottom-color: rgba(255, 255, 255, 0.12);
+}
+
+.st-dark-page .shop-intro-meta {
+  border-bottom-color: rgba(255, 255, 255, 0.16);
+}
+
+.st-dark-page .shop-intro-meta span:first-child {
+  color: #ffffff;
+}
+
+.st-dark-page .shop-intro p {
+  color: #aaaaaa;
+}
+
+.st-dark-page .shop-piece-media {
+  background: #171717;
+}
+
+.st-dark-page .shop-piece-copy {
+  border-top-color: rgba(255, 255, 255, 0.22);
+}
+
+.st-dark-page .shop-piece-copy h2 a {
+  color: #ffffff;
+}
+
+.st-dark-page .shop-piece-sub {
+  color: #999999;
+}
+
+.st-dark-page .shop-piece-buy {
+  border-top-color: rgba(255, 255, 255, 0.14);
+  border-bottom-color: rgba(255, 255, 255, 0.14);
+}
+
+.st-dark-page .shop-piece-price {
+  color: #ffffff;
+}
+
+.st-dark-page .shop-piece-colors i {
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.st-dark-page .shop-piece-blurb {
+  color: #aaaaaa;
+}
+
+.st-dark-page .shop-size {
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+.st-dark-page .shop-size:hover {
+  background: #ffffff;
+  color: #000000;
+}
+
+.st-dark-page .shop-size:hover small {
+  color: rgba(0, 0, 0, 0.62);
+}
+
+.st-dark-page .shop-service {
+  border-top-color: rgba(255, 255, 255, 0.16);
+}
+
+.st-dark-page .st-btn {
+  background: #ffffff;
+  border: 1px solid #ffffff;
+  color: #000000;
+}
+
+.st-dark-page .st-btn:hover {
+  background: #000000;
+  color: #ffffff;
+}
+
+.st-dark-page .pdp-breadcrumb a {
+  color: #ffffff;
+}
+
+.st-dark-page .pdp-main-wrap {
+  background: #171717;
+}
+
+.st-dark-page .pdp-arrow:hover {
+  background: #171717;
+  color: #ffffff;
+}
+
+.st-dark-page .pdp-thumbs button {
+  border-color: rgba(255, 255, 255, 0.18);
+  background: #171717;
+}
+
+.st-dark-page .pdp-thumbs button[aria-pressed='true'] {
+  border-color: #ffffff;
+}
+
+.st-dark-page .pdp-heading {
+  border-bottom-color: rgba(255, 255, 255, 0.18);
+}
+
+.st-dark-page .pdp-heading-meta span:last-child {
+  color: #ffffff;
+}
+
+.st-dark-page .pdp-sub {
+  color: #aaaaaa;
+}
+
+.st-dark-page .pdp-price-row .pdp-price {
+  color: #ffffff;
+}
+
+.st-dark-page .pdp-blurb {
+  color: #aaaaaa;
+}
+
+.st-dark-page .pdp-label {
+  color: #ffffff;
+}
+
+.st-dark-page .pdp-label-link {
+  border-bottom-color: rgba(255, 255, 255, 0.28);
+  color: #aaaaaa;
+}
+
+.st-dark-page .pdp-label-link:hover {
+  border-color: #ffffff;
+  color: #ffffff;
+}
+
+.st-dark-page .st-pdp-page .st-color,
+.st-dark-page .pdp-panel .st-color {
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.st-dark-page .st-color[aria-pressed='true'],
+.st-dark-page .pdp-panel .st-color[aria-pressed='true'] {
+  outline-color: #ffffff;
+}
+
+.st-dark-page .st-size {
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+.st-dark-page .st-size span {
+  color: #999999;
+}
+
+.st-dark-page .st-size:hover:not(:disabled) {
+  border-color: #ffffff;
+}
+
+.st-dark-page .st-size[aria-pressed='true'] {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #000000;
+}
+
+.st-dark-page .st-size[aria-pressed='true'] span {
+  color: rgba(0, 0, 0, 0.62);
+}
+
+.st-dark-page .st-qty {
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.st-dark-page .st-qty button:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.st-dark-page .pdp-add {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #000000;
+}
+
+.st-dark-page .pdp-add:hover {
+  background: #171717;
+  color: #ffffff;
+}
+
+.st-dark-page .pdp-buy-now {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.34);
+  color: #ffffff;
+}
+
+.st-dark-page .pdp-buy-now:hover {
+  background: #ffffff;
+  color: #000000;
+}
+
+.st-dark-page .st-pdp-page .st-ok,
+.st-dark-page .pdp-panel .st-ok {
+  background: #171717;
+  border-color: rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+}
+
+.st-dark-page .st-pdp-page .st-ok .st-link,
+.st-dark-page .pdp-panel .st-ok .st-link {
+  border-color: rgba(255, 255, 255, 0.4);
+  color: #ffffff;
+}
+
+.st-dark-page .st-pdp-page .st-error,
+.st-dark-page .pdp-panel .st-error {
+  background: #171717;
+  border-color: rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+}
+
+.st-dark-page .pdp-accordions {
+  border-top-color: rgba(255, 255, 255, 0.18);
+}
+
+.st-dark-page .pdp-accordions details {
+  border-bottom-color: rgba(255, 255, 255, 0.18);
+}
+
+.st-dark-page .pdp-accordion-body {
+  color: #aaaaaa;
+}
+
+.st-dark-page .pdp-accordion-body dl {
+  border-top-color: rgba(255, 255, 255, 0.12);
+}
+
+.st-dark-page .pdp-accordion-body dl > div {
+  border-bottom-color: rgba(255, 255, 255, 0.1);
+}
+
+.st-dark-page .pdp-accordion-body dd {
+  color: #dddddd;
+}
+
+.st-dark-page .pdp-size-table th,
+.st-dark-page .pdp-size-table td {
+  border-bottom-color: rgba(255, 255, 255, 0.14);
+}
+
+.st-dark-page .about-img img {
+  filter: grayscale(1) contrast(1.05);
+}
+
+.st-dark-page .site-foot {
+  background: #000000;
+  border-top-color: rgba(255, 255, 255, 0.16);
+}
+
+.st-dark-page .site-foot-brand {
+  color: #ffffff;
+}
+
+.st-dark-page .site-foot-nav a {
+  color: #999999;
+}
+
+.st-dark-page .site-foot-nav a:hover {
+  color: #ffffff;
+}
+
+.st-dark-page .site-foot-row {
+  border-top-color: rgba(255, 255, 255, 0.14);
+  color: #888888;
+}
+
+.st-dark-page .site-foot-word {
+  -webkit-text-stroke-color: rgba(255, 255, 255, 0.28);
 }
 
 /* ---------- responsive ---------- */

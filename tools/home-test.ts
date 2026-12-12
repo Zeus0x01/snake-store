@@ -109,14 +109,26 @@ async function main() {
   ok((await page.locator('.shop-piece').count()) === 2, 'shop shows the two launch pieces');
   ok((await page.locator('.shop-grid select, .shop-grid button.shop-chip').count()) === 0, 'shop has no fake filters');
   ok((await page.locator('.shop-piece-cta').count()) === 2, 'each shop piece has a clear shop link');
+  const shopBg = await page.locator('.st-shop').evaluate((el) => getComputedStyle(el).backgroundColor);
+  const shopTitleColor = await page.locator('.shop-intro h1').evaluate((el) => getComputedStyle(el).color);
+  ok(shopBg === 'rgb(0, 0, 0)', 'shop uses the dark home background', shopBg);
+  ok(shopTitleColor === 'rgb(255, 255, 255)', 'shop headline uses white type', shopTitleColor);
   ok(!(await overflow(page)), 'shop has no horizontal overflow at 1440px');
   await page.screenshot({ path: `${SHOTS}/shop-desktop.png`, fullPage: true });
+
+  /* ---------------- about ---------------- */
+  await page.goto(`${BASE}/about`, { waitUntil: 'networkidle' });
+  const aboutBg = await page.locator('.st-dark-page').evaluate((el) => getComputedStyle(el).backgroundColor);
+  const aboutTitleColor = await page.locator('.lb-title').evaluate((el) => getComputedStyle(el).color);
+  ok(aboutBg === 'rgb(0, 0, 0)', 'about uses the dark home background', aboutBg);
+  ok(aboutTitleColor === 'rgb(255, 255, 255)', 'about headline uses white type', aboutTitleColor);
+  await page.screenshot({ path: `${SHOTS}/about-desktop.png`, fullPage: true });
 
   /* ---------------- PDP desktop ---------------- */
   await page.goto(`${BASE}/product/viper-hoodie`, { waitUntil: 'networkidle' });
   await page.waitForSelector('.pdp-name');
   const pdpBg = await page.locator('.st-pdp-page').evaluate((el) => getComputedStyle(el).backgroundColor);
-  ok(pdpBg === 'rgb(255, 255, 255)', 'product page uses a white background', pdpBg);
+  ok(pdpBg === 'rgb(0, 0, 0)', 'product page uses the dark background', pdpBg);
   const galleryBox = await page.locator('.pdp-gallery').boundingBox();
   const infoBox = await page.locator('.pdp-info').boundingBox();
   ok(!!galleryBox && !!infoBox && galleryBox.x < infoBox.x, 'gallery is on the left, purchase panel on the right');

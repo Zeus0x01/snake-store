@@ -14,7 +14,7 @@ export default async function ShopPage() {
   const products = await getProducts();
 
   return (
-    <div className="st st-shop">
+    <div className="st st-shop st-dark-page">
       <StoreHeader />
       <main className="st-wrap">
         <header className="shop-intro">

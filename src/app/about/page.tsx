@@ -24,7 +24,7 @@ const STATEMENTS = [
 
 export default function AboutPage() {
   return (
-    <div className="st">
+    <div className="st st-dark-page">
       <StoreHeader />
       <main className="st-wrap">
         <div className="lb-hero">

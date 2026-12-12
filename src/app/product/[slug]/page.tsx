@@ -25,7 +25,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   if (!p) notFound();
 
   return (
-    <div className="st st-pdp-page">
+    <div className="st st-pdp-page st-dark-page">
       <StoreHeader />
       <main className="st-wrap">
         <div className="pdp-breadcrumb">
