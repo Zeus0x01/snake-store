@@ -727,6 +727,15 @@
     min-height: 100%;
   }
 
+  .home-hero-media img {
+    object-position: 68% 34%;
+    filter: grayscale(1) contrast(1.08) brightness(0.78);
+  }
+
+  .home-piece-media img {
+    object-position: 60% 38%;
+  }
+
   .home-hero-media::after {
     background:
       linear-gradient(180deg, rgba(0, 0, 0, 0.38) 0%, rgba(0, 0, 0, 0.5) 38%, rgba(0, 0, 0, 0.94) 78%),
@@ -792,6 +801,14 @@
 
   .home .st-brand {
     font-size: 21px;
+  }
+
+  .home-hero-media img {
+    object-position: 72% 30%;
+  }
+
+  .home-piece-media img {
+    object-position: 62% 36%;
   }
 
   .home-hero-copy {
@@ -920,7 +937,10 @@
   }
 
   .home-foot-word {
-    font-size: 33vw;
+    font-size: 25vw;
+    line-height: 0.85;
+    transform: none;
+    margin-bottom: 14px;
   }
 }
 

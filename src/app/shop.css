@@ -405,8 +405,42 @@
   direction: ltr;
 }
 
+@keyframes pdp-in {
+  from {
+    opacity: 0.35;
+    transform: scale(1.035);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes pdp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pdp-fade {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .pdp-gallery {
   min-width: 0;
+  animation: pdp-rise 0.6s var(--ease) both;
 }
 
 .pdp-main-wrap {
@@ -422,7 +456,13 @@
   display: block;
   object-fit: cover;
   cursor: zoom-in;
+  filter: grayscale(1) contrast(1.05);
+  animation: pdp-in 0.45s var(--ease);
   transition: transform 0.7s var(--ease);
+}
+
+.pdp-main-wrap:hover .pdp-main:not(.is-zoomed) {
+  transform: scale(1.015);
 }
 
 .pdp-main.is-zoomed {
@@ -434,9 +474,11 @@
 .pdp-zoom-hint {
   position: absolute;
   bottom: 12px;
-  padding: 5px 7px;
-  background: #fff;
-  color: #0a0a0a;
+  padding: 6px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(10, 10, 10, 0.62);
+  color: #ffffff;
+  backdrop-filter: blur(6px);
   font-family: var(--mono);
   font-size: 7.5px;
   letter-spacing: 0.12em;
@@ -459,17 +501,25 @@
   place-items: center;
   width: 38px;
   height: 38px;
-  border: 0;
-  background: rgba(255, 255, 255, 0.9);
-  color: #0a0a0a;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(10, 10, 10, 0.55);
+  color: #ffffff;
+  backdrop-filter: blur(6px);
   cursor: pointer;
   transform: translateY(-50%);
-  transition: background 0.2s ease;
+  transition:
+    background 0.25s ease,
+    color 0.25s ease,
+    transform 0.18s var(--ease);
 }
 
 .pdp-arrow:hover {
-  background: #0a0a0a;
-  color: #fff;
+  background: #ffffff;
+  color: #0a0a0a;
+}
+
+.pdp-arrow:active {
+  transform: translateY(-50%) scale(0.94);
 }
 
 .pdp-arrow--prev {
@@ -505,13 +555,24 @@
   height: 100%;
   object-fit: cover;
   display: block;
+  opacity: 0.55;
   filter: grayscale(1);
+  transition: opacity 0.3s ease;
+}
+
+.pdp-thumbs button:hover img {
+  opacity: 0.85;
+}
+
+.pdp-thumbs button[aria-pressed='true'] img {
+  opacity: 1;
 }
 
 .pdp-info {
   position: sticky;
   top: 96px;
   min-width: 0;
+  animation: pdp-rise 0.6s 0.08s var(--ease) both;
 }
 
 .pdp-heading {
@@ -636,6 +697,13 @@
   height: 28px;
   border-radius: 0;
   border: 1px solid rgba(10, 10, 10, 0.24);
+  transition:
+    transform 0.2s var(--ease),
+    outline-color 0.2s ease;
+}
+
+.st-pdp-page .st-color:hover {
+  transform: scale(1.1);
 }
 
 .st-pdp-page .st-color[aria-pressed='true'] {
@@ -658,6 +726,10 @@
   font-family: var(--mono);
   font-size: 10px;
   letter-spacing: 0.08em;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
 }
 
 .st-pdp-page .st-size span {
@@ -730,6 +802,11 @@
   gap: 12px;
   background: #0a0a0a;
   color: #fff;
+  transition:
+    transform 0.18s var(--ease),
+    background 0.25s ease,
+    color 0.25s ease,
+    border-color 0.25s ease;
 }
 
 .pdp-add span {
@@ -741,6 +818,20 @@
 
 .pdp-add:hover {
   background: #2a2a2a;
+  transform: translateY(-1px);
+}
+
+.pdp-buy-now {
+  transition:
+    transform 0.18s var(--ease),
+    background 0.25s ease,
+    color 0.25s ease,
+    border-color 0.25s ease;
+}
+
+.pdp-buy:active,
+.pdp-buy-now:active {
+  transform: scale(0.99);
 }
 
 .pdp-buy-now {
@@ -814,6 +905,10 @@
 
 .pdp-accordions details[open] summary i {
   transform: rotate(45deg);
+}
+
+.pdp-accordions details[open] .pdp-accordion-body {
+  animation: pdp-fade 0.35s var(--ease);
 }
 
 .pdp-accordion-body {
@@ -1094,8 +1189,8 @@
 }
 
 .st-dark-page .pdp-arrow:hover {
-  background: #171717;
-  color: #ffffff;
+  background: #ffffff;
+  color: #000000;
 }
 
 .st-dark-page .pdp-thumbs button {
@@ -1258,7 +1353,7 @@
 }
 
 .st-dark-page .pdp-main {
-  filter: contrast(1.06) brightness(1.05);
+  filter: grayscale(1) contrast(1.06) brightness(1.05);
 }
 
 .st-dark-page .st-summary {
@@ -1513,7 +1608,10 @@
   }
 
   .site-foot-word {
-    font-size: 32vw;
+    font-size: 24vw;
+    line-height: 0.85;
+    transform: none;
+    margin-bottom: 14px;
   }
 }
 

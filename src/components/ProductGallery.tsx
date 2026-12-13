@@ -24,6 +24,7 @@ export default function ProductGallery({ images, name }: { images: string[]; nam
       <div className="pdp-main-wrap">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
+          key={active}
           className={`pdp-main${zoomed ? ' is-zoomed' : ''}`}
           src={main}
           alt={`${name} — SNAKE DROP 01`}
