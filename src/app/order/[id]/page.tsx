@@ -37,7 +37,7 @@ export default async function OrderPage({
   const paid = order.paymentStatus === 'PAID';
 
   return (
-    <div className="st">
+    <div className="st st-dark-page">
       <StoreHeader />
       <div className="st-wrap">
         <div className="st-order">

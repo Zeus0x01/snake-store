@@ -440,7 +440,7 @@
   font-family: var(--mono);
   font-size: 8px;
   letter-spacing: 0.16em;
-  color: #707070;
+  color: #999999;
 }
 
 .home-piece-name h2 {
@@ -552,7 +552,7 @@
   font-family: var(--mono);
   font-size: 8px;
   letter-spacing: 0.14em;
-  color: #737373;
+  color: #999999;
   white-space: nowrap;
 }
 
@@ -698,7 +698,7 @@
   font-family: var(--mono);
   font-size: 8px;
   letter-spacing: 0.15em;
-  color: #6d6d6d;
+  color: #999999;
 }
 
 .home-foot-word {
@@ -933,5 +933,22 @@
   .home-piece-media img,
   .home-piece-cta span {
     transition: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .home-piece-cta {
+    padding: 16px 0;
+  }
+
+  .home-hero-product {
+    justify-content: center;
+    min-height: 44px;
+  }
+
+  .home-foot-nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
 }

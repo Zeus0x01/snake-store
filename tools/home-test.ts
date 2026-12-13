@@ -124,6 +124,14 @@ async function main() {
   ok(aboutTitleColor === 'rgb(255, 255, 255)', 'about headline uses white type', aboutTitleColor);
   await page.screenshot({ path: `${SHOTS}/about-desktop.png`, fullPage: true });
 
+  /* ---------------- cart + checkout share the dark theme ---------------- */
+  await page.goto(`${BASE}/cart`, { waitUntil: 'networkidle' });
+  const cartBg = await page.locator('.st-dark-page').first().evaluate((el) => getComputedStyle(el).backgroundColor);
+  ok(cartBg === 'rgb(0, 0, 0)', 'cart uses the dark background', cartBg);
+  await page.goto(`${BASE}/checkout`, { waitUntil: 'networkidle' });
+  const checkoutBg = await page.locator('.st-dark-page').first().evaluate((el) => getComputedStyle(el).backgroundColor);
+  ok(checkoutBg === 'rgb(0, 0, 0)', 'checkout uses the dark background', checkoutBg);
+
   /* ---------------- PDP desktop ---------------- */
   await page.goto(`${BASE}/product/viper-hoodie`, { waitUntil: 'networkidle' });
   await page.waitForSelector('.pdp-name');

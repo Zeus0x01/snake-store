@@ -9,7 +9,7 @@ export const metadata = {
 
 export default function TrackOrderPage() {
   return (
-    <div className="st">
+    <div className="st st-dark-page">
       <StoreHeader />
       <div className="st-wrap">
         <div className="lb-hero">

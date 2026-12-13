@@ -8,7 +8,7 @@ export const metadata = { title: 'الدفع — SNAKE' };
 
 export default function CheckoutPage() {
   return (
-    <div className="st">
+    <div className="st st-dark-page">
       <StoreHeader />
       <div className="st-wrap">
         <CheckoutForm cardEnabled={paymobEnabled()} />

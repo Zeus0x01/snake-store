@@ -16,7 +16,7 @@ export default async function SizeGuidePage() {
   const guides = Object.entries(SIZE_GUIDE).filter(([type]) => activeTypes.has(type));
 
   return (
-    <div className="st">
+    <div className="st st-dark-page">
       <StoreHeader />
       <main className="st-wrap">
         <div className="lb-hero">

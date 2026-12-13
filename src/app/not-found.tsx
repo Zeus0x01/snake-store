@@ -3,7 +3,7 @@ import StoreHeader from '@/components/StoreHeader';
 
 export default function NotFound() {
   return (
-    <div className="st">
+    <div className="st st-dark-page">
       <StoreHeader />
       <div className="st-wrap">
         <div className="st-section">

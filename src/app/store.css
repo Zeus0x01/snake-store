@@ -1157,7 +1157,7 @@
 .st-color{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);padding:0;cursor:pointer}
 .st-color[aria-pressed="true"]{outline:2px solid var(--verm);outline-offset:2px}
 .cart-color-dot{display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid var(--line);vertical-align:-1px;margin:0 2px}
-.st-btn--wa{background:#0A0A0A !important;border-color:#0A0A0A !important;color:#fff !important;margin-top:10px}
+.st-btn--wa{background:transparent !important;border:1px solid #0A0A0A !important;color:#0A0A0A !important;margin-top:10px}
 .shop-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:18px 0 8px}
 .shop-chips{display:flex;flex-wrap:wrap;gap:6px}
 .shop-chip{padding:8px 14px;border:1px solid var(--line);background:transparent;color:var(--steel);font-family:var(--mono);font-size:9px;letter-spacing:.12em;cursor:pointer;border-radius:2px}

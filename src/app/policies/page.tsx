@@ -43,7 +43,7 @@ const SECTIONS = [
 
 export default function PoliciesPage() {
   return (
-    <div className="st">
+    <div className="st st-dark-page">
       <StoreHeader />
       <main className="st-wrap">
         <header className="lb-hero">
