@@ -118,7 +118,7 @@ async function main() {
           city: 'القاهرة',
           address: '١٢ شارع التحرير، الدقي، الدور الثالث',
           paymentMethod: 'INSTAPAY',
-          items: [{ productId: 'shed-zip', size: 'L', color: '#5C1A24', qty: 1 }],
+          items: [{ productId: 'shed-zip', size: 'L', color: '#3B0E19', qty: 1 }],
         }),
       });
       return { status: r.status, body: await r.json() };

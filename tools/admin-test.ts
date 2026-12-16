@@ -433,7 +433,7 @@ async function main() {
             city: 'القاهرة',
             address: '١٢ شارع الاختبار، الدقي، الدور الثالث',
             paymentMethod: 'INSTAPAY',
-            items: [{ productId: 'shed-zip', size: orderSize.size, color: '#5C1A24', qty: 1 }],
+            items: [{ productId: 'shed-zip', size: orderSize.size, color: '#3B0E19', qty: 1 }],
           },
         });
         const createdBody = await created.json().catch(() => ({}));

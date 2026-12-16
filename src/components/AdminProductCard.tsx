@@ -515,7 +515,7 @@ export default function AdminProductCard({
                 value={draft.variants}
                 onChange={(e) => setField('variants', e.target.value)}
                 maxLength={140}
-                placeholder="#111111, #b9b9b9, #5c1a24"
+                placeholder="#111111, #b9b9b9, #3B0E19"
                 dir="ltr"
               />
             </div>

@@ -377,6 +377,14 @@ async function main() {
       'single-zip colour options are black / grey / burgundy',
       colorLabels.join('|'),
     );
+    const burgundySwatch = await page
+      .locator('.st-color[aria-label="برجندي"]')
+      .evaluate((el) => getComputedStyle(el).backgroundColor);
+    ok(
+      burgundySwatch === 'rgb(59, 14, 25)',
+      'burgundy swatch matches the deep sweatshirt shade, not light burgundy',
+      burgundySwatch,
+    );
     ok(
       (await page.locator('.pdp-thumbs button').count()) === 3,
       'single-zip gallery contains a photo for each colour',
