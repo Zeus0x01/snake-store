@@ -1,14 +1,30 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
+import { imageSrcSet, sizedImage } from '@/lib/images';
+
+const FALLBACK_IMAGE = '/img/shed/burgundy.webp';
 
 export default function ProductGallery({ images, name }: { images: string[]; name: string }) {
   const list = useMemo(() => [...new Set(images.filter(Boolean))], [images]);
   const [active, setActive] = useState(0);
   const [zoomed, setZoomed] = useState(false);
+  const [origin, setOrigin] = useState({ x: 50, y: 50 });
   const touchX = useRef<number | null>(null);
-  const main = list[active] || '/img/viper-hero.webp';
+  const main = list[active] || FALLBACK_IMAGE;
   const total = String(list.length || 1).padStart(2, '0');
+
+  function clamp(v: number) {
+    return Math.min(100, Math.max(0, v));
+  }
+
+  function pointFromEvent(e: React.PointerEvent<HTMLImageElement> | React.MouseEvent<HTMLImageElement>) {
+    const r = e.currentTarget.getBoundingClientRect();
+    return {
+      x: clamp(((e.clientX - r.left) / r.width) * 100),
+      y: clamp(((e.clientY - r.top) / r.height) * 100),
+    };
+  }
 
   function step(dir: number) {
     setActive((a) => {
@@ -17,6 +33,7 @@ export default function ProductGallery({ images, name }: { images: string[]; nam
       return (a + dir + n) % n;
     });
     setZoomed(false);
+    setOrigin({ x: 50, y: 50 });
   }
 
   return (
@@ -26,15 +43,25 @@ export default function ProductGallery({ images, name }: { images: string[]; nam
         <img
           key={active}
           className={`pdp-main${zoomed ? ' is-zoomed' : ''}`}
-          src={main}
+          style={{ transformOrigin: `${origin.x}% ${origin.y}%` }}
+          src={sizedImage(main, 1200)}
+          srcSet={imageSrcSet(main)}
+          sizes="(max-width: 900px) 100vw, 50vw"
           alt={`${name} — SNAKE DROP 01`}
           role="button"
           tabIndex={0}
           aria-label={zoomed ? 'إغلاق التكبير' : 'تكبير الصورة'}
-          onClick={() => setZoomed((z) => !z)}
+          onClick={(e) => {
+            setOrigin(pointFromEvent(e));
+            setZoomed((z) => !z);
+          }}
+          onMouseMove={(e) => {
+            if (zoomed) setOrigin(pointFromEvent(e));
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
+              setOrigin({ x: 50, y: 50 });
               setZoomed((z) => !z);
             }
           }}
@@ -79,10 +106,11 @@ export default function ProductGallery({ images, name }: { images: string[]; nam
               onClick={() => {
                 setActive(i);
                 setZoomed(false);
+                setOrigin({ x: 50, y: 50 });
               }}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={src} alt="" />
+              <img src={sizedImage(src, 800)} alt="" loading="lazy" />
             </button>
           ))}
         </div>

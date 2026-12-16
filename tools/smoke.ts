@@ -1,6 +1,6 @@
 import { chromium } from 'playwright';
 
-const BASE = 'http://localhost:3000';
+const BASE = process.env.E2E_BASE || 'http://localhost:3000';
 const results: string[] = [];
 let failed = 0;
 
@@ -11,6 +11,13 @@ function ok(cond: boolean, label: string, extra = '') {
     results.push(`FAIL  ${label}${extra ? ' - ' + extra : ''}`);
   }
 }
+
+const NAMES = [
+  'Burgundy Double-Zip Hoodie',
+  'Single-Zip Hoodie',
+  'Burgundy Two-Piece Zip Set',
+  'Brown Two-Piece Crop Set',
+];
 
 async function main() {
   const browser = await chromium.launch();
@@ -23,32 +30,71 @@ async function main() {
 
   await page.goto(`${BASE}/`, { waitUntil: 'networkidle' });
   const home = (await page.locator('body').innerText()) || '';
-  ok(/SNAKE/.test(home) && /VIPER/.test(home) && /COLD BLOOD/.test(home), 'home renders the launch pieces');
-  ok((await page.locator('.home-piece').count()) === 2, 'home has exactly two product features');
+  ok(
+    /SNAKE/.test(home) && NAMES.every((name) => home.includes(name)),
+    'home renders all four catalog products',
+  );
+  ok((await page.locator('.home-piece').count()) === 4, 'home has exactly four product features');
+  ok(
+    !/Black Zip Hoodie|Grey Zip Hoodie|Navy Zip Hoodie/.test(home),
+    'separate colour hoodie products are removed from home',
+  );
 
   await page.goto(`${BASE}/shop`, { waitUntil: 'networkidle' });
-  ok((await page.locator('.shop-piece').count()) === 2, 'shop has two product cards');
+  const shopText = (await page.locator('body').innerText()) || '';
+  ok((await page.locator('.shop-piece').count()) === 4, 'shop has four product cards');
+  ok(
+    !/Black Zip Hoodie|Grey Zip Hoodie|Navy Zip Hoodie/.test(shopText),
+    'shop groups single-zip hoodie colours under one product',
+  );
+  const singleZipCard = page.locator('.shop-piece').filter({ hasText: 'Single-Zip Hoodie' });
+  ok(
+    (await singleZipCard.count()) === 1 && (await singleZipCard.locator('.shop-piece-colors i').count()) === 3,
+    'single-zip hoodie card shows three colour swatches',
+  );
 
-  await page.goto(`${BASE}/product/viper-hoodie`, { waitUntil: 'networkidle' });
-  await page.locator('.st-size', { hasText: 'L' }).first().click();
-  await page.getByRole('button', { name: 'ضيف للسلة' }).click();
+  const singleRes = await page.goto(`${BASE}/product/single-zip-hoodie`, { waitUntil: 'networkidle' });
+  ok(singleRes?.status() === 200, 'single-zip hoodie PDP loads', String(singleRes?.status()));
+  if (singleRes?.status() === 200) {
+    ok((await page.locator('.pdp-name').innerText()) === 'Single-Zip Hoodie', 'single-zip PDP carries its name');
+    ok((await page.locator('.st-color').count()) === 3, 'single-zip hoodie has three colour options');
+    ok((await page.locator('.pdp-thumbs button').count()) === 3, 'single-zip gallery shows three colour photos');
+    await page.locator('.st-color[aria-label="رمادي فاتح"]').click();
+    const mainSrc = (await page.locator('.pdp-main').getAttribute('src')) || '';
+    ok(mainSrc.includes('/img/shed/gray'), 'selecting grey shows the grey photo', mainSrc);
+  }
+
+  const retired = await browser.newPage();
+  const oldRes = await retired.goto(`${BASE}/product/black-zip-hoodie`, { waitUntil: 'domcontentloaded' });
+  ok(oldRes?.status() === 404, 'old separate colour product URL is retired', String(oldRes?.status()));
+  await retired.close();
+
+  await page.goto(`${BASE}/product/burgundy-double-zip-hoodie`, { waitUntil: 'networkidle' });
+  await page.locator('.st-size').filter({ hasText: /^L/ }).first().click();
+  await page.getByRole('button', { name: 'أضف إلى السلة' }).click();
   await page.waitForSelector('.st-ok');
   ok(true, 'PDP add-to-cart executes');
 
   await page.goto(`${BASE}/cart`, { waitUntil: 'networkidle' });
-  ok(await page.getByText('VIPER').first().isVisible(), 'cart survives navigation');
-  const wa = page.getByRole('link', { name: 'اطلب بواتساب' });
-  const waHref = await wa.getAttribute('href');
-  ok(!!waHref && waHref.startsWith('https://wa.me/'), 'whatsapp order link is present', String(waHref).slice(0, 50));
+  ok(
+    await page.getByText('Burgundy Double-Zip Hoodie').first().isVisible(),
+    'cart survives navigation',
+  );
+  ok((await page.getByRole('link', { name: 'اطلب بواتساب' }).count()) === 0, 'whatsapp order CTA is removed');
+
+  await page.goto(`${BASE}/checkout`, { waitUntil: 'networkidle' });
+  ok((await page.locator('.st-pay-opt').count()) === 1, 'checkout has one payment option');
+  ok(((await page.locator('.st-pay-opt').innerText()) || '').includes('InstaPay'), 'checkout is InstaPay-only');
 
   await page.goto(`${BASE}/admin`, { waitUntil: 'networkidle' });
   const adminText = (await page.locator('body').textContent()) || '';
-  ok(/SNAKE|دخول|تسجيل|الأوردرات|الطلبات/.test(adminText), 'admin page loads');
+  ok(/SNAKE|دخول|لوحة التحكم/.test(adminText), 'admin page loads');
 
   ok(errors.length === 0, 'no page errors during smoke', errors.join(' | '));
 
   await browser.close();
   console.log(results.join('\n'));
+  console.log(failed === 0 ? '\nALL CHECKS PASSED' : `\n${failed} CHECK(S) FAILED`);
   if (failed) process.exit(1);
 }
 

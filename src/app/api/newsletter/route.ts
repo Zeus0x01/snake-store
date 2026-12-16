@@ -4,21 +4,17 @@ import { prisma } from '@/lib/db';
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function POST(request: Request) {
-  let body: { email?: string; company?: string } = {};
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ ok: false, error: 'بيانات مش صحيحة' }, { status: 400 });
-  }
+  const raw = await request.json().catch(() => null);
+  const body = (raw && typeof raw === 'object' ? raw : {}) as { email?: string; company?: string };
 
   // honeypot: bots fill the hidden field — pretend success
   if (body.company) {
     return NextResponse.json({ ok: true });
   }
 
-  const email = (body.email || '').trim().toLowerCase();
-  if (!EMAIL.test(email)) {
-    return NextResponse.json({ ok: false, error: 'اكتب إيميل صحيح' }, { status: 400 });
+  const email = (typeof body.email === 'string' ? body.email : '').trim().toLowerCase();
+  if (email.length > 160 || !EMAIL.test(email)) {
+    return NextResponse.json({ ok: false, error: 'يرجى إدخال بريد إلكتروني صحيح' }, { status: 400 });
   }
 
   try {
@@ -30,6 +26,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true });
   } catch (e) {
     console.error('newsletter subscribe failed', e);
-    return NextResponse.json({ ok: false, error: 'حصلت مشكلة — جرّب تاني' }, { status: 500 });
+    return NextResponse.json({ ok: false, error: 'تعذّر الاشتراك حاليًا — يرجى المحاولة مرة أخرى' }, { status: 500 });
   }
 }

@@ -44,7 +44,7 @@ export function toPublic(p: NonNullable<DbProduct> & { sizes?: { size: string; s
 export async function getProducts(): Promise<PublicProduct[]> {
   const rows = await prisma.product.findMany({
     where: { active: true },
-    orderBy: { createdAt: 'asc' },
+    orderBy: [{ hot: 'desc' }, { createdAt: 'asc' }],
     include: { sizes: true },
   });
   return rows.map(toPublic);

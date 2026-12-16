@@ -21,7 +21,7 @@ export default function AdminLogin() {
       return;
     }
     const data = await res.json().catch(() => ({}));
-    setError(data.error || 'مش قادر أدخل');
+    setError(data.error || 'تعذّر تسجيل الدخول');
     setBusy(false);
   }
 
@@ -31,7 +31,7 @@ export default function AdminLogin() {
       <h1 className="st-h2">دخول الإدارة</h1>
       <div className="st-field">
         <label className="st-label" htmlFor="admin-pw">
-          الباسورد
+          كلمة المرور
         </label>
         <input
           id="admin-pw"
@@ -47,7 +47,7 @@ export default function AdminLogin() {
       <button className="st-btn st-btn--block" type="submit" disabled={busy} style={{ marginTop: 14 }}>
         {busy ? '…' : 'دخول'}
       </button>
-      <p className="st-note">الباسورد في ملف .env (ADMIN_PASSWORD). غيّره في الإنتاج.</p>
+      <p className="st-note">استخدم كلمة مرور الإدارة المضبوطة في متغيرات بيئة الموقع.</p>
     </form>
   );
 }

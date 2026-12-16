@@ -14,12 +14,12 @@ export default function TrackOrderPage() {
       <div className="st-wrap">
         <div className="lb-hero">
           <div className="st-kicker">TRACK ORDER</div>
-          <h1 className="lb-title">طلبك فين؟</h1>
-          <p className="lb-lead">اكتب رقم الطلب اللي جالك في رسالة التأكيد مع رقم الموبايل اللي طلبت بيه.</p>
+          <h1 className="lb-title">تتبّع الطلب.</h1>
+          <p className="lb-lead">أدخل رقم الطلب ورقم الهاتف المستخدم عند الطلب لعرض حالة الطلب وتفاصيله.</p>
         </div>
         <TrackOrderForm />
       </div>
-          <SiteFooter />
+      <SiteFooter />
     </div>
   );
 }

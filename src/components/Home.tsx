@@ -1,12 +1,15 @@
 import Link from 'next/link';
 import StoreHeader from '@/components/StoreHeader';
 import { egp } from '@/lib/money';
+import { imageSrcSet, sizedImage } from '@/lib/images';
 import type { PublicProduct } from '@/lib/product-types';
+
+const FALLBACK_IMAGE = '/img/shed/burgundy.webp';
 
 function whatsappHref(): string | null {
   const num = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '').replace(/\D/g, '');
   if (num.length < 10) return null;
-  return `https://wa.me/${num}?text=${encodeURIComponent('أهلًا SNAKE، عندي استفسار')}`;
+  return `https://wa.me/${num}?text=${encodeURIComponent('مرحبًا SNAKE، لدي استفسار')}`;
 }
 
 function instagramHref(): string | null {
@@ -15,12 +18,18 @@ function instagramHref(): string | null {
 }
 
 function pieceImage(p: PublicProduct) {
-  return p.images[1] || p.images[0] || '/img/viper-hero.webp';
+  return p.images[0] || FALLBACK_IMAGE;
+}
+
+function priceLabel(price: number) {
+  return price > 0 ? egp(price) : 'السعر قريبًا';
 }
 
 export default function Home({ products }: { products: PublicProduct[] }) {
-  const heroImage = products[0]?.images[1] || products[0]?.images[0] || '/img/look-05.webp';
   const hero = products[0];
+  const heroImage = hero?.images[0] || FALLBACK_IMAGE;
+  const burgundy = products.find((p) => p.id === 'shed-zip') || hero;
+  const burgundyImage = burgundy?.images[0] || FALLBACK_IMAGE;
   const wa = whatsappHref();
   const instagram = instagramHref();
   const count = String(products.length).padStart(2, '0');
@@ -33,7 +42,13 @@ export default function Home({ products }: { products: PublicProduct[] }) {
         <section className="home-hero" aria-labelledby="home-hero-title">
           <div className="home-hero-media" aria-hidden="true">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={heroImage} alt="" fetchPriority="high" />
+            <img
+              src={sizedImage(heroImage, 1200)}
+              srcSet={imageSrcSet(heroImage)}
+              sizes="(max-width: 960px) 100vw, 51vw"
+              alt=""
+              fetchPriority="high"
+            />
           </div>
 
           <div className="home-hero-copy">
@@ -44,29 +59,29 @@ export default function Home({ products }: { products: PublicProduct[] }) {
 
             <h1 className="home-hero-title" id="home-hero-title">
               <span className="home-hero-mark">SNAKE</span>
-              <span>NOT MADE</span>
-              <span>TO FOLLOW.</span>
+              <span>FORM AND</span>
+              <span>FUNCTION.</span>
             </h1>
 
             <p className="home-hero-note" lang="ar" dir="rtl">
-              قطن تقيل، قصة واسعة، ومن غير كلام زيادة.
+              قطع أساسية بقصّات مدروسة وتفاصيل عملية. إصدار محدود من القاهرة.
             </p>
 
             <div className="home-hero-actions">
               <Link className="home-btn home-btn--solid" href="/shop">
-                EXPLORE THE DROP <span aria-hidden="true">↗</span>
+                VIEW COLLECTION <span aria-hidden="true">↗</span>
               </Link>
               {hero && (
                 <Link className="home-hero-product" href={`/product/${hero.slug}`}>
                   <span>01 / {hero.name}</span>
-                  <b>{egp(hero.price)}</b>
+                  <b>{priceLabel(hero.price)}</b>
                 </Link>
               )}
             </div>
           </div>
 
           <div className="home-hero-foot" aria-hidden="true">
-            <span>SCROLL TO ENTER</span>
+            <span>SCROLL TO EXPLORE</span>
             <i />
           </div>
           <span className="home-hero-count" aria-hidden="true">
@@ -76,16 +91,22 @@ export default function Home({ products }: { products: PublicProduct[] }) {
 
         <section className="home-drop" aria-labelledby="home-drop-title">
           <div className="home-section-head">
-            <span>01 — THE DROP</span>
+            <span>01 — COLLECTION</span>
             <span id="home-drop-title">{count} PIECES / CAIRO</span>
           </div>
 
           <div className={`home-products${products.length === 1 ? ' is-one' : ''}`}>
             {products.map((p, i) => (
               <article className="home-piece" key={p.id}>
-                <Link className="home-piece-media" href={`/product/${p.slug}`} aria-label={`${p.name} — shop now`}>
+                <Link className="home-piece-media" href={`/product/${p.slug}`} aria-label={`${p.name} — عرض المنتج`}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={pieceImage(p)} alt={`${p.name} — ${p.sub}`} loading={i === 0 ? 'eager' : 'lazy'} />
+                  <img
+                    src={sizedImage(pieceImage(p), 800)}
+                    srcSet={imageSrcSet(pieceImage(p))}
+                    sizes="(max-width: 900px) 100vw, 50vw"
+                    alt={`${p.name} — ${p.sub}`}
+                    loading={i === 0 ? 'eager' : 'lazy'}
+                  />
                   <span className="home-piece-badge">{p.badge || 'DROP 01'}</span>
                 </Link>
 
@@ -101,9 +122,9 @@ export default function Home({ products }: { products: PublicProduct[] }) {
                       {p.sub}
                     </p>
                   </div>
-                  <span className="home-piece-price">{egp(p.price)}</span>
+                  <span className="home-piece-price">{priceLabel(p.price)}</span>
                   <Link className="home-piece-cta" href={`/product/${p.slug}`}>
-                    SHOP NOW <span aria-hidden="true">→</span>
+                    VIEW PIECE <span aria-hidden="true">→</span>
                   </Link>
                 </div>
               </article>
@@ -114,21 +135,21 @@ export default function Home({ products }: { products: PublicProduct[] }) {
         <section className="home-statement" aria-labelledby="home-statement-title">
           <span className="home-section-label">02 — SNAKE</span>
           <h2 className="home-statement-title" id="home-statement-title">
-            NO LOGOS.
+            LESS NOISE.
             <br />
-            JUST <em>WEIGHT.</em>
+            MORE <em>FORM.</em>
           </h2>
           <div className="home-statement-foot">
             <p lang="ar" dir="rtl">
-              مش محتاجين نكتب اسمنا على القطعة عشان تعرف إنها SNAKE. الوزن، القصة، والخياطة هما اللي
-              بيتكلموا. إصدار صغير، من غير تكرار.
+              قطع مصممة للاستخدام اليومي: قصّات مدروسة، تفاصيل عملية، وإصدار محدود بكميات صغيرة. تركيزنا على
+              المنتج نفسه وجودة التفاصيل.
             </p>
-            <div className="home-statement-specs" aria-label="مواصفات الدروب">
+            <div className="home-statement-specs" aria-label="معلومات الإصدار">
               <span>
-                <b>450 GSM</b> COTTON
+                <b>{count} PIECES</b> DROP 01
               </span>
               <span>
-                <b>OVERSIZE</b> FIT
+                <b>INSTAPAY</b> PAYMENT
               </span>
               <span>
                 <b>24—48H</b> CAIRO DELIVERY
@@ -138,23 +159,32 @@ export default function Home({ products }: { products: PublicProduct[] }) {
         </section>
 
         <section className="home-final" aria-labelledby="home-final-title">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/img/look-02.webp" alt="" loading="lazy" />
+          <div className="home-final-media" aria-hidden="true">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={sizedImage(burgundyImage, 1200)}
+              srcSet={imageSrcSet(burgundyImage)}
+              sizes="(max-width: 960px) 100vw, 56vw"
+              alt=""
+              loading="lazy"
+            />
+          </div>
           <div className="home-final-inner">
             <div>
-              <span className="home-section-label">03 — CLOSING</span>
+              <span className="home-section-label">03 — AVAILABLE NOW</span>
               <h2 id="home-final-title">
-                ONE DROP.
+                THE DROP
                 <br />
-                NO REPEATS.
+                IS LIVE.
               </h2>
             </div>
             <div className="home-final-action">
               <p lang="ar" dir="rtl">
-                القطع متاحة دلوقتي. دفع عند الاستلام، واستبدال خلال ١٤ يوم.
+                المجموعة متاحة الآن. الدفع عبر InstaPay، والتوصيل خلال 24–48 ساعة، والاستبدال خلال 14 يومًا وفق
+                السياسة.
               </p>
               <Link className="home-btn home-btn--solid" href="/shop">
-                SHOP THE DROP <span aria-hidden="true">↗</span>
+                VIEW COLLECTION <span aria-hidden="true">↗</span>
               </Link>
             </div>
           </div>
@@ -163,12 +193,14 @@ export default function Home({ products }: { products: PublicProduct[] }) {
         <footer className="home-foot">
           <div className="home-foot-top">
             <Link className="home-foot-brand" href="/" aria-label="SNAKE — الرئيسية">
-              SNAKE<sup>®</sup>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img className="home-foot-logo" src="/img/brand/snake-logo-white.png" alt="SNAKE" width={1600} height={882} loading="lazy" />
             </Link>
             <nav className="home-foot-nav" aria-label="Footer">
               <Link href="/shop">SHOP</Link>
               <Link href="/about">ABOUT</Link>
               <Link href="/policies">POLICIES</Link>
+              <Link href="/track-order">TRACK ORDER</Link>
               {wa && (
                 <a href={wa} target="_blank" rel="noreferrer">
                   CONTACT
@@ -183,7 +215,7 @@ export default function Home({ products }: { products: PublicProduct[] }) {
           </div>
           <div className="home-foot-row">
             <span>© 2026 SNAKE — CAIRO</span>
-            <span>CASH ON DELIVERY · 14 DAY EXCHANGE</span>
+            <span>INSTAPAY · 14 DAY EXCHANGE</span>
           </div>
           <div className="home-foot-word" aria-hidden="true">
             SNAKE

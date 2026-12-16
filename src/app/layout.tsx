@@ -8,14 +8,17 @@ export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'),
   title: 'SNAKE — DROP 01 / CAIRO',
   description:
-    'SNAKE DROP 01 — قطعتان أوفرسايز من القاهرة. قطن تقيل، دفع عند الاستلام، وتوصيل 24–48 ساعة.',
+    'SNAKE DROP 01 — أربع قطع من الملابس بتصميم من القاهرة: هوديان زيپ وطقمان كاملان. الدفع عبر InstaPay والتوصيل خلال 24–48 ساعة.',
   openGraph: {
     title: 'SNAKE — DROP 01',
-    description: 'DROP 01 · CAIRO · TWO PIECES',
+    description: 'DROP 01 · CAIRO · FOUR PIECES',
     type: 'website',
-    images: ['/img/look-05.webp'],
+    images: ['/img/shed/burgundy.webp'],
   },
-  twitter: { card: 'summary_large_image' },
+  twitter: {
+    card: 'summary_large_image',
+    images: ['/img/shed/burgundy.webp'],
+  },
 };
 
 export const viewport: Viewport = {

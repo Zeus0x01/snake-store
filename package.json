@@ -10,11 +10,11 @@
     "postinstall": "prisma generate",
     "db:seed": "tsx prisma/seed.ts",
     "setup": "prisma db push && tsx prisma/seed.ts",
-    "db:launch": "tsx prisma/set-launch.ts",
     "test:e2e": "tsx tools/e2e.ts",
     "test:home": "tsx tools/home-test.ts",
     "test:store": "tsx tools/store-test.ts",
-    "test:smoke": "tsx tools/smoke.ts"
+    "test:smoke": "tsx tools/smoke.ts",
+    "test:admin": "tsx tools/admin-test.ts"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",

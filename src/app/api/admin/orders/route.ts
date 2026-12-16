@@ -2,16 +2,50 @@ import { NextResponse } from 'next/server';
 import { isAdmin } from '@/lib/admin';
 import { prisma } from '@/lib/db';
 
-const STATUSES = ['PLACED', 'CONFIRMED', 'SHIPPED', 'DELIVERED', 'CANCELLED'];
+const STATUSES = ['AWAITING_PAYMENT', 'PLACED', 'CONFIRMED', 'SHIPPED', 'DELIVERED', 'CANCELLED'];
+const PAYMENT_STATUSES = ['UNPAID', 'PAID', 'FAILED', 'REFUNDED'];
 
 export async function PATCH(request: Request) {
   if (!(await isAdmin())) return NextResponse.json({ ok: false }, { status: 401 });
-  const body = await request.json().catch(() => ({}));
+  const raw = await request.json().catch(() => null);
+  const body = raw && typeof raw === 'object' ? (raw as { id?: unknown; status?: unknown; paymentStatus?: unknown }) : {};
   const id = String(body.id || '');
-  const status = String(body.status || '').toUpperCase();
-  if (!id || !STATUSES.includes(status)) {
+  const status = body.status === undefined ? undefined : String(body.status || '').toUpperCase();
+  const paymentStatus =
+    body.paymentStatus === undefined ? undefined : String(body.paymentStatus || '').toUpperCase();
+
+  if (!id || (status === undefined && paymentStatus === undefined)) {
     return NextResponse.json({ ok: false, error: 'invalid' }, { status: 400 });
   }
-  const order = await prisma.order.update({ where: { id }, data: { status } });
-  return NextResponse.json({ ok: true, status: order.status });
+  if (status !== undefined && !STATUSES.includes(status)) {
+    return NextResponse.json({ ok: false, error: 'invalid status' }, { status: 400 });
+  }
+  if (paymentStatus !== undefined && !PAYMENT_STATUSES.includes(paymentStatus)) {
+    return NextResponse.json({ ok: false, error: 'invalid payment status' }, { status: 400 });
+  }
+
+  const current = await prisma.order.findUnique({ where: { id } });
+  if (!current) return NextResponse.json({ ok: false, error: 'not found' }, { status: 404 });
+
+  const data: { status?: string; paymentStatus?: string } = {};
+  if (status !== undefined) data.status = status;
+  if (paymentStatus !== undefined) {
+    data.paymentStatus = paymentStatus;
+    // Manual InstaPay verification is what confirms the order. Clicking the
+    // payment link alone never changes the order status.
+    if (
+      paymentStatus === 'PAID' &&
+      status === undefined &&
+      ['AWAITING_PAYMENT', 'PLACED'].includes(current.status)
+    ) {
+      data.status = 'CONFIRMED';
+    }
+  }
+
+  const order = await prisma.order.update({ where: { id }, data });
+  return NextResponse.json({
+    ok: true,
+    status: order.status,
+    paymentStatus: order.paymentStatus,
+  });
 }

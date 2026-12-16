@@ -1,7 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { egp } from '@/lib/money';
+import type { AdminProduct } from '@/lib/admin-types';
+import AdminProductCard from './AdminProductCard';
 
 type AdminOrder = {
   id: string;
@@ -18,14 +20,7 @@ type AdminOrder = {
   items: { id: number; name: string; size: string; qty: number }[];
 };
 
-type AdminProduct = {
-  id: string;
-  slug: string;
-  name: string;
-  sizes: { size: string; stock: number }[];
-};
-
-const STATUSES = ['PLACED', 'CONFIRMED', 'SHIPPED', 'DELIVERED', 'CANCELLED'];
+const STATUSES = ['AWAITING_PAYMENT', 'PLACED', 'CONFIRMED', 'SHIPPED', 'DELIVERED', 'CANCELLED'];
 
 export default function AdminPanel({
   orders: initialOrders,
@@ -36,11 +31,14 @@ export default function AdminPanel({
 }) {
   const [orders, setOrders] = useState(initialOrders);
   const [products, setProducts] = useState(initialProducts);
+  const [tab, setTab] = useState<'products' | 'orders'>('products');
   const [note, setNote] = useState('');
+  const toastTimer = useRef<number | null>(null);
 
   function flash(msg: string) {
     setNote(msg);
-    window.setTimeout(() => setNote(''), 1600);
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setNote(''), 2200);
   }
 
   async function setStatus(id: string, status: string) {
@@ -50,32 +48,30 @@ export default function AdminPanel({
       body: JSON.stringify({ id, status }),
     });
     if (!res.ok) {
-      flash('فشل تحديث الطلب');
+      flash('تعذّر تحديث حالة الطلب');
       return;
     }
     setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, status } : o)));
-    flash('اتحدث');
+    flash('تم تحديث حالة الطلب');
   }
 
-  async function saveStock(productId: string, size: string, stock: number) {
-    const res = await fetch('/api/admin/stock', {
+  async function setPaymentStatus(id: string, paymentStatus: 'PAID' | 'UNPAID') {
+    const res = await fetch('/api/admin/orders', {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ productId, size, stock }),
+      body: JSON.stringify({ id, paymentStatus }),
     });
     if (!res.ok) {
-      flash('فشل تحديث المخزون');
+      flash('تعذّر تحديث حالة الدفع');
       return;
     }
     const data = await res.json();
-    setProducts((prev) =>
-      prev.map((p) =>
-        p.id === productId
-          ? { ...p, sizes: p.sizes.map((s) => (s.size === size ? { ...s, stock: data.stock } : s)) }
-          : p
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === id ? { ...o, paymentStatus: data.paymentStatus || paymentStatus, status: data.status || o.status } : o
       )
     );
-    flash('المخزون اتحدث');
+    flash(paymentStatus === 'PAID' ? 'تم تأكيد الدفع' : 'تم إلغاء تأكيد الدفع');
   }
 
   async function logout() {
@@ -93,18 +89,58 @@ export default function AdminPanel({
           </h1>
         </div>
         <button className="st-btn st-btn--ghost st-btn--sm" type="button" onClick={logout}>
-          خروج
+          تسجيل الخروج
         </button>
       </div>
 
-      <div className="st-admin-grid">
+      <div className="ap-tabs" role="tablist" aria-label="أقسام لوحة التحكم">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'products'}
+          aria-pressed={tab === 'products'}
+          onClick={() => setTab('products')}
+        >
+          المنتجات <span>{products.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'orders'}
+          aria-pressed={tab === 'orders'}
+          onClick={() => setTab('orders')}
+        >
+          الطلبات <span>{orders.length}</span>
+        </button>
+      </div>
+
+      {tab === 'products' ? (
+        <section>
+          <div className="ap-banner">
+            أي تعديل تحفظه هنا يُحدّث الموقع مباشرة دون الحاجة إلى إعادة نشر. السعر 0 يعني ظهور «السعر قريبًا»
+            وإيقاف الشراء مؤقتًا حتى تحدده.
+          </div>
+          <div className="ap-list">
+            {products.map((p) => (
+              <AdminProductCard
+                key={p.id}
+                product={p}
+                onFlash={flash}
+                onSaved={(next) =>
+                  setProducts((prev) => prev.map((item) => (item.id === next.id ? next : item)))
+                }
+              />
+            ))}
+          </div>
+        </section>
+      ) : (
         <section>
           <div className="st-head">
             <h2 className="st-h2">الطلبات</h2>
             <span className="st-count">{String(orders.length).padStart(2, '0')} ORDERS</span>
           </div>
           {orders.length === 0 ? (
-            <div className="st-empty">مفيش طلبات لسه.</div>
+            <div className="st-empty">لا توجد طلبات حتى الآن.</div>
           ) : (
             <div className="st-table-wrap">
               <table className="st-table">
@@ -155,6 +191,26 @@ export default function AdminPanel({
                       <td data-label="PAY">
                         <div className="st-muted">{o.paymentMethod}</div>
                         <div className="st-muted">{o.paymentStatus}</div>
+                        {o.paymentMethod === 'INSTAPAY' && o.paymentStatus !== 'PAID' && (
+                          <button
+                            className="st-btn st-btn--sm"
+                            type="button"
+                            onClick={() => setPaymentStatus(o.id, 'PAID')}
+                            style={{ marginTop: 6 }}
+                          >
+                            تأكيد الدفع
+                          </button>
+                        )}
+                        {o.paymentMethod === 'INSTAPAY' && o.paymentStatus === 'PAID' && (
+                          <button
+                            className="st-btn st-btn--ghost st-btn--sm"
+                            type="button"
+                            onClick={() => setPaymentStatus(o.id, 'UNPAID')}
+                            style={{ marginTop: 6 }}
+                          >
+                            إلغاء التأكيد
+                          </button>
+                        )}
                       </td>
                       <td data-label="STATUS">
                         <select value={o.status} onChange={(e) => setStatus(o.id, e.target.value)}>
@@ -172,41 +228,7 @@ export default function AdminPanel({
             </div>
           )}
         </section>
-
-        <section>
-          <div className="st-head">
-            <h2 className="st-h2">المخزون</h2>
-            <span className="st-count">LIVE</span>
-          </div>
-          <div className="st-stock-grid">
-            {products.map((p) => (
-              <div className="st-stock" key={p.id}>
-                <div className="st-stock-name">
-                  <span>{p.name}</span>
-                  <a className="st-link" href={`/product/${p.slug}`} style={{ border: 0 }}>
-                    ↗
-                  </a>
-                </div>
-                {p.sizes.map((s) => (
-                  <label className="st-stock-row" key={s.size}>
-                    <span>{s.size}</span>
-                    <input
-                      type="number"
-                      min={0}
-                      max={999}
-                      defaultValue={s.stock}
-                      onBlur={(e) => {
-                        const v = Number(e.target.value);
-                        if (Number.isFinite(v) && v !== s.stock) saveStock(p.id, s.size, v);
-                      }}
-                    />
-                  </label>
-                ))}
-              </div>
-            ))}
-          </div>
-        </section>
-      </div>
+      )}
 
       {note && (
         <div className="st-toast" role="status">

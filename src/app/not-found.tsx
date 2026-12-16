@@ -8,16 +8,16 @@ export default function NotFound() {
       <div className="st-wrap">
         <div className="st-section">
           <div className="st-kicker">404 / NOT FOUND</div>
-          <h1 className="st-h1">القطعة دي مش هنا.</h1>
+          <h1 className="st-h1">الصفحة غير موجودة.</h1>
           <p className="st-lead">
-            الرابط غلط أو القطعة اتشالت. الدروب الحالي فيه قطعتين — ابدأ من الشوب.
+            ربما كان الرابط غير صحيح أو أن المنتج لم يعد متاحًا. يمكنك استعراض المجموعة الحالية من صفحة المتجر.
           </p>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <Link className="st-btn" href="/shop">
-              شوف الدروب
+              استعرض المجموعة
             </Link>
             <Link className="st-btn st-btn--ghost" href="/">
-              الرئيسية
+              الصفحة الرئيسية
             </Link>
           </div>
         </div>

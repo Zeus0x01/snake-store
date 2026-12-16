@@ -4,9 +4,11 @@ import { cookies } from 'next/headers';
 export const ADMIN_COOKIE = 'snake_admin';
 
 export function adminToken() {
+  const password = process.env.ADMIN_PASSWORD || '';
+  if (!password) return '';
   return crypto
     .createHash('sha256')
-    .update(`${process.env.ADMIN_PASSWORD || ''}::snake::admin`)
+    .update(`${password}::snake::admin`)
     .digest('hex');
 }
 
@@ -20,8 +22,11 @@ export function passwordOk(password: string) {
 }
 
 export async function isAdmin() {
+  const token = adminToken();
+  if (!token) return false;
   const jar = await cookies();
   const value = jar.get(ADMIN_COOKIE)?.value || '';
-  const token = adminToken();
-  return value.length === token.length && crypto.timingSafeEqual(Buffer.from(value), Buffer.from(token));
+  const a = Buffer.from(value);
+  const b = Buffer.from(token);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }

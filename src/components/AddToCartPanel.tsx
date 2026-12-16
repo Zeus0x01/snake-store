@@ -4,41 +4,62 @@ import { useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { addToCart } from '@/lib/cart-client';
 import { colorName } from '@/lib/colors';
-import { egp } from '@/lib/money';
+import { EGP, egp } from '@/lib/money';
 import { SIZE_GUIDE } from '@/lib/size-guide';
 import type { PublicProduct } from '@/lib/product-types';
 
-export default function AddToCartPanel({ product }: { product: PublicProduct }) {
+const FALLBACK_IMAGE = '/img/shed/burgundy.webp';
+
+export default function AddToCartPanel({
+  product,
+  color,
+  onColorChange,
+}: {
+  product: PublicProduct;
+  color: string;
+  onColorChange: (color: string) => void;
+}) {
   const router = useRouter();
   const params = useSearchParams();
   const fromUrl = params.get('size');
   const initial =
     fromUrl && product.sizes.includes(fromUrl) && (product.stock[fromUrl] ?? 0) > 0 ? fromUrl : null;
   const [size, setSize] = useState<string | null>(initial);
-  const [color, setColor] = useState(product.variants?.[0] || '');
   const [qty, setQty] = useState(1);
   const [error, setError] = useState('');
   const [added, setAdded] = useState(false);
 
+  const priced = product.price > 0;
   const totalStock = product.sizes.reduce((sum, s) => sum + (product.stock[s] ?? 0), 0);
   const guide = SIZE_GUIDE[product.sizeLabel] || {};
+  const guideRows = Object.entries(guide);
   const maxQty = size ? Math.max(1, Math.min(9, product.stock[size] ?? 0)) : 9;
+  const cairoShip = Number(process.env.NEXT_PUBLIC_SHIPPING_CAIRO || 60);
+  const otherShip = Number(process.env.NEXT_PUBLIC_SHIPPING_OTHER || 90);
+  const freeOver = Number(process.env.NEXT_PUBLIC_FREE_SHIPPING_OVER || 2500);
 
   function add(go: boolean) {
+    if (!priced) {
+      setError('السعر غير محدد حاليًا — سيتم الإعلان عنه قريبًا.');
+      return;
+    }
     if (!size) {
-      setError('اختار المقاس الأول.');
+      setError('يرجى اختيار المقاس أولًا.');
       return;
     }
     const stock = product.stock[size] ?? 0;
     if (stock <= 0) {
-      setError('المقاس ده خلص.');
+      setError('هذا المقاس غير متوفر حاليًا.');
       return;
     }
     if (qty > stock) {
-      setError(`المتاح من المقاس ${size} هو ${stock} قطع بس.`);
+      setError(`المتوفر من المقاس ${size} هو ${stock} قطعة فقط.`);
       return;
     }
     setError('');
+    const colorIndex = product.variants.indexOf(color);
+    const image =
+      (colorIndex >= 0 && product.images[colorIndex]) || product.images[0] || product.frames[0] || FALLBACK_IMAGE;
     addToCart(
       {
         productId: product.id,
@@ -48,7 +69,7 @@ export default function AddToCartPanel({ product }: { product: PublicProduct }) 
         size,
         color,
         price: product.price,
-        image: product.images[0] || product.frames[0] || '/img/viper-hero.webp',
+        image,
       },
       qty,
     );
@@ -62,10 +83,10 @@ export default function AddToCartPanel({ product }: { product: PublicProduct }) 
     <div className="pdp-panel">
       <div className="pdp-price-row">
         <div className="pdp-price">
-          <span>{egp(product.price)}</span>
+          {priced ? <span>{egp(product.price)}</span> : <span className="pdp-price-soon">السعر قريبًا</span>}
         </div>
         <span className="pdp-availability">
-          {totalStock > 0 ? `${totalStock} PIECES LEFT` : 'SOLD OUT'}
+          {!priced ? 'PRICE SOON' : totalStock > 0 ? `${totalStock} PIECES AVAILABLE` : 'SOLD OUT'}
         </span>
       </div>
 
@@ -73,7 +94,7 @@ export default function AddToCartPanel({ product }: { product: PublicProduct }) 
         {product.blurb}
       </p>
 
-      {product.variants?.length > 0 && (
+      {product.variants?.length > 1 && (
         <div className="pdp-group">
           <div className="pdp-label">
             <span>COLOUR — اللون</span>
@@ -89,7 +110,7 @@ export default function AddToCartPanel({ product }: { product: PublicProduct }) 
                 aria-pressed={color === c}
                 aria-label={colorName(c)}
                 title={colorName(c)}
-                onClick={() => setColor(c)}
+                onClick={() => onColorChange(c)}
               />
             ))}
           </div>
@@ -129,31 +150,33 @@ export default function AddToCartPanel({ product }: { product: PublicProduct }) 
         </div>
       </div>
 
-      <div className="pdp-group pdp-qty-group">
-        <div className="pdp-label">
-          <span>QUANTITY</span>
-          <span className="pdp-label-value">MAX {String(maxQty).padStart(2, '0')}</span>
+      {priced && totalStock > 0 && (
+        <div className="pdp-group pdp-qty-group">
+          <div className="pdp-label">
+            <span>QUANTITY</span>
+            <span className="pdp-label-value">MAX {String(maxQty).padStart(2, '0')}</span>
+          </div>
+          <div className="st-qty pdp-qty">
+            <button
+              type="button"
+              aria-label="تقليل الكمية"
+              onClick={() => setQty(Math.max(1, qty - 1))}
+              disabled={qty <= 1}
+            >
+              −
+            </button>
+            <span>{qty}</span>
+            <button
+              type="button"
+              aria-label="زيادة الكمية"
+              onClick={() => setQty(Math.min(maxQty, qty + 1))}
+              disabled={qty >= maxQty}
+            >
+              +
+            </button>
+          </div>
         </div>
-        <div className="st-qty pdp-qty">
-          <button
-            type="button"
-            aria-label="قلل الكمية"
-            onClick={() => setQty(Math.max(1, qty - 1))}
-            disabled={qty <= 1}
-          >
-            −
-          </button>
-          <span>{qty}</span>
-          <button
-            type="button"
-            aria-label="زود الكمية"
-            onClick={() => setQty(Math.min(maxQty, qty + 1))}
-            disabled={qty >= maxQty}
-          >
-            +
-          </button>
-        </div>
-      </div>
+      )}
 
       {error && (
         <div className="st-error" role="alert">
@@ -162,33 +185,43 @@ export default function AddToCartPanel({ product }: { product: PublicProduct }) 
       )}
       {added && (
         <div className="st-ok">
-          اتضافت للسلة —{' '}
+          تمت الإضافة إلى السلة —{' '}
           <a className="st-link" href="/cart">
-            راجع السلة
+            مراجعة السلة
           </a>{' '}
           <a className="st-link" href="/checkout">
-            كمّل الدفع
+            متابعة الدفع
           </a>
         </div>
       )}
 
-      {totalStock > 0 ? (
-        <div className="pdp-buy">
-          <button className="st-btn pdp-add" type="button" aria-label="ضيف للسلة" onClick={() => add(false)}>
-            ADD TO CART <span>ضيف للسلة</span>
+      {!priced ? (
+        <>
+          <button className="st-btn st-btn--block" type="button" disabled>
+            السعر قريبًا — PRICE SOON
           </button>
-          <button className="st-btn st-btn--ghost pdp-buy-now" type="button" aria-label="اشتري دلوقتي" onClick={() => add(true)}>
+          <p className="pdp-ship-note">
+            سيتم الإعلان عن السعر قريبًا. يمكنك حاليًا استعراض التفاصيل والمقاسات المتاحة.
+          </p>
+        </>
+      ) : totalStock > 0 ? (
+        <div className="pdp-buy">
+          <button className="st-btn pdp-add" type="button" aria-label="أضف إلى السلة" onClick={() => add(false)}>
+            ADD TO CART <span>أضف إلى السلة</span>
+          </button>
+          <button className="st-btn st-btn--ghost pdp-buy-now" type="button" aria-label="اشترِ الآن" onClick={() => add(true)}>
             BUY NOW
           </button>
         </div>
       ) : (
         <button className="st-btn st-btn--block" type="button" disabled>
-          SOLD OUT
+          SOLD OUT — غير متوفر حاليًا
         </button>
       )}
 
       <p className="pdp-ship-note">
-        دفع عند الاستلام · توصيل القاهرة والجيزة 60 جنيه · باقي المحافظات 90 جنيه · استبدال 14 يوم.
+        الدفع عبر InstaPay · التوصيل: القاهرة والجيزة {cairoShip} جنيه، وباقي المحافظات {otherShip} جنيه · استبدال
+        خلال 14 يومًا.
       </p>
 
       <div className="pdp-accordions">
@@ -204,12 +237,12 @@ export default function AddToCartPanel({ product }: { product: PublicProduct }) 
                 <dd>{product.code}</dd>
               </div>
               <div>
-                <dt>FABRIC</dt>
+                <dt>ABOUT</dt>
                 <dd>{product.sub}</dd>
               </div>
               <div>
                 <dt>FIT</dt>
-                <dd>OVERSIZE — لو بين مقاسين اختار الأكبر</dd>
+                <dd>راجع جدول المقاسات قبل اختيار المقاس.</dd>
               </div>
               <div>
                 <dt>CARE</dt>
@@ -225,23 +258,29 @@ export default function AddToCartPanel({ product }: { product: PublicProduct }) 
             <i>+</i>
           </summary>
           <div className="pdp-accordion-body">
-            <table className="pdp-size-table">
-              <thead>
-                <tr>
-                  <th>SIZE</th>
-                  <th>CHEST × LENGTH (CM)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {Object.entries(guide).map(([s, val]) => (
-                  <tr key={s}>
-                    <td>{s}</td>
-                    <td>{val}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p>المقاسات بالسنتيمتر (العرض × الطول). القطع أوفرسايز — لو بين مقاسين اختار الأكبر.</p>
+            {guideRows.length > 0 ? (
+              <>
+                <table className="pdp-size-table">
+                  <thead>
+                    <tr>
+                      <th>SIZE</th>
+                      <th>CHEST × LENGTH (CM)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {guideRows.map(([s, val]) => (
+                      <tr key={s}>
+                        <td>{s}</td>
+                        <td>{val}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p>المقاسات بالسنتيمتر (العرض × الطول).</p>
+              </>
+            ) : (
+              <p>جدول مقاسات هذه القطعة غير متاح حاليًا. تواصل معنا لمساعدتك في اختيار المقاس المناسب.</p>
+            )}
             <a className="st-link" href="/size-guide">
               جدول المقاسات الكامل ↗
             </a>
@@ -254,9 +293,12 @@ export default function AddToCartPanel({ product }: { product: PublicProduct }) 
             <i>+</i>
           </summary>
           <div className="pdp-accordion-body">
-            <p>توصيل القاهرة والجيزة 60 جنيه، باقي المحافظات 90 جنيه. الشحن مجاني فوق 2,500 جنيه.</p>
-            <p>توصيل خلال 24–48 ساعة. استبدال خلال 14 يوم بشرط القطعة ما اتلبستش واللزقة موجودة.</p>
-            <p>الدفع عند الاستلام متاح على كل الطلبات.</p>
+            <p>
+              توصيل القاهرة والجيزة {cairoShip} جنيه، وباقي المحافظات {otherShip} جنيه. الشحن مجاني للطلبات من{' '}
+              {EGP.format(freeOver)} جنيه.
+            </p>
+            <p>تتم التجهيزات خلال 24–48 ساعة، والاستبدال متاح خلال 14 يومًا بشرط أن تكون القطعة بحالتها الأصلية.</p>
+            <p>الدفع عبر InstaPay متاح على جميع الطلبات.</p>
           </div>
         </details>
       </div>

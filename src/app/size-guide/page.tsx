@@ -14,6 +14,7 @@ export default async function SizeGuidePage() {
   const products = await getProducts();
   const activeTypes = new Set(products.map((p) => p.sizeLabel));
   const guides = Object.entries(SIZE_GUIDE).filter(([type]) => activeTypes.has(type));
+  const uncovered = products.filter((p) => !SIZE_GUIDE[p.sizeLabel]);
 
   return (
     <div className="st st-dark-page">
@@ -22,7 +23,10 @@ export default async function SizeGuidePage() {
         <div className="lb-hero">
           <div className="st-kicker">SIZE GUIDE — DROP 01</div>
           <h1 className="lb-title">جدول المقاسات.</h1>
-          <p className="lb-lead">المقاسات بالسنتيمتر (العرض × الطول). القطع أوفرسايز — لو بين مقاسين، اختار الأكبر.</p>
+          <p className="lb-lead">
+            المقاسات بالسنتيمتر (العرض × الطول). راجع الجدول الخاص بكل قطعة قبل الاختيار، ولو كنت بين مقاسين في
+            القصّات الواسعة فاختر الأكبر.
+          </p>
         </div>
 
         {guides.map(([type, rows]) => (
@@ -53,14 +57,24 @@ export default async function SizeGuidePage() {
           </section>
         ))}
 
+        {uncovered.length > 0 && (
+          <section className="sg-block">
+            <h2>الأطقم</h2>
+            <p className="st-note">
+              لم تُنشر جداول قياس منفصلة لبعض القطع حاليًا. للحصول على تفاصيل المقاسات المتاحة، يرجى التواصل معنا
+              قبل إتمام الطلب.
+            </p>
+          </section>
+        )}
+
         <section className="sg-block">
-          <h2>إزاي تقيس؟</h2>
+          <h2>طريقة القياس</h2>
           <ul className="sg-tips">
             {SIZE_TIPS.map((t) => (
               <li key={t}>{t}</li>
             ))}
           </ul>
-          <p className="st-note">مش متأكد من مقاسك؟ ابعتلنا على واتساب من صفحة السلة وهنساعدك تختار.</p>
+          <p className="st-note">إذا كنت بحاجة إلى مساعدة في اختيار المقاس، تواصل معنا قبل إتمام الطلب.</p>
         </section>
       </main>
       <SiteFooter />

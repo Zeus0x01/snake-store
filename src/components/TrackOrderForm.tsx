@@ -7,6 +7,7 @@ import { colorName } from '@/lib/colors';
 type Tracked = {
   number: string;
   status: string;
+  paymentStatus: string;
   createdAt: string;
   total: number;
   city: string;
@@ -15,6 +16,7 @@ type Tracked = {
 
 const STEPS = ['تم الاستلام', 'تم التأكيد', 'تم الشحن', 'تم التوصيل'];
 const STEP_INDEX: Record<string, number> = {
+  AWAITING_PAYMENT: 0,
   PLACED: 0,
   CONFIRMED: 1,
   SHIPPED: 2,
@@ -38,12 +40,12 @@ export default function TrackOrderForm() {
       const res = await fetch(`/api/orders/track?id=${encodeURIComponent(id.trim())}&phone=${encodeURIComponent(phone.trim())}`);
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        setError(data.error || 'مش لاقيين طلب بالبيانات دي');
+        setError(data.error || 'لم نعثر على طلب بهذه البيانات.');
         return;
       }
       setOrder(data.order as Tracked);
     } catch {
-      setError('مش قادرين نوصل للسيرفر — جرّب تاني');
+      setError('تعذّر الاتصال بالخادم — يرجى المحاولة مرة أخرى.');
     } finally {
       setBusy(false);
     }
@@ -64,13 +66,13 @@ export default function TrackOrderForm() {
             className="st-input"
             value={id}
             onChange={(e) => setId(e.target.value)}
-            placeholder="SNK-26-XXXXX"
+            placeholder="SNK-2612-XXXXX"
             required
           />
         </div>
         <div className="st-field">
           <label className="st-label" htmlFor="tr-phone">
-            رقم الموبايل
+            رقم الهاتف
           </label>
           <input
             id="tr-phone"
@@ -95,7 +97,7 @@ export default function TrackOrderForm() {
             <span className="mono">{new Date(order.createdAt).toLocaleDateString('ar-EG')}</span>
           </div>
           {cancelled ? (
-            <p className="track-cancelled">الطلب ده اتلغى. لو ده مش صح، كلمنا واتساب من السلة.</p>
+            <p className="track-cancelled">تم إلغاء هذا الطلب. إذا كان ذلك غير متوقع، يرجى التواصل معنا.</p>
           ) : (
             <ol className="track-steps">
               {STEPS.map((label, i) => (
@@ -123,6 +125,17 @@ export default function TrackOrderForm() {
           </div>
           <p className="st-note">
             المحافظة: {order.city} · الإجمالي: {egp(order.total)}
+            {order.paymentStatus
+              ? ` · الدفع: ${
+                  order.paymentStatus === 'PAID'
+                    ? 'مدفوع'
+                    : order.paymentStatus === 'REFUNDED'
+                      ? 'مسترد'
+                      : order.paymentStatus === 'FAILED'
+                        ? 'فشل الدفع'
+                        : 'بانتظار تأكيد الدفع'
+                }`
+              : ''}
           </p>
         </div>
       )}

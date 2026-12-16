@@ -4,21 +4,21 @@ import SiteFooter from '@/components/SiteFooter';
 
 export const metadata = {
   title: 'ABOUT — SNAKE',
-  description: 'SNAKE — ستريت وير من القاهرة. قطع أقل، وزن أكتر.',
+  description: 'SNAKE — علامة ملابس من القاهرة بإصدارات محدودة وتفاصيل مدروسة.',
 };
 
 const STATEMENTS = [
   {
-    title: 'القطعة هي العلامة',
-    body: 'مش هتلاقي حيّة مرسومة على صدرك. العلامة في وزن القطن، وقصة الكتف، والخياطة اللي بتبان من جوه — القطعة نفسها هي التوقيع.',
+    title: 'المنتج أولًا',
+    body: 'نهتم بقَصّة القطعة وتفاصيل تجميعها وجودة إنهائها. الشكل النهائي وتجربة الاستخدام اليومية هما ما يعبّران عن العلامة.',
   },
   {
-    title: 'إصدار صغير',
-    body: 'DROP 01 فيه قطعتين بس: VIPER وCOLD BLOOD. كمية محدودة، من غير تكرار. لما تخلص، بنقفل الإصدار وبنبدأ اللي بعده.',
+    title: 'إصدار محدود',
+    body: 'DROP 01 يضم أربع قطع: هودي زيب بسوستة واحدة بثلاثة ألوان (أسود، رمادي، كحلي)، هودي زيب برجندي بسوستتين، وطقمان كاملان. نعرض كل قطعة بشكل مستقل بصورة وتفاصيل واضحة، والكميات محدودة.',
   },
   {
     title: 'من القاهرة',
-    body: 'SNAKE براند ستريت وير مصري، صُمم في القاهرة للبس اليومي الثقيل: أوفرسايز حقيقي، خامات تقيلة، وتفاصيل مفيهاش زينة زيادة.',
+    body: 'نصمّم الإصدارات ونعرضها من القاهرة، مع تركيز على وضوح المقاسات وسهولة الطلب عبر InstaPay والتوصيل داخل مصر.',
   },
 ];
 
@@ -29,15 +29,11 @@ export default function AboutPage() {
       <main className="st-wrap">
         <div className="lb-hero">
           <div className="st-kicker">ABOUT — SNAKE / CAIRO</div>
-          <h1 className="lb-title">مفيش لوجو. فيه لبس.</h1>
+          <h1 className="lb-title">تصميم هادئ. تفاصيل مدروسة.</h1>
           <p className="lb-lead">
-            SNAKE مش شعار بيتلبس. دي طريقة في اللبس: قطن تقيل، قصة واسعة، ونضافة في التفاصيل من جوه لبره.
+            SNAKE علامة ملابس من القاهرة. نطوّر إصدارات محدودة نركّز فيها على القَصّة والتفاصيل والاستخدام اليومي،
+            بعيدًا عن الزخرفة الزائدة.
           </p>
-        </div>
-
-        <div className="about-img">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/img/fabric.webp" alt="خامة SNAKE الثقيلة" loading="lazy" />
         </div>
 
         {STATEMENTS.map((s, i) => (
@@ -50,7 +46,7 @@ export default function AboutPage() {
 
         <div className="st-section">
           <Link className="st-btn" href="/shop">
-            شوف الدروب الحالي
+            استعرض المجموعة
           </Link>
         </div>
       </main>

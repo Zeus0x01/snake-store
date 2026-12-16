@@ -6,8 +6,8 @@ export async function GET(request: Request) {
   const id = (searchParams.get('id') || '').trim();
   const phone = (searchParams.get('phone') || '').replace(/\s|-/g, '');
 
-  if (!id || !phone) {
-    return NextResponse.json({ ok: false, error: 'اكتب رقم الطلب والموبايل' }, { status: 400 });
+  if (!id || !phone || id.length > 80 || phone.length > 20) {
+    return NextResponse.json({ ok: false, error: 'يرجى إدخال رقم الطلب ورقم الهاتف' }, { status: 400 });
   }
 
   const order = await prisma.order.findFirst({
@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   });
 
   if (!order) {
-    return NextResponse.json({ ok: false, error: 'مش لاقيين طلب بالبيانات دي' }, { status: 404 });
+    return NextResponse.json({ ok: false, error: 'لم نعثر على طلب بهذه البيانات' }, { status: 404 });
   }
 
   return NextResponse.json({
@@ -27,6 +27,8 @@ export async function GET(request: Request) {
     order: {
       number: order.number,
       status: order.status,
+      paymentStatus: order.paymentStatus,
+      paymentMethod: order.paymentMethod,
       createdAt: order.createdAt,
       total: order.total,
       city: order.city,

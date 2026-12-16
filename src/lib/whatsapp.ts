@@ -11,6 +11,6 @@ export function whatsappOrderUrl(lines: CartLine[]): string | null {
       `${i + 1}. ${l.name} — مقاس ${l.size}${l.color ? ` — لون ${colorName(l.color)}` : ''} ×${l.qty} — ${egp(l.price * l.qty)}`,
     );
   });
-  parts.push('', `الإجمالي الفرعي: ${egp(cartSubtotal(lines))}`, 'الشحن بيتحدد حسب المحافظة عند تأكيد الطلب.');
+  parts.push('', `الإجمالي الفرعي: ${egp(cartSubtotal(lines))}`, 'يُحدد الشحن حسب المحافظة عند تأكيد الطلب.');
   return `https://wa.me/${num}?text=${encodeURIComponent(parts.join('\n'))}`;
 }

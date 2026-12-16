@@ -11,11 +11,11 @@ export default function CartPage() {
       <div className="st-wrap">
         <div className="st-section" style={{ paddingBottom: 0 }}>
           <div className="st-kicker">CART / DROP 01</div>
-          <h1 className="st-h1">السلة.</h1>
+          <h1 className="st-h1">سلة المشتريات.</h1>
         </div>
         <CartView />
       </div>
-          <SiteFooter />
+      <SiteFooter />
     </div>
   );
 }

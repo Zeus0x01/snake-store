@@ -43,19 +43,24 @@
 }
 
 .home .st-top-in {
-  padding: 16px 0;
+  padding: 26px 0;
   direction: ltr;
 }
 
 .home .st-brand {
   color: #fff;
-  font-size: clamp(20px, 2vw, 27px);
+  font-size: clamp(28px, 3.2vw, 44px);
   letter-spacing: -0.055em;
 }
 
 .home .st-brand sup {
-  font-size: 7px;
+  font-size: 9px;
   letter-spacing: 0;
+}
+
+.home .st-brand-img {
+  height: clamp(48px, 4.4vw, 64px);
+  filter: none;
 }
 
 .home .st-nav {
@@ -63,10 +68,16 @@
   direction: ltr;
 }
 
-.home .st-nav a,
+.home .st-nav a {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 12.5px;
+}
+
 .home .st-mobile-cart,
 .home .st-menu-btn {
-  color: rgba(255, 255, 255, 0.72);
+  color: rgba(255, 255, 255, 0.9);
+  border-color: rgba(255, 255, 255, 0.3);
+  font-size: 10px;
 }
 
 .home .st-nav a:hover,
@@ -74,6 +85,7 @@
 .home .st-mobile-cart:hover,
 .home .st-menu-btn:hover {
   color: #fff;
+  border-color: rgba(255, 255, 255, 0.65);
 }
 
 .home .st-cart-count {
@@ -82,23 +94,7 @@
 }
 
 .home .st-menu-btn {
-  border-color: rgba(255, 255, 255, 0.34);
   border-radius: 0;
-}
-
-.home .st-menu-panel {
-  background: #050505;
-  border-top: 1px solid rgba(255, 255, 255, 0.14);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
-}
-
-.home .st-menu-panel a {
-  color: #fff;
-  border-color: rgba(255, 255, 255, 0.14);
-}
-
-.home .st-menu-panel a:hover {
-  background: rgba(255, 255, 255, 0.06);
 }
 
 /* ---------- hero ---------- */
@@ -125,9 +121,9 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 50% 42%;
+  object-position: 50% 44%;
   display: block;
-  filter: grayscale(1) contrast(1.08) brightness(0.82);
+  filter: contrast(1.03) brightness(0.86) saturate(1.02);
   transform: scale(1.015);
 }
 
@@ -377,14 +373,14 @@
   position: relative;
 }
 
-.home-piece:nth-child(2) {
+.home-piece:nth-child(even) {
   margin-top: clamp(70px, 14vw, 190px);
 }
 
 .home-piece-media {
   position: relative;
   display: block;
-  aspect-ratio: 4 / 5;
+  aspect-ratio: 3 / 4;
   overflow: hidden;
   background: #0d0d0d;
   text-decoration: none;
@@ -395,14 +391,14 @@
   height: 100%;
   display: block;
   object-fit: cover;
-  filter: grayscale(1) contrast(1.05);
+  filter: contrast(1.02) saturate(1.02);
   transform: scale(1.005);
   transition: transform 1.1s var(--ease), filter 0.6s ease;
 }
 
 .home-piece-media:hover img {
   transform: scale(1.035);
-  filter: grayscale(1) contrast(1.08) brightness(0.92);
+  filter: contrast(1.04) saturate(1.04) brightness(0.95);
 }
 
 .home-piece-media::after {
@@ -569,32 +565,47 @@
 /* ---------- final CTA ---------- */
 .home-final {
   position: relative;
-  min-height: min(88svh, 900px);
+  min-height: min(82svh, 820px);
   display: flex;
   align-items: flex-end;
   overflow: hidden;
   padding: clamp(42px, 6vw, 90px) clamp(20px, 4.8vw, 76px);
   border-top: 1px solid rgba(255, 255, 255, 0.1);
-  background: #000;
+  background:
+    radial-gradient(circle at 78% 22%, rgba(255, 255, 255, 0.09), transparent 46%),
+    radial-gradient(circle at 20% 90%, rgba(255, 255, 255, 0.04), transparent 42%),
+    #050505;
 }
 
-.home-final > img {
+.home-final-media {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 0;
+  width: min(56%, 820px);
+  overflow: hidden;
+  background: #101010;
+}
+
+.home-final-media img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 50% 38%;
-  filter: grayscale(1) contrast(1.04) brightness(0.62);
+  object-position: 50% 42%;
+  filter: contrast(1.03) brightness(0.82) saturate(1.02);
+  transform: scale(1.015);
 }
 
-.home-final::after {
+.home-final-media::after {
   content: '';
   position: absolute;
   inset: 0;
+  pointer-events: none;
   background:
-    linear-gradient(90deg, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.52) 42%, rgba(0, 0, 0, 0.08) 82%),
-    linear-gradient(0deg, rgba(0, 0, 0, 0.88) 0%, transparent 62%);
+    linear-gradient(90deg, #050505 0%, rgba(5, 5, 5, 0.82) 14%, rgba(5, 5, 5, 0.28) 38%, rgba(5, 5, 5, 0.08) 62%, rgba(5, 5, 5, 0.32) 100%),
+    linear-gradient(0deg, rgba(5, 5, 5, 0.92) 0%, rgba(5, 5, 5, 0.35) 38%, rgba(5, 5, 5, 0.06) 68%, rgba(5, 5, 5, 0.18) 100%);
 }
 
 .home-final-inner {
@@ -666,6 +677,12 @@
   vertical-align: super;
 }
 
+.home-foot-logo {
+  display: block;
+  width: auto;
+  height: clamp(72px, 7vw, 110px);
+}
+
 .home-foot-nav {
   display: flex;
   flex-wrap: wrap;
@@ -728,8 +745,8 @@
   }
 
   .home-hero-media img {
-    object-position: 68% 34%;
-    filter: grayscale(1) contrast(1.08) brightness(0.78);
+    object-position: 35% 42%;
+    filter: contrast(1.05) brightness(0.78) saturate(1.08);
   }
 
   .home-piece-media img {
@@ -738,8 +755,8 @@
 
   .home-hero-media::after {
     background:
-      linear-gradient(180deg, rgba(0, 0, 0, 0.38) 0%, rgba(0, 0, 0, 0.5) 38%, rgba(0, 0, 0, 0.94) 78%),
-      linear-gradient(90deg, rgba(0, 0, 0, 0.42), transparent 60%);
+      linear-gradient(180deg, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.5) 38%, rgba(0, 0, 0, 0.94) 78%),
+      linear-gradient(90deg, rgba(0, 0, 0, 0.38), transparent 60%);
   }
 
   .home-hero-copy {
@@ -773,7 +790,7 @@
     grid-template-columns: 1fr;
   }
 
-  .home-piece:nth-child(2) {
+  .home-piece:nth-child(even) {
     margin-top: 0;
   }
 
@@ -788,6 +805,22 @@
   .home-statement-specs {
     justify-content: flex-start;
   }
+
+  .home-final-media {
+    inset: 0;
+    width: 100%;
+  }
+
+  .home-final-media img {
+    object-position: 42% 34%;
+    filter: contrast(1.04) brightness(0.72) saturate(1.04);
+  }
+
+  .home-final-media::after {
+    background:
+      linear-gradient(180deg, rgba(0, 0, 0, 0.28) 0%, rgba(0, 0, 0, 0.52) 36%, rgba(0, 0, 0, 0.94) 76%, rgba(0, 0, 0, 0.98) 100%),
+      linear-gradient(90deg, rgba(0, 0, 0, 0.36), transparent 58%);
+  }
 }
 
 @media (max-width: 680px) {
@@ -796,15 +829,15 @@
   }
 
   .home .st-top-in {
-    padding: 12px 0;
+    padding: 20px 0;
   }
 
   .home .st-brand {
-    font-size: 21px;
+    font-size: 30px;
   }
 
   .home-hero-media img {
-    object-position: 72% 30%;
+    object-position: 35% 40%;
   }
 
   .home-piece-media img {

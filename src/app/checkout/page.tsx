@@ -1,7 +1,7 @@
 import StoreHeader from '@/components/StoreHeader';
 import SiteFooter from '@/components/SiteFooter';
 import CheckoutForm from '@/components/CheckoutForm';
-import { paymobEnabled } from '@/lib/paymob';
+import { instapayEnabled } from '@/lib/instapay';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'الدفع — SNAKE' };
@@ -11,9 +11,9 @@ export default function CheckoutPage() {
     <div className="st st-dark-page">
       <StoreHeader />
       <div className="st-wrap">
-        <CheckoutForm cardEnabled={paymobEnabled()} />
+        <CheckoutForm instapayEnabled={instapayEnabled()} />
       </div>
-          <SiteFooter />
+      <SiteFooter />
     </div>
   );
 }

@@ -1,10 +1,19 @@
 import { chromium } from 'playwright';
+import { PrismaClient } from '@prisma/client';
 import fs from 'node:fs';
 
 const BASE = process.env.E2E_BASE || 'http://localhost:3000';
 const SHOTS = 'tools/shots';
+const prisma = new PrismaClient();
 const results: string[] = [];
 let failed = 0;
+
+const CATALOG_IDS = [
+  'shed-zip',
+  'single-zip-hoodie',
+  'burgundy-two-piece-zip-set',
+  'brown-two-piece-crop-set',
+];
 
 function ok(cond: boolean, label: string, extra = '') {
   if (cond) results.push(`PASS  ${label}`);
@@ -12,6 +21,10 @@ function ok(cond: boolean, label: string, extra = '') {
     failed++;
     results.push(`FAIL  ${label}${extra ? ' - ' + extra : ''}`);
   }
+}
+
+function money(n: number) {
+  return `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(Math.round(n))} EGP`;
 }
 
 async function overflow(page: import('playwright').Page) {
@@ -39,8 +52,29 @@ function norm(s: string) {
   return s.replace(/\d+/g, '').replace(/\s+/g, ' ').trim();
 }
 
+function parseList(raw: string): string[] {
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 async function main() {
   fs.mkdirSync(SHOTS, { recursive: true });
+  const products = await prisma.product.findMany({
+    where: { id: { in: CATALOG_IDS }, active: true },
+    include: { sizes: true },
+    orderBy: [{ hot: 'desc' }, { createdAt: 'asc' }],
+  });
+  const pricedProduct = products.find((p) => p.price > 0 && p.sizes.some((s) => s.stock > 0));
+  const multiColorProduct = products.find((p) => parseList(p.variants).length > 1);
+  const soonProduct = products.find((p) => p.price === 0 && parseList(p.variants).length <= 1);
+  const brownSet = products.find((p) => p.id === 'brown-two-piece-crop-set');
+  const heroProduct = products[0];
+  if (!heroProduct) throw new Error('no active catalog products');
+
   const browser = await chromium.launch();
 
   const desktop = await browser.newContext({
@@ -70,18 +104,46 @@ async function main() {
   await page.waitForSelector('.home-hero-title');
   await page.waitForTimeout(500);
   ok(homeRes?.status() === 200, 'home loads');
-  ok(await page.locator('.home-hero-title').isVisible(), 'campaign hero is visible');
+  ok(await page.locator('.home-hero-title').isVisible(), 'hero is visible');
   ok(
-    /NOT MADE\s*TO FOLLOW/i.test((await page.locator('.home-hero-title').innerText()) || ''),
-    'hero carries the campaign statement',
+    /FORM AND\s+FUNCTION/i.test((await page.locator('.home-hero-title').innerText()) || ''),
+    'hero carries the current statement',
   );
-  ok((await page.locator('.home-piece').count()) === 2, 'home features two real products');
+  ok((await page.locator('.home-piece').count()) === 4, 'home features all four catalog products');
   const homeText = (await page.locator('body').innerText()) || '';
-  ok(/VIPER/.test(homeText) && /COLD BLOOD/.test(homeText), 'home shows the launch product names');
-  ok(/NO LOGOS\./.test(homeText), 'home has a short brand statement');
+  ok(
+    products.every((p) => homeText.includes(p.name)),
+    'home shows each real product name',
+    products.map((p) => p.name).join(' | '),
+  );
+  ok(
+    !/Black Zip Hoodie|Grey Zip Hoodie|Navy Zip Hoodie/.test(homeText),
+    'separate colour hoodie products are not shown',
+  );
+  ok(
+    homeText.includes('السعر قريبًا') || !soonProduct,
+    'unpriced products show price soon on home',
+  );
+  ok(/LESS NOISE\./.test(homeText), 'home has the brand statement');
   ok((await page.locator('.home-final').count()) === 1, 'home ends with a final CTA before the footer');
+  const finalMedia = page.locator('.home-final-media img');
+  ok((await finalMedia.count()) === 1, 'final CTA includes a product photo like the hero');
+  if ((await finalMedia.count()) === 1) {
+    const finalSrc = (await finalMedia.getAttribute('src')) || '';
+    ok(finalSrc.includes('/img/shed/burgundy'), 'final CTA uses the burgundy hoodie photo', finalSrc);
+    await page.locator('.home-final').scrollIntoViewIfNeeded();
+    await settleImages(page);
+    const finalLoaded = await finalMedia.evaluate((img) => {
+      const i = img as HTMLImageElement;
+      return i.complete && i.naturalWidth > 0;
+    });
+    ok(finalLoaded, 'final CTA burgundy photo loads');
+    const finalFilter = await finalMedia.evaluate((el) => getComputedStyle(el).filter);
+    ok(!/grayscale/.test(finalFilter), 'final CTA burgundy photo is not grayscaled', finalFilter);
+    await page.screenshot({ path: `${SHOTS}/home-final-desktop.png` });
+  }
   ok((await page.locator('.app').count()) === 0, 'old feed shell is gone');
-  ok(!/LOOKBOOK|JOURNAL|CAMPAIGNS|DROP 02|NEWSLETTER|STAY IN THE LOOP/i.test(homeText), 'obsolete editorial sections are gone');
+  ok(!/VIPER|COLD BLOOD|SHED|LOOKBOOK|JOURNAL/i.test(homeText), 'obsolete product names and sections are gone');
   ok((await page.locator('.home .st-nav-desktop > a').count()) === 3, 'desktop nav has exactly three links');
   const navText = (await page.locator('.home .st-nav-desktop > a').allTextContents()).map(norm);
   ok(navText.join('|') === 'SHOP|ABOUT|CART', 'desktop nav is SHOP / ABOUT / CART', navText.join('|'));
@@ -94,34 +156,67 @@ async function main() {
     const i = img as HTMLImageElement;
     return i.complete && i.naturalWidth > 0;
   });
-  ok(heroOk, 'campaign hero image loads from a real asset');
+  ok(heroOk, 'hero image loads from a supplied asset');
   const broken = await page.evaluate(() =>
     Array.from(document.images)
       .filter((i) => i.getBoundingClientRect().width > 0 && i.complete && i.naturalWidth === 0)
       .map((i) => i.getAttribute('src')),
   );
   ok(broken.length === 0, 'no broken images on home', broken.join(' | '));
+  const homeFilters = await page.locator('.home-piece-media img').evaluateAll((els) =>
+    els.map((el) => getComputedStyle(el).filter),
+  );
+  ok(!homeFilters.some((f) => /grayscale/.test(f)), 'product images are not grayscaled', homeFilters.join(' | '));
   await page.screenshot({ path: `${SHOTS}/home-desktop-full.png`, fullPage: true });
 
   /* ---------------- shop ---------------- */
   await page.goto(`${BASE}/shop`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(400);
-  ok((await page.locator('.shop-piece').count()) === 2, 'shop shows the two launch pieces');
+  ok((await page.locator('.shop-piece').count()) === 4, 'shop shows the four catalog pieces');
+  const shopText = (await page.locator('body').innerText()) || '';
+  ok(
+    shopText.includes('أربع قطع') && shopText.includes('بسوستة واحدة') && shopText.includes('بسوستتين'),
+    'shop intro describes the grouped four-piece collection',
+  );
+  const singleZipCard = page.locator('.shop-piece').filter({ hasText: 'Single-Zip Hoodie' });
+  ok(
+    (await singleZipCard.count()) === 1 && (await singleZipCard.locator('.shop-piece-colors i').count()) === 3,
+    'single-zip hoodie card carries three colour swatches',
+  );
   ok((await page.locator('.shop-grid select, .shop-grid button.shop-chip').count()) === 0, 'shop has no fake filters');
-  ok((await page.locator('.shop-piece-cta').count()) === 2, 'each shop piece has a clear shop link');
+  ok((await page.locator('.shop-piece-cta').count()) === 4, 'each shop piece has a clear shop link');
   const shopBg = await page.locator('.st-shop').evaluate((el) => getComputedStyle(el).backgroundColor);
   const shopTitleColor = await page.locator('.shop-intro h1').evaluate((el) => getComputedStyle(el).color);
-  ok(shopBg === 'rgb(0, 0, 0)', 'shop uses the dark home background', shopBg);
+  ok(shopBg === 'rgb(0, 0, 0)', 'shop uses the dark background', shopBg);
   ok(shopTitleColor === 'rgb(255, 255, 255)', 'shop headline uses white type', shopTitleColor);
+  const shopFilters = await page.locator('.shop-piece-media img').evaluateAll((els) =>
+    els.map((el) => getComputedStyle(el).filter),
+  );
+  ok(!shopFilters.some((f) => /grayscale/.test(f)), 'shop product images are not grayscaled', shopFilters.join(' | '));
   ok(!(await overflow(page)), 'shop has no horizontal overflow at 1440px');
+  const shopTitleFit = await page.locator('.shop-intro h1').evaluate((el) => ({
+    scroll: el.scrollWidth,
+    client: el.clientWidth,
+  }));
+  ok(
+    shopTitleFit.scroll <= shopTitleFit.client + 1,
+    'shop title fits inside its container at 1440px',
+    JSON.stringify(shopTitleFit),
+  );
+  await settleImages(page);
   await page.screenshot({ path: `${SHOTS}/shop-desktop.png`, fullPage: true });
 
   /* ---------------- about ---------------- */
   await page.goto(`${BASE}/about`, { waitUntil: 'networkidle' });
   const aboutBg = await page.locator('.st-dark-page').evaluate((el) => getComputedStyle(el).backgroundColor);
   const aboutTitleColor = await page.locator('.lb-title').evaluate((el) => getComputedStyle(el).color);
-  ok(aboutBg === 'rgb(0, 0, 0)', 'about uses the dark home background', aboutBg);
+  const aboutText = (await page.locator('body').innerText()) || '';
+  ok(aboutBg === 'rgb(0, 0, 0)', 'about uses the dark background', aboutBg);
   ok(aboutTitleColor === 'rgb(255, 255, 255)', 'about headline uses white type', aboutTitleColor);
+  ok(
+    aboutText.includes('أربع قطع') && aboutText.includes('بسوستة واحدة') && aboutText.includes('بسوستتين'),
+    'about copy describes the grouped four-piece collection',
+  );
   await page.screenshot({ path: `${SHOTS}/about-desktop.png`, fullPage: true });
 
   /* ---------------- cart + checkout share the dark theme ---------------- */
@@ -133,40 +228,48 @@ async function main() {
   ok(checkoutBg === 'rgb(0, 0, 0)', 'checkout uses the dark background', checkoutBg);
 
   /* ---------------- PDP desktop ---------------- */
-  await page.goto(`${BASE}/product/viper-hoodie`, { waitUntil: 'networkidle' });
+  const pdpProduct = pricedProduct || heroProduct;
+  await page.goto(`${BASE}/product/${pdpProduct.slug}`, { waitUntil: 'networkidle' });
   await page.waitForSelector('.pdp-name');
   const pdpBg = await page.locator('.st-pdp-page').evaluate((el) => getComputedStyle(el).backgroundColor);
   ok(pdpBg === 'rgb(0, 0, 0)', 'product page uses the dark background', pdpBg);
   const galleryBox = await page.locator('.pdp-gallery').boundingBox();
   const infoBox = await page.locator('.pdp-info').boundingBox();
   ok(!!galleryBox && !!infoBox && galleryBox.x < infoBox.x, 'gallery is on the left, purchase panel on the right');
-  ok((await page.locator('.pdp-thumbs button').count()) === 3, 'gallery shows thumbnails for the real images');
+  ok((await page.locator('.pdp-thumbs button').count()) === 0, 'single supplied photo shows without duplicate thumbnails');
   await page.locator('.pdp-main').click();
   ok(await page.locator('.pdp-main.is-zoomed').isVisible(), 'main product image zooms');
   await page.locator('.pdp-main').click();
   ok((await page.locator('.pdp-accordions details').count()) === 3, 'PDP has details, size guide, shipping accordions');
-  ok((await page.locator('.pdp-price').innerText()).includes('EGP'), 'PDP shows the real price');
-  ok((await page.locator('.st-size').count()) >= 3, 'PDP exposes size options with stock');
-  const lButton = page.locator('.st-size', { hasText: 'L' }).first();
-  const lText = (await lButton.innerText()) || '';
-  const lStock = Number((lText.match(/(\d+)\s*LEFT/) || [])[1] || 9);
-  await lButton.click();
-  const maxLabel = (await page.locator('.pdp-qty-group .pdp-label-value').innerText()) || '';
-  ok(
-    maxLabel.includes(String(Math.min(9, lStock)).padStart(2, '0')),
-    'quantity limit follows selected size stock',
-    maxLabel,
-  );
-  const plusQty = page.getByLabel('زود الكمية');
-  for (let i = 1; i < Math.min(9, lStock); i++) await plusQty.click();
-  ok(
-    Math.min(9, lStock) === 1 || (await plusQty.isDisabled()),
-    'quantity + disables at the available stock',
-  );
-  await page.getByRole('button', { name: 'ضيف للسلة' }).click();
-  await page.waitForSelector('.st-ok');
-  ok(true, 'add-to-cart from the new PDP shows confirmation');
-  await page.evaluate(() => localStorage.clear());
+  const pdpFilter = await page.locator('.pdp-main').evaluate((el) => getComputedStyle(el).filter);
+  ok(!/grayscale/.test(pdpFilter), 'PDP image is not grayscaled', pdpFilter);
+
+  if (pricedProduct && pricedProduct.price > 0) {
+    ok((await page.locator('.pdp-price').innerText()).includes(money(pricedProduct.price)), 'PDP shows the current price');
+    ok((await page.locator('.st-size').count()) === pricedProduct.sizes.length, 'PDP exposes size options');
+    const inStock = pricedProduct.sizes.find((s) => s.stock > 0);
+    if (inStock) {
+      const sizeButton = page.locator('.st-size').filter({ hasText: new RegExp(`^${inStock.size}`) }).first();
+      await sizeButton.click();
+      const maxLabel = (await page.locator('.pdp-qty-group .pdp-label-value').innerText()) || '';
+      ok(
+        maxLabel.includes(String(Math.min(9, inStock.stock)).padStart(2, '0')),
+        'quantity limit follows selected size stock',
+        maxLabel,
+      );
+      const plusQty = page.getByLabel('زيادة الكمية');
+      for (let i = 1; i < Math.min(9, inStock.stock); i++) await plusQty.click();
+      ok(
+        Math.min(9, inStock.stock) === 1 || (await plusQty.isDisabled()),
+        'quantity + disables at the available stock',
+      );
+      await page.getByRole('button', { name: 'أضف إلى السلة' }).click();
+      await page.waitForSelector('.st-ok');
+      ok(true, 'add-to-cart from the new PDP shows confirmation');
+      await page.evaluate(() => localStorage.clear());
+    }
+  }
+
   await settleImages(page);
   const pdpBroken = await page.evaluate(() =>
     Array.from(document.images)
@@ -175,6 +278,97 @@ async function main() {
   );
   ok(pdpBroken.length === 0, 'no broken images on PDP', pdpBroken.join(' | '));
   await page.screenshot({ path: `${SHOTS}/pdp-desktop.png`, fullPage: true });
+
+  ok(!!multiColorProduct, 'catalog includes one multi-colour single-zip hoodie');
+  if (multiColorProduct) {
+    await page.goto(`${BASE}/product/${multiColorProduct.slug}`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('.pdp-name');
+    ok(
+      (await page.locator('.pdp-name').innerText()) === 'Single-Zip Hoodie',
+      'multi-colour hoodie is the single-zip product',
+      await page.locator('.pdp-name').innerText(),
+    );
+    const colorButtons = page.locator('.st-color');
+    ok((await colorButtons.count()) === 3, 'single-zip hoodie exposes three colour options');
+    const colorLabels = await colorButtons.evaluateAll((els) =>
+      els.map((el) => el.getAttribute('aria-label') || ''),
+    );
+    ok(
+      colorLabels.join('|') === 'أسود|رمادي فاتح|كحلي غامق',
+      'single-zip colour options are black / grey / navy',
+      colorLabels.join('|'),
+    );
+    ok(
+      (await page.locator('.pdp-thumbs button').count()) === 3,
+      'single-zip gallery contains a photo for each colour',
+    );
+    const initialMain = (await page.locator('.pdp-main').getAttribute('src')) || '';
+    ok(initialMain.includes('/img/shed/black'), 'single-zip starts on the black photo', initialMain);
+    await page.locator('.st-color[aria-label="رمادي فاتح"]').click();
+    const greyMain = (await page.locator('.pdp-main').getAttribute('src')) || '';
+    ok(greyMain.includes('/img/shed/gray'), 'choosing grey switches to the grey photo', greyMain);
+    ok(
+      (await page.locator('.pdp-label-value').first().innerText()) === 'رمادي فاتح',
+      'chosen colour name updates to grey',
+    );
+    await page.locator('.st-color[aria-label="كحلي غامق"]').click();
+    const navyMain = (await page.locator('.pdp-main').getAttribute('src')) || '';
+    ok(navyMain.includes('/img/shed/navy'), 'choosing navy switches to the navy photo', navyMain);
+    ok(
+      (await page.locator('.pdp-price-soon').count()) === 1,
+      'single-zip hoodie still shows price soon until priced',
+    );
+    await settleImages(page);
+    await page.screenshot({ path: `${SHOTS}/pdp-single-zip.png`, fullPage: true });
+  }
+
+  ok(
+    !!brownSet && brownSet.name === 'Brown Two-Piece Crop Set' && parseList(brownSet.images).length === 4,
+    'brown crop set has its new name and four supplied photos',
+  );
+  if (brownSet) {
+    await page.goto(`${BASE}/product/${brownSet.slug}`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('.pdp-name');
+    ok(
+      (await page.locator('.pdp-thumbs button').count()) === 4,
+      'brown crop set gallery shows all four photos',
+    );
+    const brownMain = (await page.locator('.pdp-main').getAttribute('src')) || '';
+    ok(
+      brownMain.includes('/img/sets/brown-crop-set'),
+      'brown crop set primary photo is the new brown front shot',
+      brownMain,
+    );
+    await page.locator('.pdp-thumbs button').nth(3).click();
+    const fourthMain = (await page.locator('.pdp-main').getAttribute('src')) || '';
+    ok(
+      fourthMain.includes('/img/sets/brown-crop-set-4'),
+      'brown crop set opens the fourth gallery photo',
+      fourthMain,
+    );
+    ok(
+      !/Black Two-Piece Crop Set|طقم كروب أسود/.test(await page.locator('body').innerText()),
+      'old black crop set naming is gone',
+    );
+    await settleImages(page);
+    await page.screenshot({ path: `${SHOTS}/pdp-brown-crop-set.png`, fullPage: true });
+  }
+
+  if (soonProduct) {
+    await page.goto(`${BASE}/product/${soonProduct.slug}`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('.pdp-name');
+    ok(
+      ((await page.locator('.pdp-price').innerText()) || '').includes('السعر قريبًا'),
+      'unpriced product shows price soon on PDP',
+    );
+    ok(
+      (await page.locator('.st-color').count()) === 0,
+      'unpriced single-colour product has no colour selector',
+    );
+    const disabledBuy = await page.locator('.pdp-panel .st-btn--block').isDisabled().catch(() => false);
+    ok(disabledBuy, 'purchase is disabled while price is unset');
+    ok(!/VIPER|COLD BLOOD|SHED/i.test((await page.locator('body').innerText()) || ''), 'no legacy names on PDP');
+  }
 
   /* ---------------- home mobile ---------------- */
   const mobile = await browser.newContext({
@@ -203,19 +397,60 @@ async function main() {
   ok(await mob.locator('.home .st-mobile-bar').isVisible(), 'mobile CART + MENU bar is visible');
   ok(!(await overflow(mob)), 'home has no horizontal overflow at 390px');
   await mob.screenshot({ path: `${SHOTS}/home-mobile-hero.png` });
+  await mob.screenshot({ path: `${SHOTS}/home-mobile-full.png`, fullPage: true });
+
+  const heroYBefore = (await mob.locator('.home-hero-title').boundingBox())?.y ?? 0;
   await mob.locator('.st-menu-btn').click();
-  const menuText = (await mob.locator('.st-menu-panel a').allTextContents()).map(norm);
+  await mob.waitForSelector('.st-menu-panel');
   ok(
-    menuText.join('|') === 'SHOP|ABOUT|CONTACT',
-    'mobile menu contains only Shop / About / Contact',
-    menuText.join('|'),
+    (await mob.locator('.st-menu-btn').getAttribute('aria-expanded')) === 'true',
+    'menu button reports expanded state',
+  );
+  const menuBox = await mob.locator('.st-menu-panel').boundingBox();
+  ok(
+    !!menuBox && menuBox.x === 0 && menuBox.y === 0 && Math.round(menuBox.width) === 390 && Math.round(menuBox.height) === 844,
+    'mobile menu fills the viewport as an overlay',
+    JSON.stringify(menuBox),
+  );
+  const heroYAfter = (await mob.locator('.home-hero-title').boundingBox())?.y ?? 0;
+  ok(Math.abs(heroYAfter - heroYBefore) < 1, 'opening the menu does not push page content down');
+  ok((await mob.evaluate(() => document.body.style.overflow)) === 'hidden', 'body scroll locks while menu is open');
+  const menuLabels = (await mob.locator('.st-menu-label').allTextContents()).map(norm);
+  ok(
+    menuLabels.join('|') === 'SHOP|ABOUT|CART',
+    'mobile menu primary links are Shop / About / Cart',
+    menuLabels.join('|'),
+  );
+  const secondaryText = (await mob.locator('.st-menu-secondary').innerText()) || '';
+  ok(
+    secondaryText.includes('TRACK ORDER') && secondaryText.includes('SIZE GUIDE') && secondaryText.includes('POLICIES'),
+    'mobile menu exposes support links',
+    secondaryText,
+  );
+  ok(!/CONTACT/.test(secondaryText), 'placeholder WhatsApp contact link is hidden', secondaryText);
+  ok(
+    (await mob.locator('.st-menu-panel').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)) === true,
+    'mobile menu has no horizontal overflow',
   );
   await mob.screenshot({ path: `${SHOTS}/home-mobile-menu.png` });
   await mob.locator('.st-menu-btn').click();
-  await mob.screenshot({ path: `${SHOTS}/home-mobile-full.png`, fullPage: true });
+  ok((await mob.locator('.st-menu-panel').count()) === 0, 'menu closes with the header button');
+  ok((await mob.evaluate(() => document.body.style.overflow)) !== 'hidden', 'body scroll unlocks after closing');
+  await mob.locator('.st-menu-btn').click();
+  await mob.waitForSelector('.st-menu-panel');
+  await mob.keyboard.press('Escape');
+  ok((await mob.locator('.st-menu-panel').count()) === 0, 'Escape closes the mobile menu');
+  await mob.locator('.st-menu-btn').click();
+  await mob.waitForSelector('.st-menu-panel');
+  await Promise.all([mob.waitForURL('**/shop'), mob.locator('.st-menu-link[href="/shop"]').click()]);
+  ok(
+    new URL(mob.url()).pathname === '/shop' && (await mob.locator('.st-menu-panel').count()) === 0,
+    'menu link navigates and closes the drawer',
+  );
+  ok((await mob.evaluate(() => document.body.style.overflow)) !== 'hidden', 'body scroll unlocks after navigation');
 
   /* ---------------- PDP mobile order ---------------- */
-  await mob.goto(`${BASE}/product/viper-hoodie`, { waitUntil: 'networkidle' });
+  await mob.goto(`${BASE}/product/${pdpProduct.slug}`, { waitUntil: 'networkidle' });
   await mob.waitForSelector('.pdp-name');
   const y = async (selector: string) => {
     const box = await mob.locator(selector).first().boundingBox();
@@ -224,20 +459,30 @@ async function main() {
   const galleryBottom = await y('.pdp-gallery');
   const headingTop = (await mob.locator('.pdp-heading').boundingBox())?.y ?? 0;
   const priceTop = (await mob.locator('.pdp-price-row').boundingBox())?.y ?? 0;
-  const sizeTop = (await mob.locator('.pdp-group').nth(1).boundingBox())?.y ?? 0;
-  const addTop = (await mob.locator('.pdp-buy').boundingBox())?.y ?? 0;
+  const sizeTop = (await mob.locator('.pdp-group').first().boundingBox())?.y ?? 0;
+  const buySelector = (await mob.locator('.pdp-buy').count()) > 0 ? '.pdp-buy' : '.pdp-panel > .st-btn--block';
+  const addTop = (await mob.locator(buySelector).boundingBox())?.y ?? 0;
   const detailsTop = (await mob.locator('.pdp-accordions').boundingBox())?.y ?? 0;
   ok(galleryBottom <= headingTop, 'mobile PDP: images come before name');
   ok(headingTop < priceTop, 'mobile PDP: name comes before price');
-  ok(priceTop < sizeTop, 'mobile PDP: price comes before size/colour');
-  ok(sizeTop < addTop, 'mobile PDP: options come before add to cart');
-  ok(addTop < detailsTop, 'mobile PDP: add to cart comes before details');
+  ok(priceTop < sizeTop, 'mobile PDP: price comes before size');
+  ok(sizeTop < addTop, 'mobile PDP: options come before purchase action');
+  ok(addTop < detailsTop, 'mobile PDP: purchase action comes before details');
   ok(!(await overflow(mob)), 'PDP has no horizontal overflow at 390px');
   await mob.screenshot({ path: `${SHOTS}/pdp-mobile.png`, fullPage: true });
 
   /* ---------------- shop mobile ---------------- */
   await mob.goto(`${BASE}/shop`, { waitUntil: 'networkidle' });
   ok(!(await overflow(mob)), 'shop has no horizontal overflow at 390px');
+  const mobileTitleFit = await mob.locator('.shop-intro h1').evaluate((el) => ({
+    scroll: el.scrollWidth,
+    client: el.clientWidth,
+  }));
+  ok(
+    mobileTitleFit.scroll <= mobileTitleFit.client + 1,
+    'shop title fits inside its container at 390px',
+    JSON.stringify(mobileTitleFit),
+  );
   await mob.screenshot({ path: `${SHOTS}/shop-mobile.png`, fullPage: true });
 
   /* ---------------- reduced motion ---------------- */
@@ -253,7 +498,7 @@ async function main() {
   /* ---------------- narrow phone overflow ---------------- */
   const narrow = await browser.newContext({ viewport: { width: 320, height: 700 }, isMobile: true, hasTouch: true });
   const np = await narrow.newPage();
-  for (const path of ['/', '/shop', '/product/viper-hoodie']) {
+  for (const path of ['/', '/shop', `/product/${pdpProduct.slug}`]) {
     await np.goto(`${BASE}${path}`, { waitUntil: 'networkidle' });
     const w = await np.evaluate(() => document.documentElement.scrollWidth);
     ok(w <= 321, `${path} has no horizontal overflow at 320px`, String(w));
@@ -264,12 +509,14 @@ async function main() {
   ok(bad.length === 0, 'no failed HTTP responses', bad.join(' | '));
 
   await browser.close();
+  await prisma.$disconnect();
   console.log(results.join('\n'));
   console.log(failed === 0 ? '\nALL CHECKS PASSED' : `\n${failed} CHECK(S) FAILED`);
   process.exit(failed === 0 ? 0 : 1);
 }
 
-main().catch((e) => {
+main().catch(async (e) => {
   console.error(e);
+  await prisma.$disconnect();
   process.exit(1);
 });
