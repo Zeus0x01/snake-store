@@ -3,7 +3,6 @@ import AdminLogin from '@/components/AdminLogin';
 import AdminPanel from '@/components/AdminPanel';
 import { isAdmin } from '@/lib/admin';
 import { prisma } from '@/lib/db';
-import { CATALOG_IDS } from '@/lib/catalog';
 import { toAdminProduct } from '@/lib/admin-types';
 
 export const dynamic = 'force-dynamic';
@@ -24,13 +23,13 @@ export default async function AdminPage() {
     );
   }
 
-  const [orders, products] = await Promise.all([
-    prisma.order.findMany({ orderBy: { createdAt: 'desc' }, include: { items: true }, take: 200 }),
+  const [orders, products, subscribers] = await Promise.all([
+    prisma.order.findMany({ orderBy: { createdAt: 'desc' }, include: { items: true }, take: 1000 }),
     prisma.product.findMany({
-      where: { id: { in: [...CATALOG_IDS] } },
-      orderBy: [{ hot: 'desc' }, { createdAt: 'asc' }],
+      orderBy: [{ active: 'desc' }, { hot: 'desc' }, { createdAt: 'asc' }],
       include: { sizes: true },
     }),
+    prisma.newsletter.findMany({ orderBy: { createdAt: 'desc' }, take: 1000 }),
   ]);
 
   const orderData = orders.map((o) => ({
@@ -39,22 +38,42 @@ export default async function AdminPage() {
     status: o.status,
     paymentMethod: o.paymentMethod,
     paymentStatus: o.paymentStatus,
+    paymentRef: o.paymentRef,
+    subtotal: o.subtotal,
+    shipping: o.shipping,
     total: o.total,
     customerName: o.customerName,
     phone: o.phone,
+    email: o.email,
     city: o.city,
     address: o.address,
+    notes: o.notes,
     createdAt: o.createdAt.toISOString(),
-    items: o.items.map((it) => ({ id: it.id, name: it.name, size: it.size, qty: it.qty })),
+    updatedAt: o.updatedAt.toISOString(),
+    items: o.items.map((it) => ({
+      id: it.id,
+      productId: it.productId,
+      name: it.name,
+      size: it.size,
+      color: it.color,
+      price: it.price,
+      qty: it.qty,
+      image: it.image,
+    })),
   }));
 
   const productData = products.map(toAdminProduct);
+  const subscriberData = subscribers.map((s) => ({
+    id: s.id,
+    email: s.email,
+    createdAt: s.createdAt.toISOString(),
+  }));
 
   return (
     <div className="st">
       <StoreHeader />
       <div className="st-wrap">
-        <AdminPanel orders={orderData} products={productData} />
+        <AdminPanel orders={orderData} products={productData} subscribers={subscriberData} />
       </div>
     </div>
   );

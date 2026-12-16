@@ -16,6 +16,16 @@ function ok(cond: boolean, label: string, extra = '') {
   }
 }
 
+async function go(
+  page: import('playwright').Page,
+  url: string,
+  waitUntil: 'networkidle' | 'domcontentloaded' = 'networkidle',
+) {
+  const res = await page.goto(url, { waitUntil });
+  await page.waitForSelector('.snake-loader', { state: 'detached', timeout: 6000 }).catch(() => undefined);
+  return res;
+}
+
 function money(n: number) {
   return new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(Math.round(n));
 }
@@ -74,7 +84,7 @@ async function main() {
     });
 
     // 1. PDP with preselected size
-    await page.goto(`${BASE}/product/${product.slug}?size=${size}`, { waitUntil: 'networkidle' });
+    await go(page, `${BASE}/product/${product.slug}?size=${size}`);
     ok((await page.title()).includes('Burgundy Double-Zip Hoodie'), 'PDP title contains the real product name');
     const pressed = await page.locator('.st-size[aria-pressed="true"]').textContent();
     ok(!!pressed && pressed.trim().startsWith(size), 'size from ?size= is preselected', String(pressed));
@@ -90,7 +100,7 @@ async function main() {
     ok(true, 'add-to-cart confirmation appears');
 
     // 3. cart: qty and totals
-    await page.goto(`${BASE}/cart`, { waitUntil: 'networkidle' });
+    await go(page, `${BASE}/cart`);
     ok(await page.getByText('Burgundy Double-Zip Hoodie').first().isVisible(), 'cart contains the product');
     const qty = page.locator('.st-qty span').first();
     ok((await qty.textContent()) === '1', 'cart qty starts at 1');
@@ -141,11 +151,11 @@ async function main() {
     ok((after?.stock ?? -1) === before - 1, `stock ${size} decremented ${before} -> ${after?.stock}`);
 
     // 6. validation: bad phone blocks submit
-    await page.goto(`${BASE}/product/${product.slug}`, { waitUntil: 'networkidle' });
+    await go(page, `${BASE}/product/${product.slug}`);
     await page.locator('.st-size').filter({ hasText: new RegExp(`^${size}`) }).first().click();
     await page.getByRole('button', { name: 'أضف إلى السلة' }).click();
     await page.waitForSelector('.st-ok');
-    await page.goto(`${BASE}/checkout`, { waitUntil: 'networkidle' });
+    await go(page, `${BASE}/checkout`);
     await page.fill('#co-name', 'اختبار');
     await page.fill('#co-phone', '123');
     await page.fill('#co-address', 'شارع الاختبار');
@@ -162,7 +172,7 @@ async function main() {
     const hoodie = await prisma.product.findUnique({ where: { id: 'shed-zip' } });
     if (!hoodie) throw new Error('shed-zip missing');
 
-    await mob.goto(`${BASE}/shop`, { waitUntil: 'networkidle' });
+    await go(mob, `${BASE}/shop`);
     await mob.evaluate((p) => {
       localStorage.setItem(
         'snake_cart_v1',
@@ -190,22 +200,35 @@ async function main() {
       ...(latestOrder ? [[`/order/${latestOrder.id}`, 'order'] as const] : []),
     ] as const;
     for (const [path, label] of pages) {
-      await mob.goto(BASE + path, { waitUntil: 'networkidle' });
+      await go(mob, BASE + path);
       const w = await mob.evaluate(() => document.documentElement.scrollWidth);
       ok(w <= 390, `${label} has no horizontal overflow on 390px`, String(w));
     }
 
     // admin panel (after login) overflow + catalog editor cards
-    await mob.goto(`${BASE}/admin`, { waitUntil: 'networkidle' });
+    await go(mob, `${BASE}/admin`);
     if (await mob.locator('#admin-pw').count()) {
       if (!adminPassword) throw new Error('ADMIN_PASSWORD missing in .env');
       await mob.fill('#admin-pw', adminPassword);
       await mob.click('button[type=submit]');
       await mob.waitForSelector('.st-admin', { timeout: 30000 });
     }
+    ok((await mob.locator('.ap-overview').count()) === 1, 'admin lands on the overview dashboard');
+    const adminOverviewW = await mob.evaluate(() => document.documentElement.scrollWidth);
+    ok(adminOverviewW <= 390, 'admin overview has no horizontal overflow on 390px', String(adminOverviewW));
+    await mob.getByRole('tab', { name: /الطلبات/ }).click();
+    await mob.waitForSelector('.ap-orders');
+    const adminOrdersW = await mob.evaluate(() => document.documentElement.scrollWidth);
+    ok(adminOrdersW <= 390, 'admin orders CRM has no horizontal overflow on 390px', String(adminOrdersW));
+    await mob.getByRole('tab', { name: /المنتجات/ }).click();
+    await mob.waitForSelector('.ap-card');
     ok((await mob.locator('.ap-card').count()) === 4, 'admin shows four editable product cards');
     const adminW = await mob.evaluate(() => document.documentElement.scrollWidth);
-    ok(adminW <= 390, 'admin has no horizontal overflow on 390px', String(adminW));
+    ok(adminW <= 390, 'admin products tab has no horizontal overflow on 390px', String(adminW));
+    await mob.getByRole('tab', { name: /العملاء/ }).click();
+    await mob.waitForSelector('.ap-customers');
+    const adminCustomersW = await mob.evaluate(() => document.documentElement.scrollWidth);
+    ok(adminCustomersW <= 390, 'admin customers tab has no horizontal overflow on 390px', String(adminCustomersW));
     await mob.evaluate(() => localStorage.removeItem('snake_cart_v1'));
 
     ok(bad.length === 0, 'no HTTP >=400 responses', bad.join(' | '));

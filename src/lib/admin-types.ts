@@ -18,8 +18,47 @@ export type AdminProduct = {
   active: boolean;
   care: string;
   image: string;
+  images: string[];
   variants: string[];
   sizes: AdminSize[];
+};
+
+export type AdminOrderItem = {
+  id: number;
+  productId: string;
+  name: string;
+  size: string;
+  color: string;
+  price: number;
+  qty: number;
+  image: string | null;
+};
+
+export type AdminOrder = {
+  id: string;
+  number: string;
+  status: string;
+  paymentMethod: string;
+  paymentStatus: string;
+  paymentRef: string | null;
+  subtotal: number;
+  shipping: number;
+  total: number;
+  customerName: string;
+  phone: string;
+  email: string | null;
+  city: string;
+  address: string;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+  items: AdminOrderItem[];
+};
+
+export type AdminSubscriber = {
+  id: string;
+  email: string;
+  createdAt: string;
 };
 
 const SIZE_ORDER = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '2XL', '3XL'];
@@ -87,6 +126,7 @@ export function toAdminProduct(p: ProductRow): AdminProduct {
     active: p.active,
     care: p.care,
     image: images[0] || '',
+    images,
     variants,
     sizes: sortSizes(p.sizes).map((s) => ({ size: s.size, stock: s.stock })),
   };

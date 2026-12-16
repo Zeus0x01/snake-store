@@ -31,6 +31,16 @@ async function overflow(page: import('playwright').Page) {
   return page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
 }
 
+async function go(
+  page: import('playwright').Page,
+  url: string,
+  waitUntil: 'networkidle' | 'domcontentloaded' = 'networkidle',
+) {
+  const res = await page.goto(url, { waitUntil });
+  await page.waitForSelector('.snake-loader', { state: 'detached', timeout: 6000 }).catch(() => undefined);
+  return res;
+}
+
 async function settleImages(page: import('playwright').Page) {
   await page.evaluate(async () => {
     const images = Array.from(document.images);
@@ -100,17 +110,65 @@ async function main() {
   });
 
   /* ---------------- home desktop ---------------- */
-  const homeRes = await page.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+  const homeRes = await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.snake-loader');
+  ok((await page.locator('.snake-loader').count()) === 1, 'brand loader appears on first load');
+  const loaderLogo = page.locator('.snake-loader-mark');
+  ok(
+    (await loaderLogo.getAttribute('src')) === '/img/brand/snake-logo-white-mark.png',
+    'loader shows the SNAKE logo',
+  );
+  const loaderAnim = await loaderLogo.evaluate((el) => getComputedStyle(el).animationName);
+  ok(loaderAnim.includes('snake-loader-slither'), 'loader logo has the slither animation', loaderAnim);
+  const loaderBg = await page.locator('.snake-loader').evaluate((el) => getComputedStyle(el).backgroundColor);
+  ok(loaderBg === 'rgb(5, 5, 5)', 'loader uses the dark brand background', loaderBg);
+  await page.waitForTimeout(460);
+  await page.screenshot({ path: `${SHOTS}/loader-desktop.png` });
+  await page.waitForSelector('.snake-loader', { state: 'detached', timeout: 6000 });
+  ok((await page.locator('.snake-loader').count()) === 0, 'loader exits after the intro animation');
+  await page.waitForLoadState('networkidle');
   await page.waitForSelector('.home-hero-title');
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(300);
   ok(homeRes?.status() === 200, 'home loads');
   ok(await page.locator('.home-hero-title').isVisible(), 'hero is visible');
+  const heroMediaSrc = (await page.locator('.home-hero-media img').getAttribute('src')) || '';
+  ok(
+    heroMediaSrc.includes('/img/shed/burgundy-single'),
+    'hero uses the dark burgundy single-zip photo',
+    heroMediaSrc,
+  );
   ok(
     /FORM AND\s+FUNCTION/i.test((await page.locator('.home-hero-title').innerText()) || ''),
     'hero carries the current statement',
   );
   ok((await page.locator('.home-piece').count()) === 4, 'home features all four catalog products');
   const homeText = (await page.locator('body').innerText()) || '';
+  ok((await page.locator('.home-hero-note').count()) === 0, 'hero Arabic note is removed');
+  ok(
+    !homeText.includes('قطع أساسية بقصّات مدروسة وتفاصيل عملية'),
+    'removed hero Arabic copy is not rendered',
+  );
+  const homeHints = page.locator('.home-piece-color-hint');
+  ok((await homeHints.count()) === 4, 'every home product card has a colour hint link');
+  if (multiColorProduct) {
+    const multiCard = page.locator('.home-piece').filter({ hasText: multiColorProduct.name });
+    const multiHint = multiCard.locator('.home-piece-color-hint');
+    ok(
+      (await multiHint.innerText()).includes('فيه ألوان تانية — دوس هنا'),
+      'multi-colour home card invites visitors to see other colours',
+    );
+    ok(
+      (await multiHint.getAttribute('href')) === `/product/${multiColorProduct.slug}`,
+      'home colour hint opens the product page',
+    );
+  }
+  const singleHomeCard = page.locator('.home-piece').filter({ hasText: heroProduct.name }).first();
+  ok(
+    (await singleHomeCard.locator('.home-piece-color-hint').innerText()).includes(
+      'شوف التفاصيل والألوان — دوس هنا',
+    ),
+    'single-colour home card links to details and colours',
+  );
   ok(
     products.every((p) => homeText.includes(p.name)),
     'home shows each real product name',
@@ -130,7 +188,7 @@ async function main() {
   ok((await finalMedia.count()) === 1, 'final CTA includes a product photo like the hero');
   if ((await finalMedia.count()) === 1) {
     const finalSrc = (await finalMedia.getAttribute('src')) || '';
-    ok(finalSrc.includes('/img/shed/burgundy'), 'final CTA uses the burgundy hoodie photo', finalSrc);
+    ok(finalSrc.includes('/img/shed/burgundy.webp'), 'final CTA uses the burgundy hoodie photo', finalSrc);
     await page.locator('.home-final').scrollIntoViewIfNeeded();
     await settleImages(page);
     const finalLoaded = await finalMedia.evaluate((img) => {
@@ -170,7 +228,7 @@ async function main() {
   await page.screenshot({ path: `${SHOTS}/home-desktop-full.png`, fullPage: true });
 
   /* ---------------- shop ---------------- */
-  await page.goto(`${BASE}/shop`, { waitUntil: 'networkidle' });
+  await go(page, `${BASE}/shop`);
   await page.waitForTimeout(400);
   ok((await page.locator('.shop-piece').count()) === 4, 'shop shows the four catalog pieces');
   const shopText = (await page.locator('body').innerText()) || '';
@@ -185,6 +243,27 @@ async function main() {
   );
   ok((await page.locator('.shop-grid select, .shop-grid button.shop-chip').count()) === 0, 'shop has no fake filters');
   ok((await page.locator('.shop-piece-cta').count()) === 4, 'each shop piece has a clear shop link');
+  const shopHints = page.locator('.shop-piece-color-hint');
+  ok((await shopHints.count()) === 4, 'every shop product card has a colour hint link');
+  if (multiColorProduct) {
+    const shopMulti = page.locator('.shop-piece').filter({ hasText: multiColorProduct.name });
+    const shopHint = shopMulti.locator('.shop-piece-color-hint');
+    ok(
+      (await shopHint.innerText()).includes('فيه ألوان تانية — دوس هنا'),
+      'multi-colour shop card invites visitors to see other colours',
+    );
+    ok(
+      (await shopHint.getAttribute('href')) === `/product/${multiColorProduct.slug}`,
+      'shop colour hint opens the product page',
+    );
+  }
+  const singleShopCard = page.locator('.shop-piece').filter({ hasText: heroProduct.name }).first();
+  ok(
+    (await singleShopCard.locator('.shop-piece-color-hint').innerText()).includes(
+      'شوف التفاصيل والألوان — دوس هنا',
+    ),
+    'single-colour shop card links to details and colours',
+  );
   const shopBg = await page.locator('.st-shop').evaluate((el) => getComputedStyle(el).backgroundColor);
   const shopTitleColor = await page.locator('.shop-intro h1').evaluate((el) => getComputedStyle(el).color);
   ok(shopBg === 'rgb(0, 0, 0)', 'shop uses the dark background', shopBg);
@@ -207,7 +286,7 @@ async function main() {
   await page.screenshot({ path: `${SHOTS}/shop-desktop.png`, fullPage: true });
 
   /* ---------------- about ---------------- */
-  await page.goto(`${BASE}/about`, { waitUntil: 'networkidle' });
+  await go(page, `${BASE}/about`);
   const aboutBg = await page.locator('.st-dark-page').evaluate((el) => getComputedStyle(el).backgroundColor);
   const aboutTitleColor = await page.locator('.lb-title').evaluate((el) => getComputedStyle(el).color);
   const aboutText = (await page.locator('body').innerText()) || '';
@@ -220,16 +299,16 @@ async function main() {
   await page.screenshot({ path: `${SHOTS}/about-desktop.png`, fullPage: true });
 
   /* ---------------- cart + checkout share the dark theme ---------------- */
-  await page.goto(`${BASE}/cart`, { waitUntil: 'networkidle' });
+  await go(page, `${BASE}/cart`);
   const cartBg = await page.locator('.st-dark-page').first().evaluate((el) => getComputedStyle(el).backgroundColor);
   ok(cartBg === 'rgb(0, 0, 0)', 'cart uses the dark background', cartBg);
-  await page.goto(`${BASE}/checkout`, { waitUntil: 'networkidle' });
+  await go(page, `${BASE}/checkout`);
   const checkoutBg = await page.locator('.st-dark-page').first().evaluate((el) => getComputedStyle(el).backgroundColor);
   ok(checkoutBg === 'rgb(0, 0, 0)', 'checkout uses the dark background', checkoutBg);
 
   /* ---------------- PDP desktop ---------------- */
   const pdpProduct = pricedProduct || heroProduct;
-  await page.goto(`${BASE}/product/${pdpProduct.slug}`, { waitUntil: 'networkidle' });
+  await go(page, `${BASE}/product/${pdpProduct.slug}`);
   await page.waitForSelector('.pdp-name');
   const pdpBg = await page.locator('.st-pdp-page').evaluate((el) => getComputedStyle(el).backgroundColor);
   ok(pdpBg === 'rgb(0, 0, 0)', 'product page uses the dark background', pdpBg);
@@ -281,7 +360,7 @@ async function main() {
 
   ok(!!multiColorProduct, 'catalog includes one multi-colour single-zip hoodie');
   if (multiColorProduct) {
-    await page.goto(`${BASE}/product/${multiColorProduct.slug}`, { waitUntil: 'networkidle' });
+    await go(page, `${BASE}/product/${multiColorProduct.slug}`);
     await page.waitForSelector('.pdp-name');
     ok(
       (await page.locator('.pdp-name').innerText()) === 'Single-Zip Hoodie',
@@ -294,8 +373,8 @@ async function main() {
       els.map((el) => el.getAttribute('aria-label') || ''),
     );
     ok(
-      colorLabels.join('|') === 'أسود|رمادي فاتح|كحلي غامق',
-      'single-zip colour options are black / grey / navy',
+      colorLabels.join('|') === 'أسود|رمادي فاتح|برجندي',
+      'single-zip colour options are black / grey / burgundy',
       colorLabels.join('|'),
     );
     ok(
@@ -311,13 +390,30 @@ async function main() {
       (await page.locator('.pdp-label-value').first().innerText()) === 'رمادي فاتح',
       'chosen colour name updates to grey',
     );
-    await page.locator('.st-color[aria-label="كحلي غامق"]').click();
-    const navyMain = (await page.locator('.pdp-main').getAttribute('src')) || '';
-    ok(navyMain.includes('/img/shed/navy'), 'choosing navy switches to the navy photo', navyMain);
+    await page.locator('.st-color[aria-label="برجندي"]').click();
+    const burgundyMain = (await page.locator('.pdp-main').getAttribute('src')) || '';
     ok(
-      (await page.locator('.pdp-price-soon').count()) === 1,
-      'single-zip hoodie still shows price soon until priced',
+      burgundyMain.includes('/img/shed/burgundy-single'),
+      'choosing burgundy switches to the dark burgundy photo',
+      burgundyMain,
     );
+    ok(
+      (await page.locator('.pdp-label-value').first().innerText()) === 'برجندي',
+      'chosen colour name updates to burgundy',
+    );
+    if (multiColorProduct.price > 0) {
+      const pdpPrice = (await page.locator('.pdp-price').innerText()) || '';
+      ok(
+        pdpPrice.includes(money(multiColorProduct.price)),
+        'single-zip hoodie shows its current price',
+        pdpPrice,
+      );
+    } else {
+      ok(
+        (await page.locator('.pdp-price-soon').count()) === 1,
+        'single-zip hoodie still shows price soon until priced',
+      );
+    }
     await settleImages(page);
     await page.screenshot({ path: `${SHOTS}/pdp-single-zip.png`, fullPage: true });
   }
@@ -327,7 +423,7 @@ async function main() {
     'brown crop set has its new name and four supplied photos',
   );
   if (brownSet) {
-    await page.goto(`${BASE}/product/${brownSet.slug}`, { waitUntil: 'networkidle' });
+    await go(page, `${BASE}/product/${brownSet.slug}`);
     await page.waitForSelector('.pdp-name');
     ok(
       (await page.locator('.pdp-thumbs button').count()) === 4,
@@ -355,7 +451,7 @@ async function main() {
   }
 
   if (soonProduct) {
-    await page.goto(`${BASE}/product/${soonProduct.slug}`, { waitUntil: 'networkidle' });
+    await go(page, `${BASE}/product/${soonProduct.slug}`);
     await page.waitForSelector('.pdp-name');
     ok(
       ((await page.locator('.pdp-price').innerText()) || '').includes('السعر قريبًا'),
@@ -391,7 +487,12 @@ async function main() {
   });
   mob.on('pageerror', (e) => mobErrors.push('pageerror: ' + e.message));
 
-  await mob.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+  await mob.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+  await mob.waitForSelector('.snake-loader');
+  await mob.waitForTimeout(460);
+  await mob.screenshot({ path: `${SHOTS}/loader-mobile.png` });
+  await mob.waitForSelector('.snake-loader', { state: 'detached', timeout: 6000 });
+  await mob.waitForLoadState('networkidle');
   await mob.waitForTimeout(300);
   ok((await mob.locator('.home .st-nav-desktop').isVisible()) === false, 'desktop nav is hidden on mobile');
   ok(await mob.locator('.home .st-mobile-bar').isVisible(), 'mobile CART + MENU bar is visible');
@@ -450,7 +551,7 @@ async function main() {
   ok((await mob.evaluate(() => document.body.style.overflow)) !== 'hidden', 'body scroll unlocks after navigation');
 
   /* ---------------- PDP mobile order ---------------- */
-  await mob.goto(`${BASE}/product/${pdpProduct.slug}`, { waitUntil: 'networkidle' });
+  await go(mob, `${BASE}/product/${pdpProduct.slug}`);
   await mob.waitForSelector('.pdp-name');
   const y = async (selector: string) => {
     const box = await mob.locator(selector).first().boundingBox();
@@ -472,7 +573,7 @@ async function main() {
   await mob.screenshot({ path: `${SHOTS}/pdp-mobile.png`, fullPage: true });
 
   /* ---------------- shop mobile ---------------- */
-  await mob.goto(`${BASE}/shop`, { waitUntil: 'networkidle' });
+  await go(mob, `${BASE}/shop`);
   ok(!(await overflow(mob)), 'shop has no horizontal overflow at 390px');
   const mobileTitleFit = await mob.locator('.shop-intro h1').evaluate((el) => ({
     scroll: el.scrollWidth,
@@ -491,7 +592,7 @@ async function main() {
     reducedMotion: 'reduce',
   });
   const rm = await reduced.newPage();
-  await rm.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+  await go(rm, `${BASE}/`);
   const lineAnim = await rm.locator('.home-hero-foot i').evaluate((el) => getComputedStyle(el).animationName);
   ok(lineAnim === 'none', 'reduced motion disables the hero scroll line animation', lineAnim);
 
@@ -499,7 +600,7 @@ async function main() {
   const narrow = await browser.newContext({ viewport: { width: 320, height: 700 }, isMobile: true, hasTouch: true });
   const np = await narrow.newPage();
   for (const path of ['/', '/shop', `/product/${pdpProduct.slug}`]) {
-    await np.goto(`${BASE}${path}`, { waitUntil: 'networkidle' });
+    await go(np, `${BASE}${path}`);
     const w = await np.evaluate(() => document.documentElement.scrollWidth);
     ok(w <= 321, `${path} has no horizontal overflow at 320px`, String(w));
   }

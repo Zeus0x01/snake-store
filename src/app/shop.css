@@ -615,6 +615,22 @@
   justify-content: space-between;
 }
 
+.shop-piece-color-hint {
+  display: inline-block;
+  margin-top: 12px;
+  padding-bottom: 2px;
+  border-bottom: 1px solid rgba(10, 10, 10, 0.35);
+  color: #0a0a0a;
+  font-size: 12px;
+  line-height: 1.7;
+  text-decoration: none;
+  transition: border-color 0.2s;
+}
+
+.shop-piece-color-hint:hover {
+  border-color: #0a0a0a;
+}
+
 .shop-piece-stock {
   margin: 10px 0 0;
   font-family: var(--mono);
@@ -1418,6 +1434,15 @@
 
 .st-dark-page .shop-piece-blurb {
   color: #aaaaaa;
+}
+
+.st-dark-page .shop-piece-color-hint {
+  border-bottom-color: rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+}
+
+.st-dark-page .shop-piece-color-hint:hover {
+  border-color: #ffffff;
 }
 
 .st-dark-page .shop-size {

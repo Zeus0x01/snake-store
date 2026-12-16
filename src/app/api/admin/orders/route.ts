@@ -49,3 +49,34 @@ export async function PATCH(request: Request) {
     paymentStatus: order.paymentStatus,
   });
 }
+
+export async function DELETE(request: Request) {
+  if (!(await isAdmin())) return NextResponse.json({ ok: false, error: 'unauthorized' }, { status: 401 });
+
+  const url = new URL(request.url);
+  let id = url.searchParams.get('id') || '';
+  if (!id) {
+    const raw = await request.json().catch(() => null);
+    id = raw && typeof raw === 'object' ? String((raw as { id?: unknown }).id || '') : '';
+  }
+  if (!id) return NextResponse.json({ ok: false, error: 'معرّف الطلب مطلوب' }, { status: 400 });
+
+  const order = await prisma.order.findUnique({ where: { id }, include: { items: true } });
+  if (!order) return NextResponse.json({ ok: false, error: 'not found' }, { status: 404 });
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      for (const item of order.items) {
+        await tx.sizeStock.updateMany({
+          where: { productId: item.productId, size: item.size },
+          data: { stock: { increment: item.qty } },
+        });
+      }
+      await tx.order.delete({ where: { id } });
+    });
+    return NextResponse.json({ ok: true, deleted: true });
+  } catch (e) {
+    console.error('admin order delete failed', e);
+    return NextResponse.json({ ok: false, error: 'تعذّر حذف الطلب — حاول مرة أخرى' }, { status: 500 });
+  }
+}

@@ -1,8 +1,10 @@
 import type { Metadata, Viewport } from 'next';
+import SnakeLoader from '@/components/SnakeLoader';
 import './globals.css';
 import './store.css';
 import './shop.css';
 import './home.css';
+import './loader.css';
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'),
@@ -31,7 +33,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="ar" dir="rtl">
-      <body>{children}</body>
+      <body>
+        <SnakeLoader />
+        {children}
+      </body>
     </html>
   );
 }

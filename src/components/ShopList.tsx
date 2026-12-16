@@ -80,6 +80,12 @@ export default function ShopList({ products }: { products: PublicProduct[] }) {
                 VIEW PIECE <span aria-hidden="true">↗</span>
               </Link>
 
+              <Link className="shop-piece-color-hint" href={`/product/${p.slug}`} lang="ar">
+                {p.variants.length > 1
+                  ? 'فيه ألوان تانية — دوس هنا'
+                  : 'شوف التفاصيل والألوان — دوس هنا'}
+              </Link>
+
               <p className="shop-piece-stock">
                 {!priced
                   ? 'PRICE TO BE ANNOUNCED'

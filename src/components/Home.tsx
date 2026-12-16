@@ -27,7 +27,12 @@ function priceLabel(price: number) {
 
 export default function Home({ products }: { products: PublicProduct[] }) {
   const hero = products[0];
-  const heroImage = hero?.images[0] || FALLBACK_IMAGE;
+  const burgundySingle = products.find((p) => p.id === 'single-zip-hoodie');
+  const heroImage =
+    burgundySingle?.images.find((src) => src.includes('burgundy-single')) ||
+    burgundySingle?.images[burgundySingle.images.length - 1] ||
+    hero?.images[0] ||
+    FALLBACK_IMAGE;
   const burgundy = products.find((p) => p.id === 'shed-zip') || hero;
   const burgundyImage = burgundy?.images[0] || FALLBACK_IMAGE;
   const wa = whatsappHref();
@@ -62,10 +67,6 @@ export default function Home({ products }: { products: PublicProduct[] }) {
               <span>FORM AND</span>
               <span>FUNCTION.</span>
             </h1>
-
-            <p className="home-hero-note" lang="ar" dir="rtl">
-              قطع أساسية بقصّات مدروسة وتفاصيل عملية. إصدار محدود من القاهرة.
-            </p>
 
             <div className="home-hero-actions">
               <Link className="home-btn home-btn--solid" href="/shop">
@@ -125,6 +126,11 @@ export default function Home({ products }: { products: PublicProduct[] }) {
                   <span className="home-piece-price">{priceLabel(p.price)}</span>
                   <Link className="home-piece-cta" href={`/product/${p.slug}`}>
                     VIEW PIECE <span aria-hidden="true">→</span>
+                  </Link>
+                  <Link className="home-piece-color-hint" href={`/product/${p.slug}`} lang="ar">
+                    {p.variants.length > 1
+                      ? 'فيه ألوان تانية — دوس هنا'
+                      : 'شوف التفاصيل والألوان — دوس هنا'}
                   </Link>
                 </div>
               </article>

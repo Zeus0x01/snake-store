@@ -17,7 +17,7 @@ type Draft = {
   variants: string;
   badge: string;
   care: string;
-  image: string;
+  images: string;
   sizes: SizeDraft[];
 };
 
@@ -34,7 +34,7 @@ function draftFromProduct(p: AdminProduct): Draft {
     variants: p.variants.join(', '),
     badge: p.badge,
     care: p.care,
-    image: p.image,
+    images: (p.images.length ? p.images : p.image ? [p.image] : []).join('\n'),
     sizes: p.sizes.map((s, i) => ({
       key: `${p.id}-${s.size}-${i}`,
       size: s.size,
@@ -54,10 +54,12 @@ export default function AdminProductCard({
   product,
   onSaved,
   onFlash,
+  onDelete,
 }: {
   product: AdminProduct;
   onSaved: (product: AdminProduct) => void;
   onFlash: (message: string) => void;
+  onDelete: (product: AdminProduct) => void;
 }) {
   const [draft, setDraft] = useState<Draft>(() => draftFromProduct(product));
   const [saving, setSaving] = useState(false);
@@ -209,17 +211,24 @@ export default function AdminProductCard({
       setError('لا يمكن تكرار نفس اللون');
       return;
     }
-    const image = draft.image.trim();
-    if (!image.startsWith('/img/') && !/^https?:\/\//i.test(image)) {
-      setError('مسار الصورة يجب أن يبدأ بـ /img/ أو يكون رابطًا مباشرًا http(s)');
+    const images = draft.images
+      .split('\n')
+      .map((v) => v.trim())
+      .filter(Boolean);
+    if (!images.length) {
+      setError('أضف صورة واحدة على الأقل للمنتج');
+      return;
+    }
+    if (images.length > 12) {
+      setError('الحد الأقصى 12 صورة للمنتج');
+      return;
+    }
+    if (images.some((src) => !src.startsWith('/img/') && !/^https?:\/\//i.test(src))) {
+      setError('مسار كل صورة يجب أن يبدأ بـ /img/ أو يكون رابطًا مباشرًا http(s)');
       return;
     }
     const required: [string, string][] = [
       [draft.name, 'الاسم على الموقع'],
-      [draft.nameAr, 'الاسم بالعربية'],
-      [draft.sub, 'الوصف المختصر'],
-      [draft.blurb, 'الوصف الكامل'],
-      [draft.care, 'تعليمات العناية'],
       [draft.code, 'كود المنتج'],
       [draft.sizeLabel, 'نوع المقاس'],
       [draft.type, 'التصنيف'],
@@ -244,7 +253,7 @@ export default function AdminProductCard({
         care: draft.care.trim(),
         badge: draft.badge.trim() || null,
         variants,
-        image,
+        images,
         price,
         sizes,
       });
@@ -264,6 +273,11 @@ export default function AdminProductCard({
     .split(',')
     .map((v) => v.trim())
     .filter((v) => /^#[0-9a-fA-F]{6}$/.test(v));
+  const draftImages = draft.images
+    .split('\n')
+    .map((v) => v.trim())
+    .filter(Boolean);
+  const previewImage = draftImages[0] || product.image || '/img/brand/snake-logo-black-mark.png';
 
   return (
     <article className="ap-card" data-product-id={product.id}>
@@ -271,7 +285,7 @@ export default function AdminProductCard({
         <div className="ap-thumb">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={draft.image || '/img/brand/snake-logo-black-mark.png'}
+            src={previewImage}
             alt={product.name}
             onError={(e) => {
               e.currentTarget.src = '/img/brand/snake-logo-black-mark.png';
@@ -309,6 +323,14 @@ export default function AdminProductCard({
             disabled={statusBusy}
           >
             {product.hot ? 'إلغاء التمييز' : 'تمييز في المقدمة'}
+          </button>
+          <button
+            type="button"
+            className="st-btn st-btn--danger st-btn--sm ap-delete-product"
+            onClick={() => onDelete(product)}
+            disabled={statusBusy}
+          >
+            حذف المنتج
           </button>
           {product.active && (
             <a className="ap-link" href={`/product/${product.slug}`} target="_blank" rel="noreferrer">
@@ -493,7 +515,7 @@ export default function AdminProductCard({
                 value={draft.variants}
                 onChange={(e) => setField('variants', e.target.value)}
                 maxLength={140}
-                placeholder="#111111, #b9b9b9, #1b1f2a"
+                placeholder="#111111, #b9b9b9, #5c1a24"
                 dir="ltr"
               />
             </div>
@@ -501,17 +523,20 @@ export default function AdminProductCard({
               اللون الأول هو الأساسي. رتّب الألوان بنفس ترتيب صورها؛ إن كان للمنتج لون واحد اترك القيمة واحدة.
             </p>
           </div>
-          <div className="ap-field">
-            <label htmlFor={`image-${product.id}`}>مسار الصورة الأساسية</label>
-            <input
-              id={`image-${product.id}`}
-              value={draft.image}
-              onChange={(e) => setField('image', e.target.value)}
-              maxLength={500}
-              placeholder="/img/shed/black.webp"
+          <div className="ap-field ap-field--full">
+            <label htmlFor={`images-${product.id}`}>صور المنتج (رابط صورة في كل سطر)</label>
+            <textarea
+              id={`images-${product.id}`}
+              rows={Math.max(2, draftImages.length)}
+              className="st-textarea"
+              value={draft.images}
+              onChange={(e) => setField('images', e.target.value)}
+              placeholder={'/img/shed/black.webp\n/img/shed/gray.webp'}
               dir="ltr"
             />
-            <p className="ap-hint">صور المعرض الإضافية تبقى محفوظة تلقائيًا عند تعديل بيانات المنتج.</p>
+            <p className="ap-hint">
+              أول صورة هي الأساسية وتظهر في قوائم المتجر. أضف صور كل الألوان بنفس ترتيب الألوان في الأعلى.
+            </p>
           </div>
           <div className="ap-field ap-field--full">
             <label htmlFor={`care-${product.id}`}>تعليمات العناية</label>

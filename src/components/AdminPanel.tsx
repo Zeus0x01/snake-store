@@ -1,77 +1,37 @@
 'use client';
 
-import { useRef, useState } from 'react';
-import { egp } from '@/lib/money';
-import type { AdminProduct } from '@/lib/admin-types';
-import AdminProductCard from './AdminProductCard';
-
-type AdminOrder = {
-  id: string;
-  number: string;
-  status: string;
-  paymentMethod: string;
-  paymentStatus: string;
-  total: number;
-  customerName: string;
-  phone: string;
-  city: string;
-  address: string;
-  createdAt: string;
-  items: { id: number; name: string; size: string; qty: number }[];
-};
-
-const STATUSES = ['AWAITING_PAYMENT', 'PLACED', 'CONFIRMED', 'SHIPPED', 'DELIVERED', 'CANCELLED'];
+import { useMemo, useRef, useState } from 'react';
+import type { AdminOrder, AdminProduct, AdminSubscriber } from '@/lib/admin-types';
+import { buildCustomers } from '@/lib/admin-crm';
+import AdminOverview, { type AdminTab } from './AdminOverview';
+import AdminOrders from './AdminOrders';
+import AdminProducts from './AdminProducts';
+import AdminCustomers from './AdminCustomers';
+import AdminNewsletter from './AdminNewsletter';
 
 export default function AdminPanel({
   orders: initialOrders,
   products: initialProducts,
+  subscribers,
 }: {
   orders: AdminOrder[];
   products: AdminProduct[];
+  subscribers: AdminSubscriber[];
 }) {
   const [orders, setOrders] = useState(initialOrders);
   const [products, setProducts] = useState(initialProducts);
-  const [tab, setTab] = useState<'products' | 'orders'>('products');
+  const [tab, setTab] = useState<AdminTab>('overview');
   const [note, setNote] = useState('');
+  const [focusPhone, setFocusPhone] = useState<{ value: string; key: number } | null>(null);
   const toastTimer = useRef<number | null>(null);
+
+  const customers = useMemo(() => buildCustomers(orders), [orders]);
+  const activeProducts = products.filter((p) => p.active).length;
 
   function flash(msg: string) {
     setNote(msg);
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setNote(''), 2200);
-  }
-
-  async function setStatus(id: string, status: string) {
-    const res = await fetch('/api/admin/orders', {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ id, status }),
-    });
-    if (!res.ok) {
-      flash('تعذّر تحديث حالة الطلب');
-      return;
-    }
-    setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, status } : o)));
-    flash('تم تحديث حالة الطلب');
-  }
-
-  async function setPaymentStatus(id: string, paymentStatus: 'PAID' | 'UNPAID') {
-    const res = await fetch('/api/admin/orders', {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ id, paymentStatus }),
-    });
-    if (!res.ok) {
-      flash('تعذّر تحديث حالة الدفع');
-      return;
-    }
-    const data = await res.json();
-    setOrders((prev) =>
-      prev.map((o) =>
-        o.id === id ? { ...o, paymentStatus: data.paymentStatus || paymentStatus, status: data.status || o.status } : o
-      )
-    );
-    flash(paymentStatus === 'PAID' ? 'تم تأكيد الدفع' : 'تم إلغاء تأكيد الدفع');
+    toastTimer.current = window.setTimeout(() => setNote(''), 2600);
   }
 
   async function logout() {
@@ -79,156 +39,103 @@ export default function AdminPanel({
     window.location.reload();
   }
 
+  function showCustomerOrders(phone: string) {
+    setFocusPhone({ value: phone, key: Date.now() });
+    setTab('orders');
+  }
+
+  const tabs: { key: AdminTab; label: string; count?: number }[] = [
+    { key: 'overview', label: 'نظرة عامة' },
+    { key: 'orders', label: 'الطلبات', count: orders.length },
+    { key: 'products', label: 'المنتجات', count: activeProducts },
+    { key: 'customers', label: 'العملاء', count: customers.length },
+    { key: 'newsletter', label: 'النشرة البريدية', count: subscribers.length },
+  ];
+
   return (
     <div className="st-admin">
-      <div className="st-head">
+      <div className="st-head ap-admin-head">
         <div>
           <div className="st-kicker">SNAKE / ADMIN</div>
-          <h1 className="st-h2" style={{ marginBottom: 0 }}>
+          <h1 className="st-h2" style={{ marginBottom: 8 }}>
             لوحة التحكم
           </h1>
+          <p className="ap-sub">إدارة الطلبات، العملاء، المنتجات والمخزون — كل التعديلات تُنشر مباشرة.</p>
         </div>
-        <button className="st-btn st-btn--ghost st-btn--sm" type="button" onClick={logout}>
-          تسجيل الخروج
-        </button>
+        <div className="ap-top-actions">
+          <button
+            className="st-btn st-btn--ghost st-btn--sm ap-refresh"
+            type="button"
+            onClick={() => window.location.reload()}
+          >
+            تحديث البيانات
+          </button>
+          <a className="st-btn st-btn--ghost st-btn--sm" href="/" target="_blank" rel="noreferrer">
+            عرض المتجر ↗
+          </a>
+          <button className="st-btn st-btn--ghost st-btn--sm" type="button" onClick={logout}>
+            تسجيل الخروج
+          </button>
+        </div>
       </div>
 
       <div className="ap-tabs" role="tablist" aria-label="أقسام لوحة التحكم">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'products'}
-          aria-pressed={tab === 'products'}
-          onClick={() => setTab('products')}
-        >
-          المنتجات <span>{products.length}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'orders'}
-          aria-pressed={tab === 'orders'}
-          onClick={() => setTab('orders')}
-        >
-          الطلبات <span>{orders.length}</span>
-        </button>
+        {tabs.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === item.key}
+            aria-pressed={tab === item.key}
+            className={`ap-tab ap-tab-${item.key}`}
+            onClick={() => setTab(item.key)}
+          >
+            {item.label}
+            {item.count !== undefined && <span>{item.count}</span>}
+          </button>
+        ))}
       </div>
 
-      {tab === 'products' ? (
-        <section>
-          <div className="ap-banner">
-            أي تعديل تحفظه هنا يُحدّث الموقع مباشرة دون الحاجة إلى إعادة نشر. السعر 0 يعني ظهور «السعر قريبًا»
-            وإيقاف الشراء مؤقتًا حتى تحدده.
-          </div>
-          <div className="ap-list">
-            {products.map((p) => (
-              <AdminProductCard
-                key={p.id}
-                product={p}
-                onFlash={flash}
-                onSaved={(next) =>
-                  setProducts((prev) => prev.map((item) => (item.id === next.id ? next : item)))
-                }
-              />
-            ))}
-          </div>
-        </section>
-      ) : (
-        <section>
-          <div className="st-head">
-            <h2 className="st-h2">الطلبات</h2>
-            <span className="st-count">{String(orders.length).padStart(2, '0')} ORDERS</span>
-          </div>
-          {orders.length === 0 ? (
-            <div className="st-empty">لا توجد طلبات حتى الآن.</div>
-          ) : (
-            <div className="st-table-wrap">
-              <table className="st-table">
-                <thead>
-                  <tr>
-                    <th>ORDER</th>
-                    <th>DATE</th>
-                    <th>CUSTOMER</th>
-                    <th>ITEMS</th>
-                    <th>TOTAL</th>
-                    <th>PAY</th>
-                    <th>STATUS</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {orders.map((o) => (
-                    <tr key={o.id}>
-                      <td data-label="ORDER">
-                        <a href={`/order/${o.id}`} style={{ color: 'var(--bone)' }} dir="ltr">
-                          {o.number}
-                        </a>
-                      </td>
-                      <td className="st-muted" dir="ltr" data-label="DATE" style={{ whiteSpace: 'nowrap' }}>
-                        {new Date(o.createdAt).toLocaleString('en-GB', {
-                          day: '2-digit',
-                          month: 'short',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </td>
-                      <td data-label="CUSTOMER">
-                        {o.customerName}
-                        <div className="st-muted" dir="ltr">
-                          {o.phone}
-                        </div>
-                        <div className="st-muted">{o.city}</div>
-                      </td>
-                      <td className="st-muted" data-label="ITEMS">
-                        {o.items.map((it) => (
-                          <div key={it.id}>
-                            {it.name} / {it.size} × {it.qty}
-                          </div>
-                        ))}
-                      </td>
-                      <td className="st-price" data-label="TOTAL" style={{ whiteSpace: 'nowrap' }}>
-                        {egp(o.total)}
-                      </td>
-                      <td data-label="PAY">
-                        <div className="st-muted">{o.paymentMethod}</div>
-                        <div className="st-muted">{o.paymentStatus}</div>
-                        {o.paymentMethod === 'INSTAPAY' && o.paymentStatus !== 'PAID' && (
-                          <button
-                            className="st-btn st-btn--sm"
-                            type="button"
-                            onClick={() => setPaymentStatus(o.id, 'PAID')}
-                            style={{ marginTop: 6 }}
-                          >
-                            تأكيد الدفع
-                          </button>
-                        )}
-                        {o.paymentMethod === 'INSTAPAY' && o.paymentStatus === 'PAID' && (
-                          <button
-                            className="st-btn st-btn--ghost st-btn--sm"
-                            type="button"
-                            onClick={() => setPaymentStatus(o.id, 'UNPAID')}
-                            style={{ marginTop: 6 }}
-                          >
-                            إلغاء التأكيد
-                          </button>
-                        )}
-                      </td>
-                      <td data-label="STATUS">
-                        <select value={o.status} onChange={(e) => setStatus(o.id, e.target.value)}>
-                          {STATUSES.map((s) => (
-                            <option key={s} value={s}>
-                              {s}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+      {tab === 'overview' && (
+        <AdminOverview orders={orders} products={products} subscribers={subscribers} onTab={setTab} />
       )}
+
+      {tab === 'orders' && (
+        <AdminOrders
+          orders={orders}
+          focusPhone={focusPhone}
+          knownImages={products.flatMap((p) => p.images)}
+          onFlash={flash}
+          onUpdated={(id, patch) =>
+            setOrders((prev) => prev.map((order) => (order.id === id ? { ...order, ...patch } : order)))
+          }
+          onDeleted={(id) => setOrders((prev) => prev.filter((order) => order.id !== id))}
+        />
+      )}
+
+      {tab === 'products' && (
+        <AdminProducts
+          products={products}
+          onFlash={flash}
+          onSaved={(next) =>
+            setProducts((prev) =>
+              prev.some((item) => item.id === next.id)
+                ? prev.map((item) => (item.id === next.id ? next : item))
+                : [...prev, next],
+            )
+          }
+          onArchived={(next) =>
+            setProducts((prev) => prev.map((item) => (item.id === next.id ? next : item)))
+          }
+          onDeleted={(id) => setProducts((prev) => prev.filter((item) => item.id !== id))}
+        />
+      )}
+
+      {tab === 'customers' && (
+        <AdminCustomers orders={orders} onShowOrders={showCustomerOrders} onFlash={flash} />
+      )}
+
+      {tab === 'newsletter' && <AdminNewsletter subscribers={subscribers} onFlash={flash} />}
 
       {note && (
         <div className="st-toast" role="status">

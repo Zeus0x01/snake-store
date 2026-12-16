@@ -14,6 +14,16 @@ function ok(cond: boolean, label: string, extra = '') {
   }
 }
 
+async function go(
+  page: import('playwright').Page,
+  url: string,
+  waitUntil: 'networkidle' | 'domcontentloaded' = 'networkidle',
+) {
+  const res = await page.goto(url, { waitUntil });
+  await page.waitForSelector('.snake-loader', { state: 'detached', timeout: 6000 }).catch(() => undefined);
+  return res;
+}
+
 async function cleanupOrder(orderId: string | null) {
   if (!orderId) return;
   const order = await prisma.order.findUnique({ where: { id: orderId }, include: { items: true } });
@@ -56,7 +66,7 @@ async function main() {
       ['/track-order', 'تتبّع الطلب'],
       ['/policies', 'الوضوح أولًا'],
     ] as const) {
-      const res = await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle' });
+      const res = await go(page, `${BASE}${path}`);
       const text = (await page.locator('body').textContent()) || '';
       ok(res?.status() === 200 && text.includes(needle), `${path} loads with expected content`, String(res?.status()));
     }
@@ -68,7 +78,7 @@ async function main() {
     }
 
     // native cursor is visible everywhere
-    await page.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+    await go(page, `${BASE}/`);
     ok(
       (await page.evaluate(() => getComputedStyle(document.body).cursor)) !== 'none',
       'native cursor remains visible on home',
@@ -144,7 +154,7 @@ async function main() {
     ok(wrongPhone.status === 404, 'track rejects a mismatched phone', String(wrongPhone.status));
 
     // track page UI
-    await page.goto(`${BASE}/track-order`, { waitUntil: 'networkidle' });
+    await go(page, `${BASE}/track-order`);
     await page.fill('#tr-id', String(created.body?.orderId || ''));
     await page.fill('#tr-phone', phone);
     await page.getByRole('button', { name: 'تتبّع الطلب' }).click();
