@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   adminFetch,
   useAdminToast,
@@ -76,6 +76,7 @@ type OrderFull = {
   events: OrderEvent[];
   adminNotes: { id: string; body: string; createdAt: string; admin: { id: string; name: string } | null }[];
   paymentSubmissions: Submission[];
+  refunds?: { id: string; amount: string | number; reason: string; restock: boolean; createdAt: string }[];
 };
 
 const TRANSITIONS: Record<string, string[]> = {
@@ -111,7 +112,15 @@ function toDateInput(v: string | null) {
   return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
 }
 
-export default function OrderDetailClient({ initialOrder, canEdit }: { initialOrder: OrderFull; canEdit: boolean }) {
+export default function OrderDetailClient({
+  initialOrder,
+  canEdit,
+  canRefund = false,
+}: {
+  initialOrder: OrderFull;
+  canEdit: boolean;
+  canRefund?: boolean;
+}) {
   const toast = useAdminToast();
   const [order, setOrder] = useState<OrderFull>(initialOrder);
   const [busy, setBusy] = useState('');
@@ -131,6 +140,61 @@ export default function OrderDetailClient({ initialOrder, canEdit }: { initialOr
   });
   const [note, setNote] = useState('');
   const [showInternalEvents, setShowInternalEvents] = useState(true);
+  const [refundAmount, setRefundAmount] = useState('');
+  const [refundReason, setRefundReason] = useState('');
+  const [refundRestock, setRefundRestock] = useState(false);
+  const refundKeyRef = useRef('');
+
+  const refunds = order.refunds || [];
+  const totalRefunded = refunds.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+  const remainingRefundable = Math.max(0, Math.round((order.total - totalRefunded) * 100) / 100);
+  const orderPaid = order.paymentStatus === 'PAID' || order.paymentStatus === 'REFUNDED';
+  const refundIsFull = refundAmount.trim() !== '' && Math.abs(Number(refundAmount) - remainingRefundable) < 0.005;
+
+  async function submitRefund() {
+    if (!canRefund || !orderPaid) return;
+    const amount = Number(refundAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      toast('أدخل مبلغ استرداد صالحًا', true);
+      return;
+    }
+    if (amount > remainingRefundable) {
+      toast(`المبلغ أكبر من المتبقي القابل للاسترداد (${remainingRefundable} EGP)`, true);
+      return;
+    }
+    if (refundReason.trim().length < 2) {
+      toast('اكتب سبب الاسترداد', true);
+      return;
+    }
+    if (!window.confirm(`تسجيل استرداد ${amount} EGP لهذا الطلب؟${refundIsFull ? ' سيُعتبر استردادًا كاملًا وتتحول حالة الطلب إلى «مسترد».' : ''}`)) return;
+    if (!refundKeyRef.current) {
+      refundKeyRef.current = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `refund-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    }
+    setBusy('refund');
+    const res = await adminFetch<{ error?: string }>(`/api/admin/orders/${order.id}/refund`, {
+      method: 'POST',
+      json: {
+        amount,
+        reason: refundReason.trim(),
+        restock: refundIsFull && refundRestock && !order.restockedAt,
+        idempotencyKey: refundKeyRef.current,
+      },
+    });
+    setBusy('');
+    if (!res.ok) {
+      toast(res.data.error || 'تعذّر تسجيل الاسترداد', true);
+      return;
+    }
+    refundKeyRef.current = '';
+    setRefundReason('');
+    setRefundRestock(false);
+    await refresh();
+    const nextRemaining = Math.max(0, Math.round((order.total - totalRefunded - amount) * 100) / 100);
+    setRefundAmount(nextRemaining > 0 ? String(nextRemaining) : '');
+    toast('تم تسجيل الاسترداد وتحديث حالة الطلب');
+  }
 
   const refresh = useCallback(async () => {
     const res = await adminFetch<{ order?: OrderFull }>(`/api/admin/orders/${order.id}`);
@@ -454,6 +518,86 @@ export default function OrderDetailClient({ initialOrder, canEdit }: { initialOr
                       </div>
                     ))}
                   </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {(canRefund || refunds.length > 0) && (
+            <div className="ad-card">
+              <div className="ad-card-head">
+                <div>
+                  <h2>الاسترداد المالي</h2>
+                  <p>الاسترداد الكامل يحوّل حالة الطلب إلى «مسترد» ويُسجّل في سجل النشاط. إرجاع المخزون اختياري ويُطبق للاسترداد الكامل فقط.</p>
+                </div>
+                {refunds.length > 0 && (
+                  <span className="ad-badge ad-badge--muted">مسترد: {egp(totalRefunded)} · متبقٍ: {egp(remainingRefundable)}</span>
+                )}
+              </div>
+              <div className="ad-card-body ad-stack">
+                {refunds.length > 0 && (
+                  <div className="ad-stack">
+                    {refunds.map((r) => (
+                      <div key={r.id} className="ad-alert ad-alert--info" style={{ fontSize: 12 }}>
+                        <b>{egp(Number(r.amount))}</b> · {fmtDateTime(r.createdAt)}
+                        {r.restock ? ' · أُعيد المخزون' : ' · بدون إرجاع مخزون'}
+                        <div>السبب: {r.reason}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {canRefund && orderPaid && remainingRefundable > 0 && (
+                  <div className="ad-stack">
+                    <div className="ad-row">
+                      <label className="ad-field">
+                        <span>مبلغ الاسترداد (EGP)</span>
+                        <input
+                          className="ad-input ad-input-ltr"
+                          type="number"
+                          min={0}
+                          max={remainingRefundable}
+                          step="0.01"
+                          value={refundAmount}
+                          onChange={(e) => { setRefundAmount(e.target.value); refundKeyRef.current = ''; }}
+                          placeholder={`حتى ${remainingRefundable}`}
+                        />
+                      </label>
+                      <label className="ad-field ad-input--grow">
+                        <span>سبب الاسترداد (إلزامي)</span>
+                        <input
+                          className="ad-input"
+                          value={refundReason}
+                          onChange={(e) => { setRefundReason(e.target.value); refundKeyRef.current = ''; }}
+                          placeholder="مثال: الطلب مرتجع / عيب في القطعة"
+                        />
+                      </label>
+                    </div>
+                    <label className="ad-check" style={{ opacity: refundIsFull && !order.restockedAt ? 1 : 0.6 }}>
+                      <input
+                        type="checkbox"
+                        checked={refundIsFull && !order.restockedAt && refundRestock}
+                        disabled={!refundIsFull || Boolean(order.restockedAt)}
+                        onChange={(e) => { setRefundRestock(e.target.checked); refundKeyRef.current = ''; }}
+                      />
+                      إرجاع المخزون {order.restockedAt ? '(تم إرجاع مخزون هذا الطلب مسبقًا)' : '(متاح فقط عند استرداد كامل المبلغ المتبقي)'}
+                    </label>
+                    <div className="ad-row">
+                      <button type="button" className="ad-btn ad-btn--red" disabled={Boolean(busy)} onClick={() => void submitRefund()}>
+                        {busy === 'refund' ? 'جاري تسجيل الاسترداد…' : 'تسجيل الاسترداد'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {canRefund && remainingRefundable <= 0 && (
+                  <div className="ad-alert ad-alert--ok">تم استرداد كامل قيمة الطلب.</div>
+                )}
+                {canRefund && remainingRefundable > 0 && !orderPaid && (
+                  <p className="ad-muted" style={{ margin: 0, fontSize: 12 }}>
+                    لا يمكن تسجيل استرداد إلا بعد تأكيد تحصيل قيمة الطلب (حالة الدفع «مدفوع»).
+                  </p>
+                )}
+                {!canRefund && (
+                  <p className="ad-muted" style={{ margin: 0, fontSize: 12 }}>تسجيل الاسترداد يتطلب صلاحية finance.manage.</p>
                 )}
               </div>
             </div>

@@ -42,6 +42,13 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     ],
   },
   {
+    label: 'المالية والنمو',
+    items: [
+      { href: '/admin/finance', label: 'المالية والربحية', icon: '₤', permission: 'finance.view' },
+      { href: '/admin/marketing', label: 'إعلانات Meta', icon: '◎', permission: 'meta.view' },
+    ],
+  },
+  {
     label: 'المحتوى والنظام',
     items: [
       { href: '/admin/content', label: 'محتوى الموقع', icon: '✎', permission: 'content.view' },
@@ -56,6 +63,8 @@ const MOBILE_NAV: NavItem[] = [
   { href: '/admin', label: 'الرئيسية', icon: '▦', permission: 'overview.view', exact: true },
   { href: '/admin/orders', label: 'الطلبات', icon: '▤', permission: 'orders.view' },
   { href: '/admin/products', label: 'المنتجات', icon: '◫', permission: 'products.view' },
+  { href: '/admin/finance', label: 'المالية', icon: '₤', permission: 'finance.view' },
+  { href: '/admin/marketing', label: 'Meta', icon: '◎', permission: 'meta.view' },
   { href: '/admin/notifications', label: 'الإشعارات', icon: '◉', permission: 'notifications.view' },
   { href: '/admin/settings', label: 'الإعدادات', icon: '⚙', permission: 'settings.manage' },
 ];

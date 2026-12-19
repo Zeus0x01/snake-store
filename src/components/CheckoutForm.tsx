@@ -1,11 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { cartSubtotal, clearCart, getCart, subscribeCart, type CartLine } from '@/lib/cart-client';
 import { EGP, egp } from '@/lib/money';
 import { colorName } from '@/lib/colors';
+import { getAttribution, trackMetaEvent } from '@/lib/meta-client';
 
 const FALLBACK_IMAGE = '/img/brand/snake-logo-white-mark.png';
 
@@ -79,11 +80,25 @@ export default function CheckoutForm({
   const [couponBusy, setCouponBusy] = useState(false);
   const [couponMsg, setCouponMsg] = useState('');
   const [couponError, setCouponError] = useState('');
+  const initiateTrackedRef = useRef(false);
 
   useEffect(() => {
     setLines(getCart());
     return subscribeCart((next) => setLines(next));
   }, []);
+
+  useEffect(() => {
+    if (initiateTrackedRef.current || !lines || !lines.length) return;
+    initiateTrackedRef.current = true;
+    trackMetaEvent('InitiateCheckout', {
+      content_type: 'product',
+      content_ids: [...new Set(lines.map((l) => l.productId))],
+      contents: lines.map((l) => ({ id: l.productId, quantity: l.qty, item_price: Number(l.price.toFixed(2)) })),
+      num_items: lines.reduce((sum, l) => sum + l.qty, 0),
+      value: Number((Number((lines || []).reduce((sum, l) => sum + l.price * l.qty, 0)) || 0).toFixed(2)),
+      currency: 'EGP',
+    });
+  }, [lines]);
 
   const cartKey = useMemo(
     () => (lines || []).map((l) => `${l.productId}|${l.size}|${l.color || ''}|${l.qty}`).join(';'),
@@ -184,6 +199,7 @@ export default function CheckoutForm({
           paymentMethod,
           discountCode: appliedCoupon?.code || undefined,
           items: lines.map((l) => ({ productId: l.productId, size: l.size, color: l.color || '', qty: l.qty })),
+          attribution: getAttribution(),
         }),
       });
       const data = await res.json();
@@ -192,6 +208,19 @@ export default function CheckoutForm({
         setBusy(false);
         return;
       }
+      trackMetaEvent(
+        'Purchase',
+        {
+          content_type: 'product',
+          content_ids: [...new Set(lines.map((l) => l.productId))],
+          contents: lines.map((l) => ({ id: l.productId, quantity: l.qty, item_price: Number(l.price.toFixed(2)) })),
+          num_items: lines.reduce((sum, l) => sum + l.qty, 0),
+          value: Number((Number(data.total) || 0).toFixed(2)),
+          currency: 'EGP',
+          order_id: data.number,
+        },
+        { eventID: `purchase_${data.orderId}` },
+      );
       setDone(true);
       clearCart();
       const tokenQuery = data.accessToken ? `?t=${encodeURIComponent(data.accessToken)}` : '';

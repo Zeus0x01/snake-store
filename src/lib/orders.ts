@@ -15,6 +15,19 @@ export class OrderError extends Error {
   }
 }
 
+export type OrderAttributionInput = {
+  utmSource?: string | null;
+  utmMedium?: string | null;
+  utmCampaign?: string | null;
+  utmContent?: string | null;
+  utmTerm?: string | null;
+  fbclid?: string | null;
+  fbp?: string | null;
+  fbc?: string | null;
+  landingPage?: string | null;
+  referrer?: string | null;
+};
+
 export type NewOrderInput = {
   customerName: string;
   phone: string;
@@ -25,7 +38,29 @@ export type NewOrderInput = {
   paymentMethod: 'INSTAPAY' | 'COD';
   discountCode?: string | null;
   items: { productId: string; size: string; color?: string; qty: number }[];
+  attribution?: OrderAttributionInput | null;
 };
+
+const attributionClean = (value: unknown, max: number) => {
+  const text = typeof value === 'string' ? value.trim() : '';
+  return text ? text.slice(0, max) : null;
+};
+
+export function normalizeAttribution(raw: unknown): Required<OrderAttributionInput> {
+  const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  return {
+    utmSource: attributionClean(obj.utmSource, 120),
+    utmMedium: attributionClean(obj.utmMedium, 120),
+    utmCampaign: attributionClean(obj.utmCampaign, 200),
+    utmContent: attributionClean(obj.utmContent, 200),
+    utmTerm: attributionClean(obj.utmTerm, 200),
+    fbclid: attributionClean(obj.fbclid, 500),
+    fbp: attributionClean(obj.fbp, 160),
+    fbc: attributionClean(obj.fbc, 500),
+    landingPage: attributionClean(obj.landingPage, 500),
+    referrer: attributionClean(obj.referrer, 500),
+  };
+}
 
 const PHONE = /^01[0125]\d{8}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -159,6 +194,16 @@ export async function createOrder(rawInput: Partial<NewOrderInput> | null | unde
   const total = Math.max(0, subtotal - discountAmount + shipping);
   const now = new Date();
   const accessToken = crypto.randomBytes(24).toString('hex');
+  const attribution = normalizeAttribution(input.attribution);
+
+  // Cost snapshot: preserve the cost in force at order time so later cost edits
+  // never rewrite historical COGS. Null means cost was not configured yet.
+  const costedLines = lines.map((line) => {
+    const p = products.find((x) => x.id === line.productId);
+    const sizeRow = p?.sizes.find((s) => s.size.toUpperCase() === line.size);
+    const effectiveCost = sizeRow?.costOverride ?? p?.cost ?? null;
+    return { ...line, unitCost: effectiveCost };
+  });
 
   const order = await prisma.$transaction(async (tx) => {
     const existingCustomer = await tx.customer.findUnique({ where: { phone: phoneKey } });
@@ -216,8 +261,9 @@ export async function createOrder(rawInput: Partial<NewOrderInput> | null | unde
         notes: notes || null,
         accessToken,
         customerId: customer.id,
+        ...attribution,
         items: {
-          create: lines.map((l) => ({
+          create: costedLines.map((l) => ({
             productId: l.productId,
             name: l.name,
             sku: l.sku,
@@ -225,6 +271,7 @@ export async function createOrder(rawInput: Partial<NewOrderInput> | null | unde
             color: l.color,
             price: l.price,
             qty: l.qty,
+            unitCost: l.unitCost,
             image: l.image,
           })),
         },

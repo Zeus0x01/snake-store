@@ -1107,7 +1107,7 @@
 }
 .ad-sizes-grid {
   display: grid;
-  grid-template-columns: 80px 100px 1fr 110px 150px 34px;
+  grid-template-columns: 70px 90px 1fr 100px 100px 140px 34px;
   gap: 8px;
   align-items: center;
   font-size: 12px;
@@ -1487,8 +1487,8 @@
     font-size: 21px;
   }
   .ad-sizes-grid {
-    grid-template-columns: 70px 90px 1fr 100px 130px 32px;
-    min-width: 640px;
+    grid-template-columns: 70px 90px 1fr 100px 100px 130px 32px;
+    min-width: 760px;
   }
   .ad-sizes-wrap {
     overflow-x: auto;

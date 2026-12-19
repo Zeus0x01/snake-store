@@ -14,7 +14,12 @@
     "test:home": "tsx tools/home-test.ts",
     "test:store": "tsx tools/store-test.ts",
     "test:smoke": "tsx tools/smoke.ts",
-    "test:admin": "tsx tools/admin-test.ts"
+    "test:admin": "tsx tools/admin-test.ts",
+    "test:finance": "tsx tests/finance.test.ts",
+    "test:meta": "tsx tests/meta.test.ts",
+    "test:unit": "tsx tests/finance.test.ts && tsx tests/meta.test.ts",
+    "test:finance-smoke": "tsx tools/finance-meta-smoke.ts",
+    "test": "tsx tests/finance.test.ts && tsx tests/meta.test.ts"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",

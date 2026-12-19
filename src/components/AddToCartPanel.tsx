@@ -6,6 +6,7 @@ import { addToCart } from '@/lib/cart-client';
 import { colorName } from '@/lib/colors';
 import { EGP, egp } from '@/lib/money';
 import { SIZE_GUIDE } from '@/lib/size-guide';
+import { trackMetaEvent } from '@/lib/meta-client';
 import type { PublicProduct } from '@/lib/product-types';
 
 const FALLBACK_IMAGE = '/img/shed/burgundy.webp';
@@ -73,6 +74,14 @@ export default function AddToCartPanel({
       },
       qty,
     );
+    trackMetaEvent('AddToCart', {
+      content_type: 'product',
+      content_ids: [product.id],
+      content_name: product.name,
+      contents: [{ id: product.id, quantity: qty, item_price: Number(product.price.toFixed(2)) }],
+      value: Number((product.price * qty).toFixed(2)),
+      currency: 'EGP',
+    });
     setAdded(true);
     if (go) {
       router.push('/checkout');

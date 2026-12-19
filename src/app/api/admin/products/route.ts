@@ -5,6 +5,7 @@ import { prisma } from '@/lib/db';
 import { requireAdminApi } from '@/lib/auth';
 import { requireMutationOrigin } from '@/lib/rate-limit';
 import { logActivity } from '@/lib/audit';
+import { moneyText } from '@/lib/decimal';
 import { toAdminProduct } from '@/lib/admin-types';
 import { notifyLowStock } from '@/server/notifications';
 
@@ -21,6 +22,7 @@ const sizeSchema = z.object({
   stock: z.number().int().min(0).max(99999),
   sku: z.string().trim().max(60).nullable().optional(),
   priceOverride: z.number().int().min(0).max(10_000_000).nullable().optional(),
+  costOverride: z.number().min(0).max(999_999_999.99).nullable().optional(),
   image: z.string().trim().max(3_000_000).nullable().optional(),
   active: z.boolean().optional(),
 });
@@ -83,6 +85,7 @@ const patchSchema = z.object({
   code: z.string().trim().min(1).max(40).optional(),
   sizeLabel: z.string().trim().min(1).max(40).optional(),
   price: z.number().int().min(0).max(10_000_000).optional(),
+  cost: z.number().min(0).max(999_999_999.99).nullable().optional(),
   compareAtPrice: z.number().int().min(0).max(10_000_000).nullable().optional(),
   sku: z.string().trim().max(60).nullable().optional(),
   details: z.record(z.unknown()).nullable().optional(),
@@ -110,6 +113,7 @@ const createSchema = z.object({
   care: z.string().trim().max(300).optional().default(''),
   badge: z.string().trim().max(60).nullable().optional(),
   price: z.number().int().min(0).max(10_000_000).optional().default(0),
+  cost: z.number().min(0).max(999_999_999.99).nullable().optional(),
   compareAtPrice: z.number().int().min(0).max(10_000_000).nullable().optional(),
   sku: z.string().trim().max(60).nullable().optional(),
   details: z.record(z.unknown()).nullable().optional(),
@@ -184,7 +188,7 @@ export async function GET(request: Request) {
   });
 
   if (format === 'csv') {
-    const header = ['Name', 'Name AR', 'SKU', 'Status', 'Price', 'Compare At', 'Stock', 'Colors', 'Slug', 'Updated At'];
+    const header = ['Name', 'Name AR', 'SKU', 'Status', 'Price', 'Cost', 'Compare At', 'Stock', 'Colors', 'Slug', 'Updated At'];
     const lines = [
       header.map(csvEscape).join(','),
       ...products.map((p) =>
@@ -194,6 +198,7 @@ export async function GET(request: Request) {
           p.sku || '',
           p.status || (p.active ? 'ACTIVE' : 'ARCHIVED'),
           p.price,
+          p.cost != null ? moneyText(p.cost) : '',
           p.compareAtPrice ?? '',
           p.sizes.reduce((sum, s) => sum + s.stock, 0),
           parseStringArray(p.variants).join(' '),
@@ -286,6 +291,7 @@ export async function POST(request: Request) {
         sub: fields.sub,
         blurb: fields.blurb,
         price: fields.price,
+        cost: fields.cost ?? null,
         compareAtPrice: fields.compareAtPrice ?? null,
         sku: fields.sku || null,
         details: (fields.details ?? undefined) as never,
@@ -307,6 +313,7 @@ export async function POST(request: Request) {
             stock: s.stock,
             sku: s.sku || null,
             priceOverride: s.priceOverride ?? null,
+            costOverride: s.costOverride ?? null,
             image: s.image || null,
             active: s.active !== false,
           })),
@@ -323,6 +330,13 @@ export async function POST(request: Request) {
       resourceType: 'Product',
       resourceId: created.id,
       summary: `إضافة منتج ${created.name}`,
+      metadata: {
+        price: created.price,
+        cost: fields.cost != null ? moneyText(fields.cost) : null,
+        sizeCosts: sizes
+          .filter((s) => s.costOverride != null)
+          .map((s) => ({ size: s.size, costOverride: moneyText(s.costOverride) })),
+      },
     });
     return NextResponse.json({ ok: true, product: toAdminProduct(created) }, { status: 201 });
   } catch (e) {
@@ -370,6 +384,7 @@ export async function PATCH(request: Request) {
   if (fields.code !== undefined) data.code = fields.code;
   if (fields.sizeLabel !== undefined) data.sizeLabel = fields.sizeLabel;
   if (fields.price !== undefined) data.price = fields.price;
+  if (fields.cost !== undefined) data.cost = fields.cost ?? null;
   if (fields.compareAtPrice !== undefined) data.compareAtPrice = fields.compareAtPrice;
   if (fields.sku !== undefined) data.sku = fields.sku || null;
   if (fields.details !== undefined) data.details = (fields.details ?? Prisma.JsonNull) as never;
@@ -411,6 +426,7 @@ export async function PATCH(request: Request) {
   }
 
   try {
+    const sizeCostChanges: { size: string; before: string | null; after: string | null }[] = [];
     const { updated, stockAlerts } = await prisma.$transaction(async (tx) => {
       const alerts: { productId: string; size: string; stock: number; name: string }[] = [];
       if (sizes !== undefined) {
@@ -424,12 +440,18 @@ export async function PATCH(request: Request) {
           const current = currentSizes.find((c) => c.size.toUpperCase() === s.size);
           if (current) {
             const nextStock = s.stock;
+            if (s.costOverride !== undefined) {
+              const before = current.costOverride != null ? moneyText(current.costOverride) : null;
+              const after = s.costOverride != null ? moneyText(s.costOverride) : null;
+              if (before !== after) sizeCostChanges.push({ size: current.size, before, after });
+            }
             const updatedSize = await tx.sizeStock.update({
               where: { id: current.id },
               data: {
                 stock: nextStock,
                 sku: s.sku === undefined ? current.sku : s.sku || null,
                 priceOverride: s.priceOverride === undefined ? current.priceOverride : s.priceOverride,
+                costOverride: s.costOverride === undefined ? current.costOverride : s.costOverride,
                 image: s.image === undefined ? current.image : s.image || null,
                 active: s.active === undefined ? current.active : s.active,
               },
@@ -461,10 +483,14 @@ export async function PATCH(request: Request) {
                 stock: s.stock,
                 sku: s.sku || null,
                 priceOverride: s.priceOverride ?? null,
+                costOverride: s.costOverride ?? null,
                 image: s.image || null,
                 active: s.active !== false,
               },
             });
+            if (s.costOverride != null) {
+              sizeCostChanges.push({ size: s.size, before: null, after: moneyText(s.costOverride) });
+            }
             if (s.stock > 0) {
               await tx.inventoryMovement.create({
                 data: {
@@ -502,7 +528,16 @@ export async function PATCH(request: Request) {
       resourceType: 'Product',
       resourceId: id,
       summary: `تعديل المنتج ${updated.name}`,
-      metadata: { fields: Object.keys(fields), sizesUpdated: sizes !== undefined },
+      metadata: {
+        fields: Object.keys(fields),
+        sizesUpdated: sizes !== undefined,
+        price: { before: existing.price, after: fields.price ?? existing.price },
+        cost: {
+          before: existing.cost != null ? moneyText(existing.cost) : null,
+          after: fields.cost !== undefined ? (fields.cost != null ? moneyText(fields.cost) : null) : existing.cost != null ? moneyText(existing.cost) : null,
+        },
+        sizeCostChanges,
+      },
     });
     return NextResponse.json({ ok: true, product: toAdminProduct(updated) });
   } catch (e) {

@@ -3,6 +3,7 @@ export type AdminSize = {
   stock: number;
   sku?: string | null;
   priceOverride?: number | null;
+  costOverride?: number | null;
   image?: string | null;
   active?: boolean;
 };
@@ -18,6 +19,7 @@ export type AdminProduct = {
   sub: string;
   blurb: string;
   price: number;
+  cost?: number | null;
   compareAtPrice?: number | null;
   sku?: string | null;
   color: string;
@@ -120,6 +122,7 @@ type ProductRow = {
   sub: string;
   blurb: string;
   price: number;
+  cost?: { toString(): string } | number | null;
   color: string;
   accent: string;
   badge: string | null;
@@ -133,6 +136,7 @@ type ProductRow = {
     stock: number;
     sku?: string | null;
     priceOverride?: number | null;
+    costOverride?: { toString(): string } | number | null;
     image?: string | null;
     active?: boolean;
   }[];
@@ -158,6 +162,7 @@ export function toAdminProduct(p: ProductRow): AdminProduct {
     sub: p.sub,
     blurb: p.blurb,
     price: p.price,
+    cost: p.cost == null ? null : Number(p.cost.toString()),
     compareAtPrice: p.compareAtPrice ?? null,
     sku: p.sku ?? null,
     color: p.color,
@@ -177,6 +182,7 @@ export function toAdminProduct(p: ProductRow): AdminProduct {
       stock: s.stock,
       sku: s.sku ?? null,
       priceOverride: s.priceOverride ?? null,
+      costOverride: s.costOverride == null ? null : Number(s.costOverride.toString()),
       image: s.image ?? null,
       active: s.active ?? true,
     })),

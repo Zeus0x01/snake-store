@@ -22,5 +22,11 @@ export default async function AdminOrderDetailPage({ params }: { params: Promise
   const { accessToken: _token, ...rest } = order;
   void _token;
   const plain = JSON.parse(JSON.stringify(rest));
-  return <OrderDetailClient initialOrder={plain} canEdit={hasPermission(auth.admin.role, 'orders.edit')} />;
+  return (
+    <OrderDetailClient
+      initialOrder={plain}
+      canEdit={hasPermission(auth.admin.role, 'orders.edit')}
+      canRefund={hasPermission(auth.admin.role, 'finance.manage')}
+    />
+  );
 }

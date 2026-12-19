@@ -23,6 +23,13 @@ export const PERMISSIONS = [
   'notifications.view',
   'activity.view',
   'users.manage',
+  'finance.view',
+  'finance.expenses',
+  'finance.capital',
+  'finance.export',
+  'finance.manage',
+  'meta.view',
+  'meta.manage',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -48,6 +55,13 @@ const ROLE_PERMISSIONS: Record<AdminRole, Permission[]> = {
     'media.manage',
     'activity.view',
     'notifications.view',
+    'finance.view',
+    'finance.expenses',
+    'finance.capital',
+    'finance.export',
+    'finance.manage',
+    'meta.view',
+    'meta.manage',
   ],
   CONTENT_EDITOR: [
     'overview.view',

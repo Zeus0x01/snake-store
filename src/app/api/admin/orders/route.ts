@@ -187,7 +187,10 @@ export async function PATCH(request: Request) {
   if (!id) return NextResponse.json({ ok: false, error: 'معرّف الطلب مطلوب' }, { status: 400 });
 
   try {
-    const before = await prisma.order.findUnique({ where: { id }, select: { status: true, paymentStatus: true, number: true } });
+    const before = await prisma.order.findUnique({
+      where: { id },
+      select: { status: true, paymentStatus: true, number: true, shippingCost: true, collectedAt: true, paymentFee: true },
+    });
     const order = await updateOrder({
       orderId: id,
       adminId: admin.id,
@@ -232,8 +235,19 @@ export async function PATCH(request: Request) {
       resourceId: id,
       summary: `تحديث الطلب ${before?.number || id}`,
       metadata: {
-        before,
-        after: { status: order.status, paymentStatus: order.paymentStatus, fulfillmentStatus: order.fulfillmentStatus },
+        before: {
+          ...before,
+          paymentFee: before?.paymentFee == null ? null : before.paymentFee.toString(),
+        },
+        after: {
+          status: order.status,
+          paymentStatus: order.paymentStatus,
+          fulfillmentStatus: order.fulfillmentStatus,
+          shippingCost: order.shippingCost,
+          collectedAt: order.collectedAt,
+          paymentFee: order.paymentFee == null ? null : order.paymentFee.toString(),
+          restockedAt: order.restockedAt,
+        },
       },
     });
     return NextResponse.json({ ok: true, order });

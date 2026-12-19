@@ -8,6 +8,7 @@ type SizeRow = {
   stock: number;
   sku?: string | null;
   priceOverride?: number | null;
+  costOverride?: number | null;
   image?: string | null;
   active?: boolean;
 };
@@ -24,6 +25,7 @@ type ProductRow = {
   badge: string;
   care: string;
   price: number;
+  cost: number | null;
   compareAtPrice: number | null;
   sku: string | null;
   status: string;
@@ -63,6 +65,7 @@ type EditorState = {
   badge: string;
   care: string;
   price: string;
+  cost: string;
   compareAtPrice: string;
   sku: string;
   status: string;
@@ -88,6 +91,7 @@ function emptyEditor(): EditorState {
     badge: '',
     care: 'غسيل بارد / عدم استخدام مجفف',
     price: '',
+    cost: '',
     compareAtPrice: '',
     sku: '',
     status: 'ACTIVE',
@@ -95,7 +99,7 @@ function emptyEditor(): EditorState {
     lowStockLimit: '3',
     variants: ['#111111'],
     images: [],
-    sizes: [{ size: 'M', stock: 5, sku: '', priceOverride: null, image: '', active: true }],
+    sizes: [{ size: 'M', stock: 5, sku: '', priceOverride: null, costOverride: null, image: '', active: true }],
     collectionIds: [],
     detailsText: '',
   };
@@ -115,6 +119,7 @@ function toEditor(p: ProductRow, collectionIds: string[]): EditorState {
     badge: p.badge || '',
     care: p.care || '',
     price: String(p.price ?? 0),
+    cost: p.cost != null ? String(p.cost) : '',
     compareAtPrice: p.compareAtPrice != null ? String(p.compareAtPrice) : '',
     sku: p.sku || '',
     status: p.status || (p.active ? 'ACTIVE' : 'ARCHIVED'),
@@ -246,7 +251,7 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
       if (!prev) return prev;
       const used = new Set(prev.sizes.map((s) => s.size.toUpperCase()));
       const next = SIZE_PRESETS.find((s) => !used.has(s)) || '';
-      return { ...prev, sizes: [...prev.sizes, { size: next, stock: 0, sku: '', priceOverride: null, image: '', active: true }] };
+      return { ...prev, sizes: [...prev.sizes, { size: next, stock: 0, sku: '', priceOverride: null, costOverride: null, image: '', active: true }] };
     });
   }
 
@@ -260,6 +265,11 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
     }
     if (!Number.isFinite(price) || price < 0) {
       setFormError('السعر غير صالح');
+      return;
+    }
+    const cost = editor.cost.trim() === '' ? null : Number(editor.cost);
+    if (cost !== null && (!Number.isFinite(cost) || cost < 0)) {
+      setFormError('تكلفة المنتج غير صالحة — يجب أن تكون رقمًا غير سالب أو فارغة');
       return;
     }
     if (!editor.images.length) {
@@ -282,11 +292,17 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
         setFormError(`مخزون المقاس ${size} غير صالح`);
         return;
       }
+      const costOverride = s.costOverride != null && String(s.costOverride) !== '' ? Number(s.costOverride) : null;
+      if (costOverride !== null && (!Number.isFinite(costOverride) || costOverride < 0)) {
+        setFormError(`تكلفة المقاس ${size} غير صالحة`);
+        return;
+      }
       sizes.push({
         size,
         stock: Math.floor(stockNum),
         sku: s.sku?.trim() || null,
         priceOverride: s.priceOverride != null && String(s.priceOverride) !== '' && Number.isFinite(Number(s.priceOverride)) ? Math.floor(Number(s.priceOverride)) : null,
+        costOverride: costOverride !== null ? Math.round(costOverride * 100) / 100 : null,
         image: s.image?.trim() || null,
         active: s.active !== false,
       });
@@ -315,6 +331,7 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
       badge: editor.badge.trim() || null,
       care: editor.care.trim(),
       price: Math.round(price),
+      cost,
       compareAtPrice: editor.compareAtPrice.trim() ? Math.round(Number(editor.compareAtPrice)) : null,
       sku: editor.sku.trim() || null,
       status: editor.status,
@@ -412,7 +429,7 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
                   <tr>
                     <th>المنتج</th>
                     <th>الحالة</th>
-                    <th>السعر</th>
+                    <th>السعر / التكلفة</th>
                     <th>المقاسات والمخزون</th>
                     <th>الألوان</th>
                     <th>المجموعات</th>
@@ -447,6 +464,7 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
                         <td className="ad-num">
                           <b>{egp(p.price)}</b>
                           {p.compareAtPrice ? <div className="ad-muted" style={{ textDecoration: 'line-through' }}>{egp(p.compareAtPrice)}</div> : null}
+                          <div className="ad-muted ad-small">التكلفة: {p.cost != null ? egp(p.cost) : 'غير محددة'}</div>
                         </td>
                         <td>
                           <div className="ad-row" style={{ gap: 4 }}>
@@ -540,6 +558,11 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
               <label className="ad-field">
                 <span>السعر (EGP) *</span>
                 <input className="ad-input" type="number" min={0} value={editor.price} onChange={(e) => update('price', e.target.value)} placeholder="1450" />
+              </label>
+              <label className="ad-field">
+                <span>تكلفة المنتج (EGP)</span>
+                <input className="ad-input ad-input-ltr" type="number" min={0} step="0.01" value={editor.cost} onChange={(e) => update('cost', e.target.value)} placeholder="مثال: 450.00 — تُستخدم لتقييم المخزون وحساب COGS" />
+                <small>تكلفة الوحدة الفعلية. تُجمد لقطة منها على الطلب وقت الإنشاء؛ لا تُستبدل بسعر البيع أبدًا.</small>
               </label>
               <label className="ad-field">
                 <span>سعر المقارنة (قبل الخصم)</span>
@@ -666,6 +689,7 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
                   <span className="ad-size-head">المخزون</span>
                   <span className="ad-size-head">SKU فرعي</span>
                   <span className="ad-size-head">سعر خاص</span>
+                  <span className="ad-size-head">تكلفة خاصة</span>
                   <span className="ad-size-head">صورة (رفع)</span>
                   <span />
                   {editor.sizes.map((s, i) => (
@@ -674,6 +698,7 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
                       <input className="ad-input" type="number" min={0} value={s.stock} onChange={(e) => updateSize(i, { stock: Number(e.target.value) })} />
                       <input className="ad-input ad-input-ltr" value={s.sku || ''} onChange={(e) => updateSize(i, { sku: e.target.value })} placeholder="اختياري" />
                       <input className="ad-input" type="number" min={0} value={s.priceOverride ?? ''} onChange={(e) => updateSize(i, { priceOverride: e.target.value === '' ? null : Number(e.target.value) })} placeholder="افتراضي" />
+                      <input className="ad-input" type="number" min={0} step="0.01" value={s.costOverride ?? ''} onChange={(e) => updateSize(i, { costOverride: e.target.value === '' ? null : Number(e.target.value) })} placeholder="افتراضية" />
                       <label className="ad-btn ad-btn--sm" style={{ cursor: 'pointer', overflow: 'hidden' }}>
                         {s.image ? '✓ صورة' : 'رفع'}
                         <input
@@ -691,7 +716,7 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
               <datalist id="snake-size-presets">
                 {SIZE_PRESETS.map((s) => (<option key={s} value={s} />))}
               </datalist>
-              <small>المقاس الفريد لكل منتج. يمكن تخصيص SKU وسعر وصورة لكل مقاس، وإخفاء المقاس بإلغاء تفعيله لاحقًا من المخزون.</small>
+              <small>المقاس الفريد لكل منتج. يمكن تخصيص SKU وسعر وتكلفة (تتجاوز تكلفة المنتج) وصورة لكل مقاس، وإخفاء المقاس بإلغاء تفعيله لاحقًا من المخزون.</small>
             </div>
 
             <details>

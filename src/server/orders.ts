@@ -7,8 +7,9 @@ import {
   isPaymentStatus,
   statusLabel,
 } from '@/lib/order-status';
-import { getSetting, DEFAULT_ORDERS } from '@/server/settings';
+import { getSetting, DEFAULT_ORDERS, DEFAULT_FINANCE } from '@/server/settings';
 import { createNotification, notifyLowStock } from '@/server/notifications';
+import { dec, roundMoney } from '@/lib/decimal';
 
 export class OrderServiceError extends Error {
   status: number;
@@ -26,6 +27,7 @@ export async function getOrderById(id: string) {
       events: { orderBy: { createdAt: 'desc' }, include: { admin: { select: { id: true, name: true, role: true } } } },
       adminNotes: { orderBy: { createdAt: 'desc' }, include: { admin: { select: { id: true, name: true } } } },
       paymentSubmissions: { orderBy: { createdAt: 'desc' }, include: { verifiedBy: { select: { name: true } } } },
+      refunds: { orderBy: { createdAt: 'desc' } },
       customer: true,
     },
   });
@@ -54,13 +56,13 @@ export async function addOrderNote(orderId: string, adminId: string, body: strin
   return note;
 }
 
-async function restoreStockForOrder(
+export async function restoreStockForOrder(
   tx: Prisma.TransactionClient,
   order: { id: string; items: { id: number; productId: string; size: string; qty: number }[] },
-  reason: 'ORDER_CANCELLED' | 'RETURN_RESTOCK',
+  reason: 'ORDER_CANCELLED' | 'RETURN_RESTOCK' | 'REFUND_RESTOCK',
   adminId: string,
 ) {
-  const prefix = reason === 'ORDER_CANCELLED' ? 'order-cancel' : 'order-return';
+  const prefix = reason === 'ORDER_CANCELLED' ? 'order-cancel' : reason === 'REFUND_RESTOCK' ? 'refund-restock' : 'order-return';
   for (const item of order.items) {
     const key = `${prefix}:${order.id}:${item.id}`;
     const existing = await tx.inventoryMovement.findUnique({ where: { idempotencyKey: key } });
@@ -85,7 +87,12 @@ async function restoreStockForOrder(
         referenceId: order.id,
         adminId,
         idempotencyKey: key,
-        note: reason === 'ORDER_CANCELLED' ? 'إرجاع مخزون بعد إلغاء الطلب' : 'إرجاع مخزون بعد المرتجع',
+        note:
+          reason === 'ORDER_CANCELLED'
+            ? 'إرجاع مخزون بعد إلغاء الطلب'
+            : reason === 'REFUND_RESTOCK'
+              ? 'إرجاع مخزون بعد استرداد كامل'
+              : 'إرجاع مخزون بعد المرتجع',
       },
     });
   }
@@ -163,6 +170,8 @@ export async function updateOrder(input: OrderUpdateInput) {
         data.cancelledAt = now;
         data.cancelReason = overrideReason || null;
       }
+      if (effectiveStatus === 'RETURNED') data.returnedAt = now;
+      if (effectiveStatus === 'REFUNDED') data.refundedAt = now;
       events.push({
         type: 'STATUS_CHANGED',
         fromStatus: order.status,
@@ -187,6 +196,14 @@ export async function updateOrder(input: OrderUpdateInput) {
     if (effectivePayment === 'PAID') {
       data.paymentVerifiedAt = now;
       data.paymentVerifiedById = input.adminId;
+      data.collectedAt = order.collectedAt ?? now;
+      if (order.paymentFee === null) {
+        const financeSettings = await getSetting<typeof DEFAULT_FINANCE>('finance');
+        const feePercent = dec(String(financeSettings.paymentFeePercent || '0'));
+        const feeFixed = dec(String(financeSettings.paymentFeeFixed || '0'));
+        const computedFee = roundMoney(dec(order.total).times(feePercent).div(100).plus(feeFixed));
+        data.paymentFee = computedFee.isNegative() ? dec(0) : computedFee;
+      }
     }
     events.push({
       type: 'PAYMENT_STATUS_CHANGED',
@@ -217,8 +234,10 @@ export async function updateOrder(input: OrderUpdateInput) {
     events.push({ type: 'SHIPPING_UPDATED', newValue: input.trackingNumber || input.shippingProvider || '', visibility: 'CUSTOMER' });
   }
 
-  const shouldRestore = settings.restoreStockOnCancel !== false && order.status !== 'CANCELLED' && effectiveStatus === 'CANCELLED';
-  const shouldRestockReturn = Boolean(input.restock) && effectiveStatus === 'RETURNED';
+  const shouldRestore =
+    settings.restoreStockOnCancel !== false && order.status !== 'CANCELLED' && effectiveStatus === 'CANCELLED' && !order.restockedAt;
+  const shouldRestockReturn =
+    Boolean(input.restock) && (effectiveStatus === 'RETURNED' || effectiveStatus === 'REFUNDED') && !order.restockedAt && !shouldRestore;
 
   const updated = await prisma.$transaction(async (tx) => {
     if (shouldRestore || shouldRestockReturn) {

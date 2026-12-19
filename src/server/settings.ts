@@ -49,7 +49,16 @@ export const DEFAULT_NOTIFICATIONS = {
   notificationEmail: '',
 };
 
-export type SettingGroup = 'general' | 'checkout' | 'orders' | 'website' | 'notifications';
+export const DEFAULT_FINANCE = {
+  paymentFeePercent: '0',
+  paymentFeeFixed: '0',
+};
+
+export const DEFAULT_META = {
+  pixelId: process.env.NEXT_PUBLIC_META_PIXEL_ID || '',
+};
+
+export type SettingGroup = 'general' | 'checkout' | 'orders' | 'website' | 'notifications' | 'finance' | 'meta';
 
 const DEFAULTS: Record<SettingGroup, Record<string, unknown>> = {
   general: DEFAULT_GENERAL,
@@ -57,6 +66,8 @@ const DEFAULTS: Record<SettingGroup, Record<string, unknown>> = {
   orders: DEFAULT_ORDERS,
   website: DEFAULT_WEBSITE,
   notifications: DEFAULT_NOTIFICATIONS,
+  finance: DEFAULT_FINANCE,
+  meta: DEFAULT_META,
 };
 
 export async function getSetting<T extends Record<string, unknown>>(group: SettingGroup): Promise<T> {
@@ -84,21 +95,24 @@ export async function setSetting(group: SettingGroup, patch: Record<string, unkn
 }
 
 export async function getAllSettingsForAdmin() {
-  const [general, checkout, orders, website, notifications] = await Promise.all([
+  const [general, checkout, orders, website, notifications, finance, meta] = await Promise.all([
     getSetting<typeof DEFAULT_GENERAL>('general'),
     getSetting<typeof DEFAULT_CHECKOUT>('checkout'),
     getSetting<typeof DEFAULT_ORDERS>('orders'),
     getSetting<typeof DEFAULT_WEBSITE>('website'),
     getSetting<typeof DEFAULT_NOTIFICATIONS>('notifications'),
+    getSetting<typeof DEFAULT_FINANCE>('finance'),
+    getSetting<typeof DEFAULT_META>('meta'),
   ]);
-  return { general, checkout, orders, website, notifications };
+  return { general, checkout, orders, website, notifications, finance, meta };
 }
 
 export async function getPublicSettings() {
-  const [general, checkout, website] = await Promise.all([
+  const [general, checkout, website, meta] = await Promise.all([
     getSetting<typeof DEFAULT_GENERAL>('general'),
     getSetting<typeof DEFAULT_CHECKOUT>('checkout'),
     getSetting<typeof DEFAULT_WEBSITE>('website'),
+    getSetting<typeof DEFAULT_META>('meta'),
   ]);
   return {
     storeName: general.storeName,
@@ -110,6 +124,7 @@ export async function getPublicSettings() {
     instagramUrl: website.instagramUrl,
     whatsappNumber: website.whatsappNumber,
     instapayEnabled: Boolean(checkout.instapayEnabled),
+    metaPixelId: /^\d{5,25}$/.test(String(meta.pixelId || '')) ? String(meta.pixelId) : '',
   };
 }
 

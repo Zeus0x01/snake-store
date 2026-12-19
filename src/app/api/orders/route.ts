@@ -1,10 +1,24 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { createOrder, OrderError } from '@/lib/orders';
+import { metaEnv } from '@/server/meta-api';
+import { sendPurchaseConversionForOrder } from '@/server/meta-capi';
 
 export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => null);
     const { order } = await createOrder(body);
+    const forwarded = request.headers.get('x-forwarded-for') || '';
+    const clientIpAddress = forwarded.split(',')[0]?.trim() || request.headers.get('x-real-ip') || null;
+    const clientUserAgent = request.headers.get('user-agent') || null;
+    const origin = request.headers.get('origin') || metaEnv().siteUrl;
+    const eventSourceUrl = `${origin.replace(/\/+$/, '')}/checkout`;
+    after(async () => {
+      try {
+        await sendPurchaseConversionForOrder(order.id, { clientIpAddress, clientUserAgent, eventSourceUrl });
+      } catch (error) {
+        console.error('Meta CAPI Purchase failed', error);
+      }
+    });
     return NextResponse.json({
       ok: true,
       orderId: order.id,

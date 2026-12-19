@@ -1,13 +1,25 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import ProductGallery from './ProductGallery';
 import AddToCartPanel from './AddToCartPanel';
+import { trackMetaEvent } from '@/lib/meta-client';
 import type { PublicProduct } from '@/lib/product-types';
 
 export default function ProductExperience({ product }: { product: PublicProduct }) {
   const [color, setColor] = useState(product.variants?.[0] || '');
   const selectedIndex = product.variants.indexOf(color);
+
+  useEffect(() => {
+    trackMetaEvent('ViewContent', {
+      content_type: 'product',
+      content_ids: [product.id],
+      content_name: product.name,
+      content_category: product.code,
+      value: Number((Math.max(0, product.price) || 0).toFixed(2)),
+      currency: 'EGP',
+    });
+  }, [product.id, product.name, product.code, product.price]);
 
   // Colour photos share the same order as the variants list. Keep the selected
   // colour photo first so the gallery stays in sync with the colour selector.
