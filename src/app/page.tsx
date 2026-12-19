@@ -1,7 +1,16 @@
 import Home, { type HomeCollection, type HomeDrop, type HomeLookbook } from '@/components/Home';
 import { getProducts } from '@/lib/products';
-import { getActiveCollections, getCurrentDrop, getPublicHomeSections, getPublicNav, getPublishedLookbooks } from '@/server/cms';
-import { getPublicSettings } from '@/server/settings';
+import { getCurrentAdmin } from '@/lib/auth';
+import { hasPermission } from '@/lib/permissions';
+import {
+  getActiveCollections,
+  getCurrentDrop,
+  getPreviewHomeSections,
+  getPublicHomeSections,
+  getPublicNav,
+  getPublishedLookbooks,
+} from '@/server/cms';
+import { getPreviewSettings, getPublicSettings } from '@/server/settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,16 +23,26 @@ function parseImages(raw: string): string[] {
   }
 }
 
-export default async function HomePage() {
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ preview?: string | string[] }>;
+}) {
+  const params = searchParams ? await searchParams : {};
+  const previewParam = Array.isArray(params.preview) ? params.preview[0] : params.preview;
+  const wantsPreview = previewParam === '1' || previewParam === 'true';
+  const admin = wantsPreview ? await getCurrentAdmin() : null;
+  const preview = Boolean(admin && hasPermission(admin.role, 'content.view'));
+
   const [products, sections, rawCollections, rawDrop, rawLookbooks, headerNav, footerNav, settings] = await Promise.all([
     getProducts(),
-    getPublicHomeSections(),
+    preview ? getPreviewHomeSections() : getPublicHomeSections(),
     getActiveCollections(),
     getCurrentDrop(),
     getPublishedLookbooks(),
     getPublicNav('header'),
     getPublicNav('footer'),
-    getPublicSettings(),
+    preview ? getPreviewSettings() : getPublicSettings(),
   ]);
 
   const collections: HomeCollection[] = rawCollections
@@ -70,6 +89,7 @@ export default async function HomePage() {
       headerNav={headerNav}
       footerNav={footerNav.map((n) => ({ label: n.label, href: n.href }))}
       settings={settings}
+      preview={preview}
     />
   );
 }

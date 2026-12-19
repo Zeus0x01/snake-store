@@ -5,6 +5,7 @@ import {
   NAV_DEFAULTS,
   TEMPLATE_DEFAULTS,
 } from '@/lib/cms-defaults';
+import { getAnnouncementAdminState } from '@/server/settings';
 
 let seeded = false;
 
@@ -72,18 +73,32 @@ export async function ensureCmsSeeded(force = false) {
 
 export async function getAdminCms() {
   await ensureCmsSeeded();
-  const [sections, pages, nav, templates, revisions] = await Promise.all([
+  const [rawSections, pages, nav, templates, revisions, announcement] = await Promise.all([
     prisma.homepageSection.findMany({ orderBy: { position: 'asc' } }),
     prisma.contentPage.findMany({ orderBy: { slug: 'asc' } }),
     prisma.navItem.findMany({ orderBy: [{ location: 'asc' }, { position: 'asc' }] }),
     prisma.messageTemplate.findMany({ orderBy: { key: 'asc' } }),
     prisma.contentRevision.findMany({ orderBy: { createdAt: 'desc' }, take: 20 }),
+    getAnnouncementAdminState(),
   ]);
-  return { sections, pages, nav, templates, revisions };
+  const sections = rawSections.map((section) => ({
+    ...section,
+    draftContent: mergeSectionContent(section.key, section.draftContent),
+    publishedContent: section.publishedContent
+      ? mergeSectionContent(section.key, section.publishedContent)
+      : null,
+  }));
+  return { sections, pages, nav, templates, revisions, announcement };
 }
 
 function defaultForSection(key: string) {
   return HOME_SECTION_DEFAULTS.find((s) => s.key === key);
+}
+
+function mergeSectionContent(key: string, raw: unknown): Record<string, unknown> {
+  const def = defaultForSection(key);
+  const stored = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  return { ...(def?.content || {}), ...stored };
 }
 
 export type PublicHomeSection = {
@@ -127,7 +142,6 @@ export async function getPublicHomeSections(): Promise<PublicHomeSection[]> {
     return source
       .filter((r) => r.visible)
       .map((r) => {
-        const def = defaultForSection(r.key);
         const stored =
           (r.publishedContent as Record<string, unknown> | null) ||
           (r.draftContent as Record<string, unknown> | null) ||
@@ -138,7 +152,7 @@ export async function getPublicHomeSections(): Promise<PublicHomeSection[]> {
           type: r.type,
           name: r.name,
           position: r.position,
-          content: { ...(def?.content || {}), ...stored },
+          content: mergeSectionContent(r.key, stored),
         };
       });
   } catch (e) {
@@ -151,6 +165,49 @@ export async function getPublicHomeSections(): Promise<PublicHomeSection[]> {
       position: d.position,
       content: d.content,
     }));
+  }
+}
+
+export async function getPreviewHomeSections(): Promise<PublicHomeSection[]> {
+  await ensureCmsSeeded();
+  try {
+    const rows = await prisma.homepageSection.findMany({
+      where: { visible: true },
+      orderBy: { position: 'asc' },
+    });
+    if (!rows.length) return getPublicHomeSections();
+    return rows.map((r) => {
+      const stored = r.draftContent as Record<string, unknown> | null;
+      return {
+        id: r.id,
+        key: r.key,
+        type: r.type,
+        name: r.name,
+        position: r.position,
+        content: mergeSectionContent(r.key, stored),
+      };
+    });
+  } catch (e) {
+    console.error('getPreviewHomeSections fallback', e);
+    return getPublicHomeSections();
+  }
+}
+
+export async function getPreviewPage(slug: string) {
+  try {
+    await ensureCmsSeeded();
+    const page = await prisma.contentPage.findUnique({ where: { slug } });
+    if (!page) return null;
+    return {
+      slug: page.slug,
+      title: page.title,
+      body: page.draftBody || page.publishedBody || '',
+      seoTitle: page.seoTitle,
+      seoDescription: page.seoDescription,
+    };
+  } catch (e) {
+    console.error('getPreviewPage failed', e);
+    return null;
   }
 }
 

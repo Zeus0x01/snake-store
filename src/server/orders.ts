@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import {
+  FULFILLMENT_STATUSES,
   canTransition,
   fulfillmentForStatus,
   isOrderStatus,
@@ -8,7 +9,12 @@ import {
   statusLabel,
 } from '@/lib/order-status';
 import { getSetting, DEFAULT_ORDERS, DEFAULT_FINANCE } from '@/server/settings';
-import { createNotification, notifyLowStock } from '@/server/notifications';
+import {
+  createNotification,
+  notifyLowStock,
+  notifyOrderRequiresAttention,
+  notifyPaymentVerificationRequired,
+} from '@/server/notifications';
 import { dec, roundMoney } from '@/lib/decimal';
 
 export class OrderServiceError extends Error {
@@ -128,6 +134,9 @@ export async function updateOrder(input: OrderUpdateInput) {
 
   if (nextStatus && !isOrderStatus(nextStatus)) throw new OrderServiceError('حالة الطلب غير صالحة');
   if (nextPayment && !isPaymentStatus(nextPayment)) throw new OrderServiceError('حالة الدفع غير صالحة');
+  if (nextFulfillment && !(FULFILLMENT_STATUSES as readonly string[]).includes(nextFulfillment)) {
+    throw new OrderServiceError('حالة التجهيز غير صالحة');
+  }
 
   const statusChanged = nextStatus !== undefined && nextStatus !== order.status;
   if (statusChanged && !canTransition(order.status, nextStatus!) && !overrideReason) {
@@ -281,7 +290,10 @@ export async function updateOrder(input: OrderUpdateInput) {
     return tx.order.update({ where: { id: order.id }, data: data as never, include: { items: true } });
   });
 
-  if (effectivePayment === 'PAID' && effectivePayment !== order.paymentStatus) {
+  const paymentChanged = Boolean(effectivePayment && effectivePayment !== order.paymentStatus);
+  const cancelledNow = effectiveStatus === 'CANCELLED' && effectiveStatus !== order.status;
+  const returnedNow = effectiveStatus === 'RETURNED' && effectiveStatus !== order.status;
+  if (paymentChanged && effectivePayment === 'PAID') {
     await createNotification({
       type: 'PAYMENT_VERIFIED',
       category: 'payments',
@@ -289,9 +301,15 @@ export async function updateOrder(input: OrderUpdateInput) {
       body: `تم توثيق دفع الطلب ${order.number} بمبلغ ${order.total} EGP.`,
       relatedOrderId: order.id,
       dedupeKey: `payment-verified:${order.id}`,
+      push: {
+        title: `تم تأكيد الدفع — ${order.number}`,
+        body: `تم توثيق دفع الطلب ${order.number} بمبلغ ${order.total} EGP.`,
+        url: `/admin/orders/${order.id}`,
+        data: { orderId: order.id },
+      },
     });
   }
-  if (effectiveStatus === 'CANCELLED' && effectiveStatus !== order.status) {
+  if (cancelledNow) {
     await createNotification({
       type: 'ORDER_CANCELLED',
       category: 'orders',
@@ -299,7 +317,28 @@ export async function updateOrder(input: OrderUpdateInput) {
       body: `تم إلغاء الطلب ${order.number}${overrideReason ? `: ${overrideReason}` : ''}`,
       relatedOrderId: order.id,
       dedupeKey: `order-cancelled:${order.id}`,
+      push: {
+        title: `تم إلغاء الطلب — ${order.number}`,
+        body: `تم إلغاء الطلب ${order.number}.`,
+        url: `/admin/orders/${order.id}`,
+        data: { orderId: order.id },
+      },
     });
+  }
+  if (paymentChanged && effectivePayment === 'UNDER_VERIFICATION') {
+    await notifyPaymentVerificationRequired({ id: order.id, number: order.number });
+  }
+  if (paymentChanged && (effectivePayment === 'FAILED' || effectivePayment === 'REJECTED') && !cancelledNow) {
+    await notifyOrderRequiresAttention(
+      { id: order.id, number: order.number },
+      effectivePayment === 'FAILED' ? 'فشل تأكيد الدفع — راجع الطلب.' : 'تم رفض الدفع — راجع الطلب.',
+    );
+  }
+  if (returnedNow) {
+    await notifyOrderRequiresAttention(
+      { id: order.id, number: order.number },
+      'تم تسجيل الطلب كمرتجع — راجع المخزون والتسوية.',
+    );
   }
   if (effectivePayment === 'PAID' && order.status === 'AWAITING_PAYMENT') {
     // Payment verification may also trigger an event on the order timeline.
@@ -328,11 +367,15 @@ export async function recordInventoryAdjustment(input: {
   if (!Number.isFinite(input.newStock) || input.newStock < 0 || input.newStock > 99999) {
     throw new OrderServiceError('قيمة المخزون غير صالحة');
   }
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const variant = await tx.sizeStock.findUnique({
       where: { productId_size: { productId: input.productId, size: input.size } },
     });
     if (!variant) throw new OrderServiceError('المقاس غير موجود', 404);
+    const product = await tx.product.findUnique({
+      where: { id: input.productId },
+      select: { name: true, lowStockLimit: true },
+    });
     const next = Math.floor(input.newStock);
     const previousQty = variant.stock;
     const delta = next - previousQty;
@@ -352,10 +395,18 @@ export async function recordInventoryAdjustment(input: {
         },
       });
     }
-    if (next <= 3) {
-      const product = await tx.product.findUnique({ where: { id: input.productId }, select: { name: true } });
-      if (product) void notifyLowStock(input.productId, product.name, input.size, next);
-    }
-    return updated;
+    return {
+      updated,
+      next,
+      delta,
+      productName: product?.name || '',
+      lowStockLimit: product?.lowStockLimit ?? 3,
+    };
   });
+
+  const threshold = Math.max(0, Math.min(999, Math.floor(Number(result.lowStockLimit ?? 3))));
+  if (result.delta !== 0 && result.productName && result.next <= threshold) {
+    await notifyLowStock(input.productId, result.productName, input.size, result.next);
+  }
+  return result.updated;
 }

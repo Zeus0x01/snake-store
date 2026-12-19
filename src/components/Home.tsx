@@ -70,6 +70,7 @@ export default function Home({
   headerNav,
   footerNav,
   settings,
+  preview = false,
 }: {
   products: PublicProduct[];
   sections?: { id: string; key: string; type: string; name: string; position: number; content: Record<string, unknown> }[];
@@ -79,6 +80,7 @@ export default function Home({
   headerNav?: HeaderNavItem[];
   footerNav?: { label: string; href: string }[];
   settings?: HeaderSettings;
+  preview?: boolean;
 }) {
   const burgundySingle = products.find((p) => p.id === 'single-zip-hoodie');
   const fallbackHeroImage =
@@ -114,20 +116,28 @@ export default function Home({
     const heroProduct = products.find((p) => p.id === str(c.heroProductId)) || products[0];
     const customImage = str(c.heroImage).trim();
     const heroImage = customImage || fallbackHeroImage;
+    const mobileHeroImage = str(c.mobileHeroImage).trim();
+    const mobileHeroSrc = mobileHeroImage
+      ? imageSrcSet(mobileHeroImage) || sizedImage(mobileHeroImage, 800)
+      : '';
+    const description = str(c.description).trim();
     const titleLines = strArr(c.titleLines, ['SNAKE', 'FORM AND', 'FUNCTION.']);
     const count = String(products.length).padStart(2, '0');
 
     return (
       <section className="home-hero" aria-labelledby="home-hero-title" key={section.id || idx}>
         <div className="home-hero-media" aria-hidden="true">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={sizedImage(heroImage, 1200)}
-            srcSet={imageSrcSet(heroImage)}
-            sizes="(max-width: 960px) 100vw, 51vw"
-            alt=""
-            fetchPriority="high"
-          />
+          <picture>
+            {mobileHeroSrc ? <source media="(max-width: 760px)" srcSet={mobileHeroSrc} /> : null}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={sizedImage(heroImage, 1200)}
+              srcSet={imageSrcSet(heroImage)}
+              sizes="(max-width: 960px) 100vw, 51vw"
+              alt=""
+              fetchPriority="high"
+            />
+          </picture>
         </div>
 
         <div className="home-hero-copy">
@@ -143,6 +153,12 @@ export default function Home({
               </span>
             ))}
           </h1>
+
+          {description ? (
+            <p className="home-hero-desc" dir="auto">
+              {description}
+            </p>
+          ) : null}
 
           <div className="home-hero-actions">
             <Link className="home-btn home-btn--solid" href={str(c.ctaHref, '/shop') || '/shop'}>
@@ -345,6 +361,12 @@ export default function Home({
 
   return (
     <div className="home">
+      {preview ? (
+        <div className="snake-preview-banner" data-preview-banner role="status">
+          <span>وضع المعاينة: تشاهد المسودة غير المنشورة بصفتك مسؤولًا. الزوار يرون المحتوى المنشور فقط.</span>
+          <Link href="/admin/content">رجوع للمحرر</Link>
+        </div>
+      ) : null}
       <StoreHeader overlay initialNav={headerNav} initialSettings={settings} />
 
       <main>

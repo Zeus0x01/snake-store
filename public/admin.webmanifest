@@ -1,15 +1,19 @@
 {
+  "id": "/admin",
   "name": "SNAKE Admin",
   "short_name": "SNAKE Admin",
-  "description": "لوحة تحكم متجر SNAKE",
+  "description": "لوحة تحكم متجر SNAKE — الطلبات والمخزون والمحتوى والإشعارات.",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "/admin",
   "scope": "/admin",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait-primary",
   "background_color": "#151714",
   "theme_color": "#151714",
+  "categories": ["business", "productivity"],
+  "prefer_related_applications": false,
   "icons": [
     {
       "src": "/icons/admin-192.png",
@@ -28,6 +32,36 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "الطلبات",
+      "short_name": "الطلبات",
+      "description": "إدارة الطلبات والدفع والشحن",
+      "url": "/admin/orders",
+      "icons": [{ "src": "/icons/admin-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "الإشعارات",
+      "short_name": "الإشعارات",
+      "description": "مركز الإشعارات وتفضيلات الدفع",
+      "url": "/admin/notifications",
+      "icons": [{ "src": "/icons/admin-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "محتوى الموقع",
+      "short_name": "المحتوى",
+      "description": "تحرير الهيرو والأقسام والإعلان",
+      "url": "/admin/content?section=hero",
+      "icons": [{ "src": "/icons/admin-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "المخزون",
+      "short_name": "المخزون",
+      "description": "متابعة وتعديل مخزون المنتجات",
+      "url": "/admin/inventory",
+      "icons": [{ "src": "/icons/admin-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

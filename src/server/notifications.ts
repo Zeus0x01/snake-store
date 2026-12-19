@@ -1,17 +1,44 @@
 import { generateVAPIDKeys, sendNotification, setVapidDetails } from 'web-push';
+import type { Notification } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { getRawSecret, setRawSecret, getSetting, DEFAULT_NOTIFICATIONS } from '@/server/settings';
+import { sanitizeAdminPushUrl, validatePushSubscription } from '@/lib/push-validation';
+import { PUSH_SOUND_PREF_KEY } from '@/lib/notification-catalog';
+
+export type PushPayloadInput = {
+  title: string;
+  body: string;
+  url?: string;
+  data?: Record<string, string | number | boolean | null>;
+};
 
 export type NotificationInput = {
   type: string;
   category: string;
   title: string;
   body: string;
+  /** Rich authenticated in-app data. Never forwarded to Web Push. */
   data?: Record<string, unknown>;
   relatedOrderId?: string | null;
   relatedProductId?: string | null;
   dedupeKey?: string | null;
   url?: string;
+  /** Safe, customer-data-free payload for OS/browser notifications. */
+  push?: PushPayloadInput;
+};
+
+export type PushDeliveryResult = {
+  attempted: number;
+  delivered: number;
+  failed: number;
+  skipped: number;
+};
+
+export type NotificationDeliveryOptions = {
+  push?: boolean;
+  onlyAdminId?: string;
+  /** Used by caller-scoped test pushes: bypass master switch/preferences but still deliver only to active subscriptions. */
+  force?: boolean;
 };
 
 export async function ensureVapidKeys() {
@@ -33,91 +60,242 @@ export async function ensureVapidKeys() {
   };
 }
 
-async function deliverPush(notification: { id: string; title: string; body: string; data: unknown; relatedOrderId: string | null }) {
+function safePushBody(body: string) {
+  const clean = String(body || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+  return clean.slice(0, 220) || 'لديك تحديث جديد في لوحة SNAKE.';
+}
+
+function safePushTitle(title: string) {
+  const clean = String(title || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+  return clean.slice(0, 90) || 'SNAKE Admin';
+}
+
+async function deliverPush(
+  notification: Pick<Notification, 'id' | 'type' | 'relatedOrderId'>,
+  push: PushPayloadInput,
+  options?: NotificationDeliveryOptions,
+): Promise<PushDeliveryResult> {
+  const result: PushDeliveryResult = { attempted: 0, delivered: 0, failed: 0, skipped: 0 };
   try {
+    const force = Boolean(options?.force);
+    const settings = await getSetting<typeof DEFAULT_NOTIFICATIONS>('notifications');
+    if (!force && !settings.browserPushEnabled) return result;
+
     const keys = await ensureVapidKeys();
     setVapidDetails(keys.subject, keys.publicKey, keys.privateKey);
+
     const subs = await prisma.pushSubscription.findMany({
-      where: { revokedAt: null, admin: { active: true } },
+      where: {
+        revokedAt: null,
+        admin: { active: true },
+        ...(options?.onlyAdminId ? { adminId: options.onlyAdminId } : {}),
+      },
     });
-    if (!subs.length) return;
-    const payload = JSON.stringify({
-      title: notification.title,
-      body: notification.body,
-      url: notification.relatedOrderId ? `/admin/orders/${notification.relatedOrderId}` : '/admin/notifications',
-      notificationId: notification.id,
-      data: notification.data || {},
-    });
-    for (const sub of subs) {
-      try {
-        await sendNotification(
-          { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-          payload,
-          { TTL: 60 * 60 },
-        );
-        await prisma.notificationDelivery.upsert({
-          where: { notificationId_channel_targetKey: { notificationId: notification.id, channel: 'PUSH', targetKey: sub.id } },
-          create: { notificationId: notification.id, channel: 'PUSH', targetKey: sub.id, status: 'SENT', sentAt: new Date(), attempts: 1 },
-          update: { status: 'SENT', sentAt: new Date(), attempts: { increment: 1 }, lastError: null },
-        });
-      } catch (e) {
-        const status = (e as { statusCode?: number })?.statusCode;
-        if (status === 404 || status === 410) {
-          await prisma.pushSubscription.update({ where: { id: sub.id }, data: { revokedAt: new Date() } }).catch(() => undefined);
-        }
-        await prisma.notificationDelivery.upsert({
-          where: { notificationId_channel_targetKey: { notificationId: notification.id, channel: 'PUSH', targetKey: sub.id } },
-          create: {
-            notificationId: notification.id,
+    if (!subs.length) return result;
+
+    const adminIds = [...new Set(subs.map((s) => s.adminId))];
+    const prefs = force
+      ? []
+      : await prisma.notificationPreference.findMany({
+          where: {
+            adminId: { in: adminIds },
             channel: 'PUSH',
-            targetKey: sub.id,
-            status: 'FAILED',
-            attempts: 1,
-            lastError: String((e as Error)?.message || e).slice(0, 500),
+            eventType: { in: [notification.type, PUSH_SOUND_PREF_KEY] },
           },
-          update: {
-            status: 'FAILED',
-            attempts: { increment: 1 },
-            lastError: String((e as Error)?.message || e).slice(0, 500),
-          },
-        }).catch(() => undefined);
-      }
+          select: { adminId: true, eventType: true, enabled: true, sound: true },
+        });
+    const prefByAdmin = new Map<string, { enabled?: boolean; sound?: boolean }>();
+    for (const pref of prefs) {
+      const current = prefByAdmin.get(pref.adminId) || {};
+      if (pref.eventType === PUSH_SOUND_PREF_KEY) current.sound = pref.sound;
+      else current.enabled = pref.enabled;
+      prefByAdmin.set(pref.adminId, current);
     }
+
+    const alreadySent = await prisma.notificationDelivery.findMany({
+      where: {
+        notificationId: notification.id,
+        channel: 'PUSH',
+        status: 'SENT',
+        targetKey: { in: subs.map((s) => s.id) },
+      },
+      select: { targetKey: true },
+    });
+    const sentKeys = new Set(alreadySent.map((d) => d.targetKey));
+
+    const title = safePushTitle(push.title);
+    const body = safePushBody(push.body);
+    const url = sanitizeAdminPushUrl(push.url, notification.relatedOrderId);
+    const baseData = push.data && typeof push.data === 'object' ? push.data : {};
+
+    await Promise.all(
+      subs.map(async (sub) => {
+        if (sentKeys.has(sub.id)) {
+          result.skipped += 1;
+          return;
+        }
+        const valid = validatePushSubscription({
+          endpoint: sub.endpoint,
+          keys: { p256dh: sub.p256dh, auth: sub.auth },
+        });
+        if (!valid.ok) {
+          result.skipped += 1;
+          await prisma.pushSubscription
+            .update({ where: { id: sub.id }, data: { revokedAt: new Date() } })
+            .catch(() => undefined);
+          return;
+        }
+        const pref = prefByAdmin.get(sub.adminId);
+        if (!force && pref?.enabled === false) {
+          result.skipped += 1;
+          return;
+        }
+        const sound = force ? true : pref?.sound !== false;
+        const payload = JSON.stringify({
+          title,
+          body,
+          url,
+          notificationId: notification.id,
+          data: { ...baseData, sound },
+        });
+        if (payload.length > 3800) {
+          result.skipped += 1;
+          return;
+        }
+        result.attempted += 1;
+        try {
+          await sendNotification(
+            {
+              endpoint: valid.subscription.endpoint,
+              keys: { p256dh: valid.subscription.p256dh, auth: valid.subscription.auth },
+            },
+            payload,
+            { TTL: 60 * 60, urgency: 'high' },
+          );
+          await prisma.notificationDelivery.upsert({
+            where: {
+              notificationId_channel_targetKey: {
+                notificationId: notification.id,
+                channel: 'PUSH',
+                targetKey: sub.id,
+              },
+            },
+            create: {
+              notificationId: notification.id,
+              channel: 'PUSH',
+              targetKey: sub.id,
+              status: 'SENT',
+              sentAt: new Date(),
+              attempts: 1,
+            },
+            update: { status: 'SENT', sentAt: new Date(), attempts: { increment: 1 }, lastError: null },
+          });
+          result.delivered += 1;
+        } catch (e) {
+          const status = (e as { statusCode?: number })?.statusCode;
+          if (status === 404 || status === 410) {
+            await prisma.pushSubscription
+              .update({ where: { id: sub.id }, data: { revokedAt: new Date() } })
+              .catch(() => undefined);
+          }
+          await prisma.notificationDelivery
+            .upsert({
+              where: {
+                notificationId_channel_targetKey: {
+                  notificationId: notification.id,
+                  channel: 'PUSH',
+                  targetKey: sub.id,
+                },
+              },
+              create: {
+                notificationId: notification.id,
+                channel: 'PUSH',
+                targetKey: sub.id,
+                status: 'FAILED',
+                attempts: 1,
+                lastError: String((e as Error)?.message || e).slice(0, 500),
+              },
+              update: {
+                status: 'FAILED',
+                attempts: { increment: 1 },
+                lastError: String((e as Error)?.message || e).slice(0, 500),
+              },
+            })
+            .catch(() => undefined);
+          result.failed += 1;
+        }
+      }),
+    );
+    return result;
   } catch (e) {
     console.error('push delivery failed', e);
+    return result;
   }
 }
 
-export async function createNotification(input: NotificationInput, options?: { push?: boolean }) {
+export type CreatedNotification = Notification & { pushResult?: PushDeliveryResult };
+
+export async function createNotification(
+  input: NotificationInput,
+  options?: NotificationDeliveryOptions,
+): Promise<CreatedNotification | null> {
   try {
     if (input.dedupeKey) {
       const existing = await prisma.notification.findUnique({ where: { dedupeKey: input.dedupeKey } });
       if (existing) return existing;
     }
-    const notification = await prisma.notification.create({
-      data: {
-        type: input.type,
-        category: input.category,
-        title: input.title,
-        body: input.body,
-        data: (input.data || undefined) as never,
-        relatedOrderId: input.relatedOrderId || null,
-        relatedProductId: input.relatedProductId || null,
-        dedupeKey: input.dedupeKey || null,
-        deliveries: {
-          create: { channel: 'IN_APP', status: 'SENT', targetKey: 'dashboard', sentAt: new Date(), attempts: 1 },
+    let notification: Notification;
+    try {
+      notification = await prisma.notification.create({
+        data: {
+          type: input.type,
+          category: input.category,
+          title: input.title.slice(0, 200),
+          body: input.body.slice(0, 1000),
+          data: (input.data || undefined) as never,
+          relatedOrderId: input.relatedOrderId || null,
+          relatedProductId: input.relatedProductId || null,
+          dedupeKey: input.dedupeKey || null,
+          deliveries: {
+            create: { channel: 'IN_APP', status: 'SENT', targetKey: 'dashboard', sentAt: new Date(), attempts: 1 },
+          },
         },
-      },
-    });
-    const prefs = await getSetting<typeof DEFAULT_NOTIFICATIONS>('notifications');
-    if (options?.push !== false && prefs.browserPushEnabled) {
-      void deliverPush(notification);
+      });
+    } catch (e) {
+      if (input.dedupeKey) {
+        const existing = await prisma.notification.findUnique({ where: { dedupeKey: input.dedupeKey } });
+        if (existing) return existing;
+      }
+      throw e;
     }
-    return notification;
+
+    let pushResult: PushDeliveryResult | undefined;
+    if (options?.push !== false) {
+      const prefs = await getSetting<typeof DEFAULT_NOTIFICATIONS>('notifications');
+      if (options?.force || prefs.browserPushEnabled) {
+        const pushPayload: PushPayloadInput = input.push || {
+          title: input.title,
+          body: input.body,
+          url: input.url,
+          data: {},
+        };
+        pushResult = await deliverPush(notification, pushPayload, options);
+      }
+    }
+    return pushResult ? { ...notification, pushResult } : notification;
   } catch (e) {
     console.error('notification create failed', e);
     return null;
   }
+}
+
+function orderPush(orderId: string, title: string, body: string): PushPayloadInput {
+  return {
+    title,
+    body,
+    url: `/admin/orders/${encodeURIComponent(orderId)}`,
+    data: { orderId },
+  };
 }
 
 export async function notifyNewOrder(order: { id: string; number: string; total: number; customerName: string; city: string }) {
@@ -129,21 +307,77 @@ export async function notifyNewOrder(order: { id: string; number: string; total:
     data: { orderId: order.id, number: order.number, total: order.total },
     relatedOrderId: order.id,
     dedupeKey: `new-order:${order.id}`,
+    push: orderPush(
+      order.id,
+      `طلب جديد ${order.number}`,
+      `تم إنشاء طلب جديد بقيمة ${order.total} EGP — افتح اللوحة للمراجعة.`,
+    ),
   });
 }
 
-export async function notifyPaymentSubmitted(order: { id: string; number: string }) {
+export async function notifyPaymentSubmitted(
+  order: { id: string; number: string; total?: number },
+  options?: { inAppBody?: string; dedupeKey?: string },
+) {
   return createNotification({
     type: 'PAYMENT_SUBMITTED',
     category: 'payments',
-    title: `دفعة بانتظار المراجعة — ${order.number}`,
-    body: 'تم إرسال بيانات دفع جديدة وتحتاج إلى مراجعة.',
+    title: `إثبات دفع جديد — ${order.number}`,
+    body: options?.inAppBody || 'تم إرسال بيانات دفع جديدة وتحتاج إلى مراجعة.',
+    data: { orderId: order.id, number: order.number },
     relatedOrderId: order.id,
-    dedupeKey: `payment-submitted:${order.id}:${Date.now()}`,
+    dedupeKey: options?.dedupeKey || `payment-submitted:${order.id}:${Date.now()}`,
+    push: orderPush(
+      order.id,
+      `إثبات دفع جديد — ${order.number}`,
+      `تم إرسال إثبات دفع للطلب ${order.number} ويحتاج إلى مراجعة.`,
+    ),
   });
 }
 
-export async function notifyOrderEvent(type: string, title: string, body: string, orderId?: string, dedupeKey?: string) {
+export async function notifyPaymentVerificationRequired(order: { id: string; number: string }) {
+  return createNotification({
+    type: 'PAYMENT_VERIFICATION_REQUIRED',
+    category: 'payments',
+    title: `دفع يحتاج مراجعة — ${order.number}`,
+    body: `الطلب ${order.number} قيد مراجعة الدفع الآن.`,
+    data: { orderId: order.id, number: order.number },
+    relatedOrderId: order.id,
+    dedupeKey: `payment-verification:${order.id}:${Date.now()}`,
+    push: orderPush(
+      order.id,
+      `مراجعة دفع مطلوبة — ${order.number}`,
+      `راجع بيانات الدفع للطلب ${order.number}.`,
+    ),
+  });
+}
+
+export async function notifyOrderRequiresAttention(order: { id: string; number: string }, reason: string) {
+  const safeReason = typeof reason === 'string' && reason.trim() ? reason.trim().slice(0, 180) : 'يتطلب الطلب متابعة.';
+  return createNotification({
+    type: 'ORDER_REQUIRES_ATTENTION',
+    category: 'orders',
+    title: `طلب يحتاج انتباه — ${order.number}`,
+    body: `الطلب ${order.number}: ${safeReason}`,
+    data: { orderId: order.id, number: order.number },
+    relatedOrderId: order.id,
+    dedupeKey: `order-attention:${order.id}:${Date.now()}`,
+    push: orderPush(
+      order.id,
+      `طلب يحتاج انتباه — ${order.number}`,
+      `الطلب ${order.number}: ${safeReason}`,
+    ),
+  });
+}
+
+export async function notifyOrderEvent(
+  type: string,
+  title: string,
+  body: string,
+  orderId?: string,
+  dedupeKey?: string,
+  push?: PushPayloadInput,
+) {
   return createNotification({
     type,
     category: 'orders',
@@ -151,16 +385,60 @@ export async function notifyOrderEvent(type: string, title: string, body: string
     body,
     relatedOrderId: orderId,
     dedupeKey,
+    push: orderId ? push || orderPush(orderId, title, body) : push,
   });
 }
 
 export async function notifyLowStock(productId: string, name: string, size: string, stock: number) {
+  const out = stock <= 0;
   return createNotification({
-    type: stock <= 0 ? 'OUT_OF_STOCK' : 'LOW_STOCK',
+    type: out ? 'OUT_OF_STOCK' : 'LOW_STOCK',
     category: 'inventory',
-    title: stock <= 0 ? `نفد المخزون — ${name}` : `مخزون منخفض — ${name}`,
-    body: `مقاس ${size}: ${stock <= 0 ? 'نفد المخزون' : `متبقي ${stock} قطعة`}`,
+    title: out ? `نفد المخزون — ${name}` : `مخزون منخفض — ${name}`,
+    body: `مقاس ${size}: ${out ? 'نفد المخزون' : `متبقي ${stock} قطعة`}`,
+    data: { productId, size, stock, productName: name },
     relatedProductId: productId,
-    dedupeKey: `stock:${productId}:${size}:${stock <= 0 ? 'out' : 'low'}:${new Date().toISOString().slice(0, 10)}`,
+    dedupeKey: `stock:${productId}:${size}:${out ? 'out' : 'low'}:${new Date().toISOString().slice(0, 10)}`,
+    push: {
+      title: out ? `نفد المخزون — ${name}` : `مخزون منخفض — ${name}`,
+      body: `مقاس ${size}: ${out ? 'نفد المخزون' : `متبقي ${stock} قطعة`}`,
+      url: `/admin/products?q=${encodeURIComponent(productId)}`,
+      data: { productId },
+    },
   });
+}
+
+/** Notify low/out-of-stock variants after stock-consuming operations (e.g. order creation). */
+export async function notifyStockLevelsForProducts(productIds: string[]) {
+  const ids = [...new Set(productIds.filter(Boolean))];
+  if (!ids.length) return;
+  try {
+    const products = await prisma.product.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, name: true, lowStockLimit: true, sizes: { where: { active: true }, select: { size: true, stock: true } } },
+    });
+    for (const product of products) {
+      const threshold = Math.max(0, Math.min(999, Math.floor(Number(product.lowStockLimit ?? 3))));
+      for (const variant of product.sizes) {
+        if (variant.stock <= threshold) {
+          await notifyLowStock(product.id, product.name, variant.size, variant.stock);
+        }
+      }
+    }
+  } catch (e) {
+    console.error('stock threshold notify failed', e);
+  }
+}
+
+export async function revokePushSubscriptionsForAdmin(adminId: string) {
+  const result = await prisma.pushSubscription.updateMany({
+    where: { adminId, revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
+  return result.count;
+}
+
+export async function hasActivePushSubscriptions() {
+  const count = await prisma.pushSubscription.count({ where: { revokedAt: null, admin: { active: true } } });
+  return count > 0;
 }

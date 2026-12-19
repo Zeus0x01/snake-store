@@ -1,11 +1,12 @@
 import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
-import { createNotification } from '@/server/notifications';
+import { notifyPaymentSubmitted } from '@/server/notifications';
+import { rateLimit, requestIpHash, tooManyRequests } from '@/lib/rate-limit';
+import { ALLOWED_IMAGE_MIMES, sanitizeUploadFilename, validateImageBuffer } from '@/lib/image-validation';
 
 export const dynamic = 'force-dynamic';
 
-const ALLOWED = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const MAX_BYTES = 3 * 1024 * 1024;
 
 function tokenMatches(expected: string | null, provided: string) {
@@ -19,6 +20,9 @@ function tokenMatches(expected: string | null, provided: string) {
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
+    const limited = await rateLimit(`payment-proof:${requestIpHash(request)}`, 20, 15 * 60);
+    if (!limited.allowed) return tooManyRequests(limited.resetAt);
+
     const { id } = await context.params;
     const contentType = request.headers.get('content-type') || '';
 
@@ -46,6 +50,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (!order || !tokenMatches(order.accessToken, token)) {
       return NextResponse.json({ ok: false, error: 'الطلب غير موجود أو انتهت صلاحية الرابط' }, { status: 404 });
     }
+    const orderLimited = await rateLimit(`payment-proof-order:${order.id}`, 10, 30 * 60);
+    if (!orderLimited.allowed) return tooManyRequests(orderLimited.resetAt);
+
     if (order.paymentMethod !== 'INSTAPAY') {
       return NextResponse.json({ ok: false, error: 'هذا الطلب لا يتطلب إثبات تحويل InstaPay' }, { status: 400 });
     }
@@ -64,20 +71,25 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
     let proofMediaId: string | null = null;
     if (file) {
-      if (!ALLOWED.includes(file.type)) {
-        return NextResponse.json({ ok: false, error: 'صيغة الصورة غير مدعومة (JPG / PNG / WEBP / GIF فقط)' }, { status: 400 });
-      }
       if (file.size > MAX_BYTES) {
         return NextResponse.json({ ok: false, error: 'حجم صورة الإثبات أكبر من 3MB — يرجى ضغطها أولًا' }, { status: 400 });
       }
+      const declared = String(file.type || '').toLowerCase();
+      if (declared && !(ALLOWED_IMAGE_MIMES as readonly string[]).includes(declared)) {
+        return NextResponse.json({ ok: false, error: 'صيغة الصورة غير مدعومة (JPG / PNG / WEBP / GIF فقط)' }, { status: 400 });
+      }
       const buffer = Buffer.from(await file.arrayBuffer());
-      const dataUrl = `data:${file.type};base64,${buffer.toString('base64')}`;
+      const validation = validateImageBuffer(buffer, declared || null, { maxBytes: MAX_BYTES });
+      if (!validation.ok) {
+        return NextResponse.json({ ok: false, error: validation.error }, { status: 400 });
+      }
+      const dataUrl = `data:${validation.mime};base64,${buffer.toString('base64')}`;
       const asset = await prisma.mediaAsset.create({
         data: {
           url: dataUrl,
-          filename: String(file.name || 'instapay-proof').slice(0, 200),
-          mimeType: file.type,
-          sizeBytes: file.size,
+          filename: sanitizeUploadFilename(file.name, 'instapay-proof'),
+          mimeType: validation.mime,
+          sizeBytes: validation.sizeBytes,
           folder: 'payment-proofs',
           alt: `إثبات دفع ${order.number}`,
         },
@@ -115,15 +127,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       return submission;
     });
 
-    await createNotification({
-      type: 'PAYMENT_SUBMITTED',
-      category: 'payments',
-      title: `إثبات دفع جديد — ${order.number}`,
-      body: `أرسل العميل ${order.customerName} بيانات تحويل InstaPay بمبلغ ${order.total} EGP — مرجع: ${reference.slice(0, 60)}`,
-      relatedOrderId: order.id,
-      dedupeKey: `payment-submitted:${result.id}`,
-      data: { submissionId: result.id, reference: reference.slice(0, 80) },
-    });
+    await notifyPaymentSubmitted(
+      { id: order.id, number: order.number, total: order.total },
+      {
+        inAppBody: `أرسل العميل ${order.customerName} بيانات تحويل InstaPay بمبلغ ${order.total} EGP — مرجع: ${reference.slice(0, 60)}`,
+        dedupeKey: `payment-submitted:${result.id}`,
+      },
+    );
 
     return NextResponse.json({ ok: true, submissionId: result.id, paymentStatus: 'PAYMENT_SUBMITTED' });
   } catch (e) {

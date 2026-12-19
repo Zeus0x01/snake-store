@@ -25,6 +25,7 @@ export async function GET(request: Request) {
   const q = (url.searchParams.get('q') || '').trim();
   const status = (url.searchParams.get('status') || '').trim().toUpperCase();
   const paymentStatus = (url.searchParams.get('paymentStatus') || '').trim().toUpperCase();
+  const paymentReview = url.searchParams.get('paymentReview') === '1';
   const fulfillmentStatus = (url.searchParams.get('fulfillmentStatus') || '').trim().toUpperCase();
   const paymentMethod = (url.searchParams.get('paymentMethod') || '').trim().toUpperCase();
   const from = url.searchParams.get('from');
@@ -39,6 +40,7 @@ export async function GET(request: Request) {
   const where: Record<string, unknown> = {};
   if (status && status !== 'ALL') where.status = status;
   if (paymentStatus && paymentStatus !== 'ALL') where.paymentStatus = paymentStatus;
+  else if (paymentReview) where.paymentStatus = { in: ['PAYMENT_SUBMITTED', 'UNDER_VERIFICATION'] };
   if (fulfillmentStatus && fulfillmentStatus !== 'ALL') where.fulfillmentStatus = fulfillmentStatus;
   if (paymentMethod && paymentMethod !== 'ALL') where.paymentMethod = paymentMethod;
   if (customerId) where.customerId = customerId;

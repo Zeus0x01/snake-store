@@ -4,7 +4,17 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { adminFetch, useAdminToast, timeAgo, fmtDateTime } from '@/components/admin/AdminUI';
-import { enablePushNotifications, pushSupported, sendTestPush } from '@/lib/push-client';
+import {
+  disablePushNotifications,
+  enablePushNotifications,
+  hasPushSubscription,
+  pushSupported,
+  sendTestPush,
+} from '@/lib/push-client';
+import {
+  NOTIFICATION_CATEGORY_LABELS,
+  type NotificationEventOption,
+} from '@/lib/notification-catalog';
 
 type Notif = {
   id: string;
@@ -18,6 +28,8 @@ type Notif = {
   read: boolean;
 };
 
+type PrefEvent = NotificationEventOption & { enabled: boolean };
+
 export default function NotificationsClient() {
   const toast = useAdminToast();
   const router = useRouter();
@@ -27,33 +39,79 @@ export default function NotificationsClient() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
   const [supported, setSupported] = useState(true);
+  const [pushActive, setPushActive] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
+  const [prefEvents, setPrefEvents] = useState<PrefEvent[]>([]);
+  const [prefsLoading, setPrefsLoading] = useState(true);
 
   const load = useCallback(async () => {
     setLoading(true);
-    const res = await adminFetch<{ notifications?: Notif[]; unread?: number }>('/api/admin/notifications?limit=100');
+    const [res, prefRes, active] = await Promise.all([
+      adminFetch<{ notifications?: Notif[]; unread?: number }>('/api/admin/notifications?limit=100'),
+      adminFetch<{ events?: PrefEvent[]; soundEnabled?: boolean }>('/api/admin/notifications/preferences'),
+      hasPushSubscription(),
+    ]);
     if (res.ok) {
       setNotifs(res.data.notifications || []);
       setUnread(res.data.unread || 0);
-    } else toast(res.data.error || 'تعذّر تحميل الإشعارات', true);
+    } else {
+      toast(res.data.error || 'تعذّر تحميل الإشعارات', true);
+    }
+    if (prefRes.ok) {
+      setPrefEvents(prefRes.data.events || []);
+      const sound = prefRes.data.soundEnabled !== false;
+      setSoundOn(sound);
+      try {
+        window.localStorage.setItem('snake-notif-sound', sound ? 'on' : 'off');
+      } catch {}
+    }
+    setPushActive(active);
+    setPrefsLoading(false);
     setLoading(false);
   }, [toast]);
 
   useEffect(() => {
     void load();
     setSupported(pushSupported());
-    try {
-      setSoundOn(window.localStorage.getItem('snake-notif-sound') !== 'off');
-    } catch {}
   }, [load]);
 
-  function toggleSound() {
+  async function toggleSound() {
     const next = !soundOn;
+    setBusy('sound');
     setSoundOn(next);
     try {
       window.localStorage.setItem('snake-notif-sound', next ? 'on' : 'off');
     } catch {}
-    toast(next ? 'تم تفعيل صوت التنبيهات' : 'تم كتم صوت التنبيهات');
+    const res = await adminFetch('/api/admin/notifications/preferences', {
+      method: 'PATCH',
+      json: { eventType: '_SOUND', sound: next },
+    });
+    setBusy('');
+    if (!res.ok) {
+      setSoundOn(!next);
+      try {
+        window.localStorage.setItem('snake-notif-sound', !next ? 'on' : 'off');
+      } catch {}
+      toast(res.data.error || 'تعذّر تحديث تفضيل الصوت', true);
+      return;
+    }
+    toast(next ? 'تم تفعيل صوت الإشعارات لحسابك' : 'تم كتم صوت الإشعارات لحسابك');
+  }
+
+  async function toggleEvent(type: string, enabled: boolean, label: string) {
+    setBusy(`pref:${type}`);
+    setPrefEvents((list) => list.map((e) => (e.type === type ? { ...e, enabled } : e)));
+    const res = await adminFetch('/api/admin/notifications/preferences', {
+      method: 'PATCH',
+      json: { eventType: type, enabled },
+    });
+    setBusy('');
+    if (!res.ok) {
+      setPrefEvents((list) => list.map((e) => (e.type === type ? { ...e, enabled: !enabled } : e)));
+      toast(res.data.error || 'تعذّر تحديث التفضيلات', true);
+      return;
+    }
+    toast(enabled ? `تم تفعيل إشعار «${label}» لحسابك` : `تم كتم إشعار «${label}» على أجهزتك`);
   }
 
   async function markRead(ids: string[]) {
@@ -88,18 +146,10 @@ export default function NotificationsClient() {
 
   async function disablePush() {
     setBusy('disable');
-    try {
-      const reg = await navigator.serviceWorker?.ready;
-      const sub = await reg?.pushManager.getSubscription();
-      if (sub) {
-        await adminFetch('/api/admin/push', { method: 'POST', json: { action: 'unsubscribe', endpoint: sub.endpoint } });
-        await sub.unsubscribe().catch(() => undefined);
-      } else {
-        await adminFetch('/api/admin/push', { method: 'DELETE' });
-      }
-    } catch {}
+    const res = await disablePushNotifications();
     setBusy('');
-    toast('تم إلغاء اشتراك إشعارات المتصفح');
+    toast(res.message, !res.ok);
+    if (res.ok) void load();
   }
 
   async function testPush() {
@@ -128,19 +178,80 @@ export default function NotificationsClient() {
       <div className="ad-card" style={{ marginBottom: 14 }}>
         <div className="ad-card-head">
           <div><h2>إشعارات المتصفح (Web Push)</h2><p>تعمل على الكمبيوتر والموبايل بعد تثبيت لوحة الإدارة كتطبيق PWA.</p></div>
-          <span className={`ad-badge ${supported ? 'ad-badge--green' : 'ad-badge--red'}`}>{supported ? 'مدعوم على هذا المتصفح' : 'غير مدعوم'}</span>
+          <span className={`ad-badge ${!supported ? 'ad-badge--red' : pushActive ? 'ad-badge--green' : 'ad-badge--amber'}`}>
+            {!supported ? 'غير مدعوم' : pushActive ? 'الاشتراك مفعّل على هذا الجهاز' : 'غير مفعّل على هذا الجهاز'}
+          </span>
         </div>
-        <div className="ad-card-body ad-row">
-          <button type="button" className="ad-btn ad-btn--dark" onClick={enablePush} disabled={!supported || Boolean(busy)}>
+        <div className="ad-card-body ad-push-actions">
+          <button type="button" className="ad-btn ad-btn--dark" data-push-action="enable" onClick={enablePush} disabled={!supported || Boolean(busy)}>
             {busy === 'enable' ? 'جاري التفعيل…' : '🔔 تفعيل الإشعارات على هذا الجهاز'}
           </button>
-          <button type="button" className="ad-btn" onClick={testPush} disabled={!supported || Boolean(busy)}>
+          <button type="button" className="ad-btn" data-push-action="test" onClick={testPush} disabled={!supported || Boolean(busy) || !pushActive}>
             {busy === 'test' ? 'جاري الإرسال…' : 'إرسال إشعار تجريبي'}
           </button>
-          <button type="button" className="ad-btn" onClick={disablePush} disabled={Boolean(busy)}>إلغاء الاشتراك</button>
-          <button type="button" className="ad-btn ad-btn--ghost" onClick={toggleSound}>{soundOn ? '🔊 الصوت مفعّل' : '🔇 الصوت مكتوم'}</button>
+          <button type="button" className="ad-btn" data-push-action="disable" onClick={disablePush} disabled={Boolean(busy)}>إلغاء الاشتراك</button>
+          <button type="button" className="ad-btn ad-btn--ghost" onClick={toggleSound} disabled={Boolean(busy)}>
+            {soundOn ? '🔊 الصوت مفعّل' : '🔇 الصوت مكتوم'}
+          </button>
           {typeof Notification !== 'undefined' && (
-            <span className="ad-small ad-muted">حالة الإذن الحالية: {Notification.permission === 'granted' ? 'مسموح' : Notification.permission === 'denied' ? 'مرفوض من المتصفح' : 'لم يُطلب بعد'}</span>
+            <span className="ad-small ad-muted">
+              حالة الإذن: {Notification.permission === 'granted' ? 'مسموح' : Notification.permission === 'denied' ? 'مرفوض من المتصفح' : 'لم يُطلب بعد'}
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="ad-card ad-prefs-card" style={{ marginBottom: 14 }}>
+        <div className="ad-card-head">
+          <div>
+            <h2>تفضيلات الإشعارات لحسابك</h2>
+            <p>اختر الأحداث التي تصلك عبر Web Push. الإشعارات داخل اللوحة تظل محفوظة دائمًا.</p>
+          </div>
+        </div>
+        <div className="ad-card-body ad-card-body--flush">
+          {prefsLoading ? (
+            <div className="ad-empty">جاري تحميل التفضيلات…</div>
+          ) : prefEvents.length === 0 ? (
+            <div className="ad-empty">تعذّر تحميل التفضيلات.</div>
+          ) : (
+            <div className="ad-pref-list">
+              {prefEvents.map((ev) => (
+                <div className="ad-pref-row" key={ev.type}>
+                  <div className="ad-pref-text">
+                    <b>{ev.label}</b>
+                    <span>{ev.description}</span>
+                  </div>
+                  <label className="ad-switch">
+                    <input
+                      type="checkbox"
+                      data-pref={ev.type}
+                      aria-label={`إشعار ${ev.label}`}
+                      checked={ev.enabled}
+                      disabled={busy === `pref:${ev.type}`}
+                      onChange={(e) => void toggleEvent(ev.type, e.target.checked, ev.label)}
+                    />
+                    <span className="ad-switch-slider" aria-hidden="true" />
+                  </label>
+                </div>
+              ))}
+              <div className="ad-pref-row">
+                <div className="ad-pref-text">
+                  <b>صوت الإشعارات</b>
+                  <span>تشغيل صوت/اهتزاز إشعارات Web Push على أجهزتك المسجّلة.</span>
+                </div>
+                <label className="ad-switch">
+                  <input
+                    type="checkbox"
+                    data-pref="_SOUND"
+                    aria-label="صوت الإشعارات"
+                    checked={soundOn}
+                    disabled={busy === 'sound'}
+                    onChange={() => void toggleSound()}
+                  />
+                  <span className="ad-switch-slider" aria-hidden="true" />
+                </label>
+              </div>
+            </div>
           )}
         </div>
       </div>
@@ -163,7 +274,10 @@ export default function NotificationsClient() {
                   <div className="ad-list-main">
                     <b>
                       {!n.read && <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: 'var(--ad-green)', marginLeft: 7 }} />}
-                      {n.title} <span className="ad-badge ad-badge--muted" style={{ marginRight: 6 }}>{n.category}</span>
+                      {n.title}{' '}
+                      <span className="ad-badge ad-badge--muted" style={{ marginRight: 6 }}>
+                        {NOTIFICATION_CATEGORY_LABELS[n.category] || n.category}
+                      </span>
                     </b>
                     <p>{n.body}</p>
                   </div>

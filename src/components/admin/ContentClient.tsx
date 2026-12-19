@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { adminFetch, useAdminToast, Modal, fmtDateTime } from '@/components/admin/AdminUI';
 
 type Section = {
@@ -31,6 +31,21 @@ type Template = { key: string; name: string; subject: string | null; body: strin
 type MediaAsset = { id: string; url: string; filename: string; mimeType: string; sizeBytes: number | null; folder: string | null; alt: string | null; createdAt: string };
 type ProductOpt = { id: string; name: string };
 type Tab = 'home' | 'pages' | 'nav' | 'media' | 'templates';
+type AnnouncementState = {
+  publishedEnabled: boolean;
+  publishedText: string;
+  draftEnabled: boolean;
+  draftText: string;
+  hasDraftFields: boolean;
+  hasUnpublishedDraft: boolean;
+};
+type ConfirmState = {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  danger?: boolean;
+  run: () => Promise<void>;
+};
 
 const TYPE_LABELS: Record<string, string> = {
   hero: 'هيرو',
@@ -47,26 +62,102 @@ function linesToArr(s: string) {
   return s.split('\n').map((x) => x.trim()).filter(Boolean);
 }
 
-function TextField({ label, value, onChange, placeholder, ltr }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; ltr?: boolean }) {
+function TextField({ label, value, onChange, placeholder, ltr, field }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; ltr?: boolean; field?: string }) {
   return (
     <label className="ad-field">
       <span>{label}</span>
-      <input className={`ad-input${ltr ? ' ad-input-ltr' : ''}`} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
+      <input className={`ad-input${ltr ? ' ad-input-ltr' : ''}`} data-field={field} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
     </label>
   );
 }
 
-function LinesField({ label, value, onChange, rows = 3, hint }: { label: string; value: string; onChange: (v: string) => void; rows?: number; hint?: string }) {
+function LinesField({ label, value, onChange, rows = 3, hint, field }: { label: string; value: string; onChange: (v: string) => void; rows?: number; hint?: string; field?: string }) {
   return (
     <label className="ad-field">
       <span>{label}</span>
-      <textarea className="ad-textarea ad-input-ltr" rows={rows} style={{ minHeight: rows * 30 }} value={value} onChange={(e) => onChange(e.target.value)} />
+      <textarea className="ad-textarea ad-input-ltr" data-field={field} rows={rows} style={{ minHeight: rows * 30 }} value={value} onChange={(e) => onChange(e.target.value)} />
       {hint && <small>{hint}</small>}
     </label>
   );
 }
 
-function SectionEditor({ section, products, onChange }: { section: Section; products: ProductOpt[]; onChange: (content: Record<string, unknown>) => void }) {
+function ImageField({
+  label,
+  value,
+  onChange,
+  canMedia,
+  onUploadImage,
+  hint,
+  field,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  canMedia?: boolean;
+  onUploadImage?: (file: File) => Promise<string | null>;
+  hint?: string;
+  field?: string;
+}) {
+  const [uploading, setUploading] = useState(false);
+  async function handleFile(file?: File) {
+    if (!file || !onUploadImage) return;
+    setUploading(true);
+    const url = await onUploadImage(file);
+    setUploading(false);
+    if (url) onChange(url);
+  }
+  return (
+    <div className="ad-field ad-image-field">
+      <span>{label}</span>
+      <div className="ad-image-field-row">
+        <input
+          className="ad-input ad-input-ltr ad-input--grow"
+          data-field={field}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="/img/... أو https://... أو ارفع صورة"
+        />
+        {canMedia && onUploadImage && (
+          <label className={`ad-btn ad-btn--sm ad-upload-inline${uploading ? ' is-busy' : ''}`}>
+            {uploading ? 'جاري الرفع…' : 'رفع صورة'}
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              disabled={uploading}
+              data-upload-target={label}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) void handleFile(file);
+              }}
+            />
+          </label>
+        )}
+      </div>
+      {value ? (
+        <div className="ad-image-field-preview">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={value} alt="" />
+        </div>
+      ) : null}
+      {hint && <small>{hint}</small>}
+    </div>
+  );
+}
+
+function SectionEditor({
+  section,
+  products,
+  onChange,
+  canMedia,
+  onUploadImage,
+}: {
+  section: Section;
+  products: ProductOpt[];
+  onChange: (content: Record<string, unknown>) => void;
+  canMedia?: boolean;
+  onUploadImage?: (file: File) => Promise<string | null>;
+}) {
   const c = section.draftContent || {};
   const set = (key: string, value: unknown) => onChange({ ...c, [key]: value });
   const str = (key: string) => String(c[key] ?? '');
@@ -78,10 +169,22 @@ function SectionEditor({ section, products, onChange }: { section: Section; prod
           <TextField label="نص أعلى اليسار" value={str('kickerLeft')} onChange={(v) => set('kickerLeft', v)} />
           <TextField label="نص أعلى اليمين" value={str('kickerRight')} onChange={(v) => set('kickerRight', v)} />
         </div>
-        <LinesField label="العنوان الرئيسي (كل سطر يظهر كسطر منفصل)" value={Array.isArray(c.titleLines) ? (c.titleLines as string[]).join('\n') : str('titleLines')} onChange={(v) => set('titleLines', linesToArr(v))} hint="مثال: SNAKE / FORM AND / FUNCTION." />
+        <LinesField label="العنوان الرئيسي (كل سطر يظهر كسطر منفصل)" field="hero-title" value={Array.isArray(c.titleLines) ? (c.titleLines as string[]).join('\n') : str('titleLines')} onChange={(v) => set('titleLines', linesToArr(v))} hint="مثال: SNAKE / FORM AND / FUNCTION." />
+        <label className="ad-field">
+          <span>وصف الهيرو (Hero Description)</span>
+          <textarea
+            className="ad-textarea"
+            data-field="hero-description"
+            value={str('description')}
+            onChange={(e) => set('description', e.target.value)}
+            placeholder="وصف قصير يظهر أسفل عنوان الهيرو..."
+            style={{ minHeight: 84 }}
+          />
+          <small>اتركه فارغًا إذا لم ترغب في إظهار وصف تحت العنوان.</small>
+        </label>
         <div className="ad-form-grid">
-          <TextField label="نص زر الدعوة" value={str('ctaLabel')} onChange={(v) => set('ctaLabel', v)} />
-          <TextField label="رابط الزر" value={str('ctaHref')} onChange={(v) => set('ctaHref', v)} ltr />
+          <TextField label="نص زر الدعوة (CTA)" field="hero-cta-label" value={str('ctaLabel')} onChange={(v) => set('ctaLabel', v)} />
+          <TextField label="رابط الزر (CTA URL)" field="hero-cta-href" value={str('ctaHref')} onChange={(v) => set('ctaHref', v)} ltr />
           <label className="ad-field">
             <span>المنتج المعروض في الخلفية (اختياري)</span>
             <select className="ad-select" value={str('heroProductId')} onChange={(e) => set('heroProductId', e.target.value)}>
@@ -89,10 +192,27 @@ function SectionEditor({ section, products, onChange }: { section: Section; prod
               {products.map((p) => (<option key={p.id} value={p.id}>{p.name}</option>))}
             </select>
           </label>
-          <TextField label="صورة مخصصة للهيرو (رابط أو /img/...)" value={str('heroImage')} onChange={(v) => set('heroImage', v)} ltr />
           <TextField label="نص أسفل الهيرو (Scroll)" value={str('footerText')} onChange={(v) => set('footerText', v)} ltr />
-          <div className="ad-field"><span>خيارات</span><label className="ad-check" style={{ minHeight: 36 }}><input type="checkbox" checked={c.showCount !== false} onChange={(e) => set('showCount', e.target.checked)} /> إظهار شريط عدد المنتجات</label></div>
         </div>
+        <ImageField
+          label="صورة الهيرو — سطح المكتب"
+          field="hero-image"
+          value={str('heroImage')}
+          onChange={(v) => set('heroImage', v)}
+          canMedia={canMedia}
+          onUploadImage={onUploadImage}
+          hint="اختياري — إن تُركت فارغة تُستخدم صورة المنتج المختار أو أول صورة. يُقبل /img/... أو https:// أو رفع صورة."
+        />
+        <ImageField
+          label="صورة الهيرو — الموبايل (Mobile Hero Image)"
+          field="mobile-hero-image"
+          value={str('mobileHeroImage')}
+          onChange={(v) => set('mobileHeroImage', v)}
+          canMedia={canMedia}
+          onUploadImage={onUploadImage}
+          hint="تظهر على الشاشات الصغيرة (حتى 760px) بدلًا من صورة سطح المكتب."
+        />
+        <div className="ad-field"><span>خيارات</span><label className="ad-check" style={{ minHeight: 36 }}><input type="checkbox" checked={c.showCount !== false} onChange={(e) => set('showCount', e.target.checked)} /> إظهار شريط عدد المنتجات</label></div>
       </div>
     );
   }
@@ -175,7 +295,17 @@ function SectionEditor({ section, products, onChange }: { section: Section; prod
   );
 }
 
-export default function ContentClient({ canEdit, canMedia, products }: { canEdit: boolean; canMedia: boolean; products: ProductOpt[] }) {
+export default function ContentClient({
+  canEdit,
+  canMedia,
+  products,
+  initialSectionKey,
+}: {
+  canEdit: boolean;
+  canMedia: boolean;
+  products: ProductOpt[];
+  initialSectionKey?: string;
+}) {
   const toast = useAdminToast();
   const [tab, setTab] = useState<Tab>('home');
   const [loading, setLoading] = useState(true);
@@ -186,6 +316,15 @@ export default function ContentClient({ canEdit, canMedia, products }: { canEdit
   const [editingSection, setEditingSection] = useState<Section | null>(null);
   const [sectionDraft, setSectionDraft] = useState<Record<string, unknown>>({});
   const [busy, setBusy] = useState(false);
+
+  const [announcement, setAnnouncement] = useState<AnnouncementState | null>(null);
+  const [annDraft, setAnnDraft] = useState({ enabled: false, text: '' });
+  const [annDirty, setAnnDirty] = useState(false);
+  const annDirtyRef = useRef(false);
+  const autoOpenedRef = useRef(false);
+
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmState | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   const [editingPage, setEditingPage] = useState<{ id?: string; slug: string; title: string; draftBody: string; seoTitle: string; seoDescription: string } | null>(null);
   const [pageError, setPageError] = useState('');
@@ -203,7 +342,13 @@ export default function ContentClient({ canEdit, canMedia, products }: { canEdit
 
   const load = useCallback(async () => {
     setLoading(true);
-    const res = await adminFetch<{ sections?: Section[]; pages?: Page[]; nav?: NavItem[]; templates?: Template[] }>('/api/admin/content');
+    const res = await adminFetch<{
+      sections?: Section[];
+      pages?: Page[];
+      nav?: NavItem[];
+      templates?: Template[];
+      announcement?: AnnouncementState;
+    }>('/api/admin/content');
     if (res.ok) {
       setSections(res.data.sections || []);
       setPages(res.data.pages || []);
@@ -215,6 +360,15 @@ export default function ContentClient({ canEdit, canMedia, products }: { canEdit
       });
       setNavDirty(false);
       setTemplates(res.data.templates || []);
+      if (res.data.announcement) {
+        setAnnouncement(res.data.announcement);
+        if (!annDirtyRef.current) {
+          setAnnDraft({
+            enabled: res.data.announcement.draftEnabled,
+            text: res.data.announcement.draftText,
+          });
+        }
+      }
     } else toast(res.data.error || 'تعذّر تحميل المحتوى', true);
     setLoading(false);
   }, [toast]);
@@ -235,6 +389,26 @@ export default function ContentClient({ canEdit, canMedia, products }: { canEdit
     setSectionDraft(JSON.parse(JSON.stringify(s.draftContent || {})));
   }
 
+  useEffect(() => {
+    if (!initialSectionKey || autoOpenedRef.current || loading) return;
+    const target = sections.find((s) => s.key === initialSectionKey);
+    if (target) {
+      autoOpenedRef.current = true;
+      setTab('home');
+      setEditingSection(target);
+      setSectionDraft(JSON.parse(JSON.stringify(target.draftContent || {})));
+    }
+  }, [initialSectionKey, loading, sections]);
+
+  function runConfirmDialog() {
+    if (!confirmDialog) return;
+    setConfirmBusy(true);
+    void confirmDialog.run().finally(() => {
+      setConfirmBusy(false);
+      setConfirmDialog(null);
+    });
+  }
+
   async function saveSection(publish: boolean) {
     if (!editingSection) return;
     setBusy(true);
@@ -247,6 +421,135 @@ export default function ContentClient({ canEdit, canMedia, products }: { canEdit
     toast(publish ? 'تم حفظ القسم ونشره فورًا' : 'تم حفظ مسودة القسم');
     setEditingSection(null);
     void load();
+  }
+
+  function requestPublishSection() {
+    if (!editingSection) return;
+    const prior = editingSection.draftContent || {};
+    const changedKeys = Object.keys(sectionDraft).filter(
+      (key) => JSON.stringify(sectionDraft[key]) !== JSON.stringify(prior[key]),
+    );
+    setConfirmDialog({
+      title: `نشر قسم «${editingSection.name}» الآن؟`,
+      message: changedKeys.length
+        ? `سيظهر المحتوى الجديد فورًا لجميع زوار الموقع. الحقول التي ستتغير: ${changedKeys.join('، ')}.`
+        : 'سيتم نشر المحتوى الحالي للقسم مباشرة للزوار.',
+      confirmLabel: 'نشر الآن',
+      run: async () => {
+        await saveSection(true);
+      },
+    });
+  }
+
+  function requestPublishDraft(s: Section) {
+    setConfirmDialog({
+      title: `نشر مسودة «${s.name}»؟`,
+      message: `سيتم استبدال المحتوى المنشور بمسودة القسم «${s.name}» وسيظهر التغيير فورًا لجميع الزوار.`,
+      confirmLabel: 'نشر المسودة',
+      run: async () => {
+        await quickSection({ action: 'publishSection', id: s.id }, 'تم نشر مسودة القسم');
+      },
+    });
+  }
+
+  function toggleSectionVisibility(s: Section) {
+    setConfirmDialog({
+      title: s.visible ? `إخفاء قسم «${s.name}»؟` : `إظهار قسم «${s.name}»؟`,
+      message: s.visible
+        ? 'سيختفي هذا القسم من الصفحة الرئيسية لجميع الزوار فورًا. يمكنك إعادة إظهاره لاحقًا.'
+        : 'سيظهر القسم بمحتواه المنشور حاليًا في الصفحة الرئيسية للزوار.',
+      confirmLabel: s.visible ? 'إخفاء القسم' : 'إظهار القسم',
+      danger: s.visible,
+      run: async () => {
+        await quickSection(
+          { action: 'saveSection', id: s.id, visible: !s.visible },
+          s.visible ? 'تم إخفاء القسم' : 'تم إظهار القسم',
+        );
+      },
+    });
+  }
+
+  async function moveSection(index: number, dir: -1 | 1) {
+    if (!canEdit) return;
+    const target = index + dir;
+    if (target < 0 || target >= sections.length) return;
+    const arr = [...sections];
+    [arr[index], arr[target]] = [arr[target], arr[index]];
+    const items = arr.map((s, i) => ({ id: s.id, position: i }));
+    const res = await adminFetch('/api/admin/content', {
+      method: 'PATCH',
+      json: { action: 'reorderSections', items },
+    });
+    if (!res.ok) return toast(res.data.error || 'تعذّر تغيير ترتيب الأقسام', true);
+    setSections(arr.map((s, i) => ({ ...s, position: i })));
+    toast('تم تحديث ترتيب الأقسام');
+    void load();
+  }
+
+  async function uploadEditorImage(file: File): Promise<string | null> {
+    const fd = new FormData();
+    fd.set('file', file);
+    fd.set('folder', 'homepage');
+    const res = await adminFetch<{ asset?: { url?: string; id?: string; filename?: string; mimeType?: string; sizeBytes?: number; folder?: string | null; alt?: string | null; createdAt?: string } }>(
+      '/api/admin/media',
+      { method: 'POST', body: fd },
+    );
+    if (!res.ok || !res.data.asset?.url) {
+      toast(res.data.error || 'تعذّر رفع الصورة', true);
+      return null;
+    }
+    toast('تم رفع الصورة — احفظ القسم لتثبيت التغيير');
+    setMediaLoaded(false);
+    return res.data.asset.url;
+  }
+
+  function updateAnnouncementDraft(patch: Partial<{ enabled: boolean; text: string }>) {
+    setAnnDraft((prev) => ({ ...prev, ...patch }));
+    annDirtyRef.current = true;
+    setAnnDirty(true);
+  }
+
+  async function saveAnnouncement(publish: boolean) {
+    if (!canEdit) return;
+    if (annDraft.enabled && !annDraft.text.trim()) {
+      toast('أدخل نص الإعلان قبل تفعيله أو نشره', true);
+      return;
+    }
+    setBusy(true);
+    const res = await adminFetch<{ announcement?: AnnouncementState }>('/api/admin/content', {
+      method: 'PATCH',
+      json: { action: 'saveAnnouncement', draftEnabled: annDraft.enabled, draftText: annDraft.text, publish },
+    });
+    setBusy(false);
+    if (!res.ok) return toast(res.data.error || 'تعذّر حفظ الإعلان', true);
+    annDirtyRef.current = false;
+    setAnnDirty(false);
+    if (res.data.announcement) {
+      setAnnouncement(res.data.announcement);
+      setAnnDraft({
+        enabled: res.data.announcement.draftEnabled,
+        text: res.data.announcement.draftText,
+      });
+    }
+    toast(publish ? 'تم نشر إعلان الصفحة الرئيسية' : 'تم حفظ مسودة الإعلان');
+    void load();
+  }
+
+  function requestPublishAnnouncement() {
+    if (annDraft.enabled && !annDraft.text.trim()) {
+      toast('أدخل نص الإعلان قبل النشر', true);
+      return;
+    }
+    setConfirmDialog({
+      title: 'نشر شريط الإعلان؟',
+      message: annDraft.enabled
+        ? `سيظهر النص التالي أعلى المتجر لجميع الزوار: «${annDraft.text.trim().slice(0, 140)}»`
+        : 'سيتم إيقاف/إخفاء شريط الإعلان من المتجر لجميع الزوار.',
+      confirmLabel: 'نشر الإعلان',
+      run: async () => {
+        await saveAnnouncement(true);
+      },
+    });
   }
 
   async function quickSection(payload: Record<string, unknown>, message: string) {
@@ -290,6 +593,27 @@ export default function ContentClient({ canEdit, canMedia, products }: { canEdit
     toast(publish ? 'تم حفظ الصفحة ونشرها' : 'تم حفظ الصفحة كمسودة');
     setEditingPage(null);
     void load();
+  }
+
+  function requestPublishPage() {
+    if (!editingPage) return;
+    setPageError('');
+    if (editingPage.title.trim().length < 2) {
+      setPageError('عنوان الصفحة قصير جدًا');
+      return;
+    }
+    if (!editingPage.id && !editingPage.slug.trim()) {
+      setPageError('رابط الصفحة (slug) مطلوب للصفحات الجديدة');
+      return;
+    }
+    setConfirmDialog({
+      title: `نشر صفحة «${editingPage.title}»؟`,
+      message: `سيظهر المحتوى المنشور فورًا على /pages/${editingPage.slug || 'slug'} لجميع الزوار.`,
+      confirmLabel: 'نشر الآن',
+      run: async () => {
+        await savePage(true);
+      },
+    });
   }
 
   async function unpublishPage(p: Page) {
@@ -385,6 +709,7 @@ export default function ContentClient({ canEdit, canMedia, products }: { canEdit
           <p>تحكم كامل في الصفحة الرئيسية، الصفحات، قوائم التنقل، مكتبة الصور، وقوالب الرسائل — مع مسودات ونشر.</p>
         </div>
         <div className="ad-actions">
+          <a className="ad-btn ad-btn--dark" data-preview-link href="/?preview=1" target="_blank" rel="noreferrer">معاينة المسودة ↗</a>
           <button type="button" className="ad-btn" onClick={() => void load()} disabled={loading}>⟳ تحديث</button>
           <a className="ad-btn" href="/" target="_blank">معاينة المتجر ↗</a>
         </div>
@@ -402,8 +727,80 @@ export default function ContentClient({ canEdit, canMedia, products }: { canEdit
         <div className="ad-card"><div className="ad-empty">جاري تحميل المحتوى…</div></div>
       ) : tab === 'home' ? (
         <div className="ad-stack">
-          {sections.map((s) => (
-            <div className="ad-card" key={s.id}>
+          <div className="ad-card" data-announcement-editor>
+            <div className="ad-card-head">
+              <div>
+                <h2>
+                  شريط الإعلان (أعلى الموقع){' '}
+                  {announcement?.hasUnpublishedDraft ? (
+                    <span className="ad-badge ad-badge--amber">مسودة غير منشورة</span>
+                  ) : announcement?.publishedEnabled && announcement.publishedText ? (
+                    <span className="ad-badge ad-badge--green">منشور</span>
+                  ) : (
+                    <span className="ad-badge ad-badge--muted">غير مفعّل</span>
+                  )}
+                  {annDirty ? <span className="ad-badge ad-badge--amber">تعديل غير محفوظ</span> : null}
+                </h2>
+                <p>إعلان الصفحة الرئيسية يُدار من هنا بصلاحية المحتوى: احفظ مسودة، عاينها، ثم انشرها بعد التأكيد.</p>
+              </div>
+              {canEdit && (
+                <div className="ad-row">
+                  <button
+                    type="button"
+                    className="ad-btn ad-btn--sm"
+                    data-action="save-announcement"
+                    disabled={busy}
+                    onClick={() => void saveAnnouncement(false)}
+                  >
+                    حفظ كمسودة
+                  </button>
+                  <button
+                    type="button"
+                    className="ad-btn ad-btn--dark ad-btn--sm"
+                    data-action="publish-announcement"
+                    disabled={busy}
+                    onClick={requestPublishAnnouncement}
+                  >
+                    نشر الإعلان
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className="ad-card-body ad-stack">
+              <label className="ad-check" style={{ minHeight: 36 }}>
+                <input
+                  type="checkbox"
+                  data-announcement-enabled
+                  checked={annDraft.enabled}
+                  disabled={!canEdit}
+                  onChange={(e) => updateAnnouncementDraft({ enabled: e.target.checked })}
+                />{' '}
+                إظهار شريط الإعلان أعلى المتجر
+              </label>
+              <label className="ad-field">
+                <span>نص الإعلان (حتى 300 حرف)</span>
+                <textarea
+                  className="ad-textarea"
+                  data-announcement-text
+                  value={annDraft.text}
+                  maxLength={300}
+                  disabled={!canEdit}
+                  onChange={(e) => updateAnnouncementDraft({ text: e.target.value })}
+                  placeholder="مثال: خصم محدود أو موعد إصدار جديد..."
+                  style={{ minHeight: 70 }}
+                />
+              </label>
+              <div className="ad-small ad-muted">
+                المنشور حاليًا للزوار:{' '}
+                {announcement?.publishedEnabled && announcement.publishedText
+                  ? `«${announcement.publishedText}»`
+                  : 'لا يوجد إعلان منشور.'}
+              </div>
+            </div>
+          </div>
+
+          {sections.map((s, index) => (
+            <div className="ad-card" key={s.id} data-section-key={s.key}>
               <div className="ad-card-head">
                 <div>
                   <h2>
@@ -416,25 +813,67 @@ export default function ContentClient({ canEdit, canMedia, products }: { canEdit
                   </p>
                 </div>
                 {canEdit && (
-                  <div className="ad-row">
-                    <button type="button" className="ad-btn ad-btn--sm" onClick={() => quickSection({ action: 'saveSection', id: s.id, visible: !s.visible }, s.visible ? 'تم إخفاء القسم' : 'تم إظهار القسم')}>
+                  <div className="ad-row ad-section-actions">
+                    <button
+                      type="button"
+                      className="ad-btn ad-btn--sm ad-btn--icon"
+                      data-action="move-section-up"
+                      aria-label={`تحريك ${s.name} لأعلى`}
+                      disabled={index === 0}
+                      onClick={() => void moveSection(index, -1)}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      className="ad-btn ad-btn--sm ad-btn--icon"
+                      data-action="move-section-down"
+                      aria-label={`تحريك ${s.name} لأسفل`}
+                      disabled={index === sections.length - 1}
+                      onClick={() => void moveSection(index, 1)}
+                    >
+                      ↓
+                    </button>
+                    <button
+                      type="button"
+                      className="ad-btn ad-btn--sm"
+                      data-action="toggle-section-visibility"
+                      onClick={() => toggleSectionVisibility(s)}
+                    >
                       {s.visible ? 'إخفاء' : 'إظهار'}
                     </button>
                     {isDirty(s) && (
-                      <button type="button" className="ad-btn ad-btn--green ad-btn--sm" onClick={() => quickSection({ action: 'publishSection', id: s.id }, 'تم نشر مسودة القسم')}>
+                      <button
+                        type="button"
+                        className="ad-btn ad-btn--green ad-btn--sm"
+                        data-action="publish-section-draft"
+                        onClick={() => requestPublishDraft(s)}
+                      >
                         نشر المسودة
                       </button>
                     )}
-                    <button type="button" className="ad-btn ad-btn--dark ad-btn--sm" onClick={() => openSection(s)}>تعديل المحتوى</button>
+                    <button
+                      type="button"
+                      className="ad-btn ad-btn--dark ad-btn--sm"
+                      data-action="edit-section"
+                      onClick={() => openSection(s)}
+                    >
+                      تعديل المحتوى
+                    </button>
                   </div>
                 )}
               </div>
               <div className="ad-card-body">
                 <div className="ad-json">{JSON.stringify(s.publishedContent || s.draftContent, null, 2)}</div>
+                {isDirty(s) && (
+                  <div className="ad-alert ad-alert--warn" style={{ marginTop: 10 }}>
+                    توجد تغييرات محفوظة كمسودة غير منشورة — استخدم «معاينة المسودة» لرؤيتها ثم «نشر المسودة» بعد التأكيد.
+                  </div>
+                )}
               </div>
             </div>
           ))}
-          <div className="ad-alert ad-alert--info">أي تعديل يُحفظ كمسودة أولًا ثم يمكنك معاينته من زر «معاينة المتجر» ونشره بزر «نشر المسودة» أو مباشرة عند الحفظ.</div>
+          <div className="ad-alert ad-alert--info">أي تعديل يُحفظ كمسودة أولًا. يمكنك معاينته من زر «معاينة المسودة» (تظهر لك فقط بصفتك مسؤولًا) ثم نشره بعد تأكيد النشر.</div>
         </div>
       ) : tab === 'pages' ? (
         <div className="ad-card">
@@ -446,18 +885,18 @@ export default function ContentClient({ canEdit, canMedia, products }: { canEdit
             {pages.length === 0 ? (
               <div className="ad-empty"><b>لا توجد صفحات</b>أنشئ صفحة «الأسئلة الشائعة» أو «الشحن» أو أي محتوى إضافي.</div>
             ) : (
-              <div className="ad-table-wrap">
-                <table className="ad-table">
+              <div className="ad-table-wrap ad-table-wrap--cards">
+                <table className="ad-table ad-table--cards">
                   <thead><tr><th>العنوان</th><th>الرابط</th><th>الحالة</th><th>آخر نشر</th><th>آخر تحديث</th><th></th></tr></thead>
                   <tbody>
                     {pages.map((p) => (
                       <tr key={p.id}>
-                        <td className="ad-strong">{p.title}{p.seoTitle ? <div className="ad-small ad-muted">{p.seoTitle}</div> : null}</td>
-                        <td><span className="ad-code">/pages/{p.slug}</span></td>
-                        <td><span className={`ad-badge ${p.status === 'PUBLISHED' ? 'ad-badge--green' : 'ad-badge--amber'}`}>{p.status === 'PUBLISHED' ? 'منشورة' : 'مسودة'}</span></td>
-                        <td className="ad-muted">{p.publishedAt ? fmtDateTime(p.publishedAt) : '—'}</td>
-                        <td className="ad-muted">{fmtDateTime(p.updatedAt)}</td>
-                        <td>
+                        <td data-label="العنوان" className="ad-strong">{p.title}{p.seoTitle ? <div className="ad-small ad-muted">{p.seoTitle}</div> : null}</td>
+                        <td data-label="الرابط"><span className="ad-code">/pages/{p.slug}</span></td>
+                        <td data-label="الحالة"><span className={`ad-badge ${p.status === 'PUBLISHED' ? 'ad-badge--green' : 'ad-badge--amber'}`}>{p.status === 'PUBLISHED' ? 'منشورة' : 'مسودة'}</span></td>
+                        <td data-label="آخر نشر" className="ad-muted">{p.publishedAt ? fmtDateTime(p.publishedAt) : '—'}</td>
+                        <td data-label="آخر تحديث" className="ad-muted">{fmtDateTime(p.updatedAt)}</td>
+                        <td data-label="">
                           <div className="ad-row" style={{ gap: 5, flexWrap: 'nowrap' }}>
                             {p.status === 'PUBLISHED' && <a className="ad-btn ad-btn--sm" href={`/pages/${p.slug}`} target="_blank">عرض ↗</a>}
                             {canEdit && <button type="button" className="ad-btn ad-btn--sm" onClick={() => openPage(p)}>تعديل</button>}
@@ -596,12 +1035,18 @@ export default function ContentClient({ canEdit, canMedia, products }: { canEdit
           footer={
             <>
               <button type="button" className="ad-btn" onClick={() => setEditingSection(null)} disabled={busy}>إلغاء</button>
-              <button type="button" className="ad-btn" onClick={() => saveSection(false)} disabled={busy}>{busy ? '…' : 'حفظ كمسودة'}</button>
-              <button type="button" className="ad-btn ad-btn--dark" onClick={() => saveSection(true)} disabled={busy}>{busy ? 'جاري الحفظ…' : 'حفظ ونشر'}</button>
+              <button type="button" className="ad-btn" data-action="save-section-draft" onClick={() => void saveSection(false)} disabled={busy}>{busy ? '…' : 'حفظ كمسودة'}</button>
+              <button type="button" className="ad-btn ad-btn--dark" data-action="request-publish-section" onClick={requestPublishSection} disabled={busy}>{busy ? 'جاري الحفظ…' : 'حفظ ونشر'}</button>
             </>
           }
         >
-          <SectionEditor section={{ ...editingSection, draftContent: sectionDraft }} products={products} onChange={setSectionDraft} />
+          <SectionEditor
+            section={{ ...editingSection, draftContent: sectionDraft }}
+            products={products}
+            onChange={setSectionDraft}
+            canMedia={canMedia}
+            onUploadImage={uploadEditorImage}
+          />
         </Modal>
       )}
 
@@ -613,8 +1058,8 @@ export default function ContentClient({ canEdit, canMedia, products }: { canEdit
           footer={
             <>
               <button type="button" className="ad-btn" onClick={() => setEditingPage(null)} disabled={busy}>إلغاء</button>
-              <button type="button" className="ad-btn" onClick={() => savePage(false)} disabled={busy}>حفظ كمسودة</button>
-              <button type="button" className="ad-btn ad-btn--dark" onClick={() => savePage(true)} disabled={busy}>{busy ? 'جاري الحفظ…' : 'حفظ ونشر'}</button>
+              <button type="button" className="ad-btn" data-action="save-page-draft" onClick={() => void savePage(false)} disabled={busy}>حفظ كمسودة</button>
+              <button type="button" className="ad-btn ad-btn--dark" data-action="request-publish-page" onClick={requestPublishPage} disabled={busy}>{busy ? 'جاري الحفظ…' : 'حفظ ونشر'}</button>
             </>
           }
         >
@@ -656,6 +1101,35 @@ export default function ContentClient({ canEdit, canMedia, products }: { canEdit
             <div className="ad-alert ad-alert--info" style={{ fontSize: 11.5 }}>
               المتغيرات المتاحة: {'{{customerName}} {{orderNumber}} {{total}} {{trackingNumber}} {{city}} {{paymentMethod}}'}
             </div>
+          </div>
+        </Modal>
+      )}
+
+      {confirmDialog && (
+        <Modal
+          title={confirmDialog.title}
+          size="ad-modal--sm"
+          onClose={() => { if (!confirmBusy) setConfirmDialog(null); }}
+          footer={
+            <>
+              <button type="button" className="ad-btn" data-confirm-cancel onClick={() => setConfirmDialog(null)} disabled={confirmBusy}>تراجع</button>
+              <button
+                type="button"
+                className={`ad-btn ${confirmDialog.danger ? 'ad-btn--red' : 'ad-btn--dark'}`}
+                data-confirm-action
+                disabled={confirmBusy}
+                onClick={runConfirmDialog}
+              >
+                {confirmBusy ? 'جاري التنفيذ…' : confirmDialog.confirmLabel}
+              </button>
+            </>
+          }
+        >
+          <div className="ad-stack">
+            <div className={`ad-alert ${confirmDialog.danger ? 'ad-alert--warn' : 'ad-alert--info'}`}>
+              {confirmDialog.message}
+            </div>
+            <div className="ad-small ad-muted">تأكد من مراجعة التغيير قبل المتابعة؛ سيتم تسجيل العملية في سجل النشاط.</div>
           </div>
         </Modal>
       )}

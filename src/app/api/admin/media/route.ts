@@ -1,12 +1,19 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { requireAdminApi } from '@/lib/auth';
-import { requireMutationOrigin } from '@/lib/rate-limit';
+import { rateLimit, requireMutationOrigin, tooManyRequests } from '@/lib/rate-limit';
 import { logActivity } from '@/lib/audit';
+import {
+  ALLOWED_IMAGE_MIMES,
+  isSafeExternalImageUrl,
+  sanitizeUploadFilename,
+  sanitizeUploadFolder,
+  validateImageBuffer,
+  validateImageDataUrl,
+} from '@/lib/image-validation';
 
 export const dynamic = 'force-dynamic';
 
-const ALLOWED = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const MAX_BYTES = 4 * 1024 * 1024;
 
 export async function GET(request: Request) {
@@ -32,6 +39,9 @@ export async function POST(request: Request) {
   const { admin, response } = await requireAdminApi('media.manage');
   if (!admin) return response;
 
+  const limited = await rateLimit(`media:${admin.id}`, 60, 10 * 60);
+  if (!limited.allowed) return tooManyRequests(limited.resetAt);
+
   const contentType = request.headers.get('content-type') || '';
   try {
     if (contentType.includes('multipart/form-data')) {
@@ -40,48 +50,87 @@ export async function POST(request: Request) {
       if (!file || typeof file === 'string') {
         return NextResponse.json({ ok: false, error: 'يرجى اختيار صورة للرفع' }, { status: 400 });
       }
-      if (!ALLOWED.includes(file.type)) {
-        return NextResponse.json({ ok: false, error: 'صيغة الصورة غير مدعومة (JPG / PNG / WEBP / GIF فقط)' }, { status: 400 });
-      }
       if (file.size > MAX_BYTES) {
         return NextResponse.json({ ok: false, error: 'حجم الصورة أكبر من 4MB — اضغطها أولًا' }, { status: 400 });
       }
+      const declared = String(file.type || '').toLowerCase();
+      if (declared && !(ALLOWED_IMAGE_MIMES as readonly string[]).includes(declared)) {
+        return NextResponse.json({ ok: false, error: 'صيغة الصورة غير مدعومة (JPG / PNG / WEBP / GIF فقط)' }, { status: 400 });
+      }
       const buffer = Buffer.from(await file.arrayBuffer());
-      const dataUrl = `data:${file.type};base64,${buffer.toString('base64')}`;
+      const validation = validateImageBuffer(buffer, declared || null, { maxBytes: MAX_BYTES });
+      if (!validation.ok) {
+        return NextResponse.json({ ok: false, error: validation.error }, { status: 400 });
+      }
+      const dataUrl = `data:${validation.mime};base64,${buffer.toString('base64')}`;
       const asset = await prisma.mediaAsset.create({
         data: {
           url: dataUrl,
-          filename: String(form.get('filename') || file.name || 'upload').slice(0, 200),
-          mimeType: file.type,
-          sizeBytes: file.size,
-          folder: String(form.get('folder') || 'uploads').slice(0, 60),
+          filename: sanitizeUploadFilename(form.get('filename') || file.name, 'upload'),
+          mimeType: validation.mime,
+          sizeBytes: validation.sizeBytes,
+          folder: sanitizeUploadFolder(form.get('folder'), 'uploads'),
           alt: String(form.get('alt') || '').slice(0, 300) || null,
           createdBy: admin.id,
         },
       });
-      await logActivity({ adminId: admin.id, action: 'MEDIA_UPLOADED', resourceType: 'MediaAsset', resourceId: asset.id, summary: `رفع صورة ${asset.filename}` });
+      await logActivity({
+        adminId: admin.id,
+        action: 'MEDIA_UPLOADED',
+        resourceType: 'MediaAsset',
+        resourceId: asset.id,
+        summary: `رفع صورة ${asset.filename}`,
+        metadata: { mimeType: validation.mime, width: validation.width, height: validation.height, bytes: validation.sizeBytes },
+      });
       return NextResponse.json({ ok: true, asset }, { status: 201 });
     }
 
     const raw = await request.json().catch(() => null);
     const body = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
     const url = String(body.url || '').trim();
-    if (!url || !(url.startsWith('/img/') || /^https?:\/\//i.test(url) || /^data:image\/(png|jpeg|webp|gif);base64,/i.test(url))) {
+    if (!url || url.length > 6_000_000) {
       return NextResponse.json({ ok: false, error: 'رابط الصورة غير صالح' }, { status: 400 });
     }
-    if (url.length > 6_000_000) return NextResponse.json({ ok: false, error: 'الصورة كبيرة جدًا' }, { status: 400 });
+
+    let mimeType = 'image/*';
+    let sizeBytes = url.length;
+    let imageMeta: { width: number; height: number } | null = null;
+
+    if (url.startsWith('/img/')) {
+      if (url.length > 300 || url.includes('..') || /[\u0000-\u001f<>"'`\\]/.test(url)) {
+        return NextResponse.json({ ok: false, error: 'رابط الصورة غير صالح' }, { status: 400 });
+      }
+    } else if (url.startsWith('data:')) {
+      const validation = validateImageDataUrl(url, { maxBytes: MAX_BYTES });
+      if (!validation.ok) return NextResponse.json({ ok: false, error: validation.error }, { status: 400 });
+      mimeType = validation.mime;
+      sizeBytes = validation.sizeBytes;
+      imageMeta = { width: validation.width, height: validation.height };
+    } else if (isSafeExternalImageUrl(url)) {
+      // Remote URL is stored as a reference only; it is never fetched server-side.
+    } else {
+      return NextResponse.json({ ok: false, error: 'رابط الصورة غير صالح' }, { status: 400 });
+    }
+
     const asset = await prisma.mediaAsset.create({
       data: {
         url,
-        filename: String(body.filename || 'image').slice(0, 200),
-        mimeType: url.startsWith('data:') ? url.slice(5, url.indexOf(';')) : 'image/*',
-        sizeBytes: url.length,
-        folder: String(body.folder || 'library').slice(0, 60),
+        filename: sanitizeUploadFilename(body.filename, 'image'),
+        mimeType,
+        sizeBytes,
+        folder: sanitizeUploadFolder(body.folder, 'library'),
         alt: String(body.alt || '').slice(0, 300) || null,
         createdBy: admin.id,
       },
     });
-    await logActivity({ adminId: admin.id, action: 'MEDIA_ADDED', resourceType: 'MediaAsset', resourceId: asset.id, summary: `إضافة صورة ${asset.filename}` });
+    await logActivity({
+      adminId: admin.id,
+      action: 'MEDIA_ADDED',
+      resourceType: 'MediaAsset',
+      resourceId: asset.id,
+      summary: `إضافة صورة ${asset.filename}`,
+      metadata: { mimeType, bytes: sizeBytes, ...(imageMeta || {}) },
+    });
     return NextResponse.json({ ok: true, asset }, { status: 201 });
   } catch (e) {
     console.error('media upload failed', e);

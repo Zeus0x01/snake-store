@@ -5,6 +5,7 @@ import { requireMutationOrigin } from '@/lib/rate-limit';
 import { isRole, ROLES, roleLabel } from '@/lib/permissions';
 import { hashPassword } from '@/lib/auth';
 import { logActivity } from '@/lib/audit';
+import { revokePushSubscriptionsForAdmin } from '@/server/notifications';
 
 export const dynamic = 'force-dynamic';
 
@@ -68,7 +69,11 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ ok: false, error: 'لا يمكنك تعطيل أو تغيير دور حسابك الحالي' }, { status: 400 });
   }
   const data: Record<string, unknown> = {};
-  if (body.name !== undefined) data.name = String(body.name).trim();
+  if (body.name !== undefined) {
+    const nextName = String(body.name).trim();
+    if (nextName.length < 2) return NextResponse.json({ ok: false, error: 'الاسم قصير جدًا' }, { status: 400 });
+    data.name = nextName;
+  }
   if (body.role !== undefined) {
     const role = String(body.role);
     if (!isRole(role)) return NextResponse.json({ ok: false, error: 'الدور غير صالح' }, { status: 400 });
@@ -80,16 +85,28 @@ export async function PATCH(request: Request) {
     if (pw.length < 8) return NextResponse.json({ ok: false, error: 'كلمة السر 8 أحرف على الأقل' }, { status: 400 });
     data.passwordHash = hashPassword(pw);
   }
+  const removingOwner =
+    user.role === 'OWNER' &&
+    user.active &&
+    (data.active === false || (typeof data.role === 'string' && data.role !== 'OWNER'));
+  if (removingOwner) {
+    const activeOwners = await prisma.adminUser.count({ where: { role: 'OWNER', active: true } });
+    if (activeOwners <= 1) {
+      return NextResponse.json({ ok: false, error: 'لا يمكن تعطيل أو تغيير دور آخر مالك نشط' }, { status: 400 });
+    }
+  }
   const updated = await prisma.adminUser.update({
     where: { id },
     data: data as never,
     select: { id: true, email: true, name: true, role: true, active: true, lastLoginAt: true, createdAt: true },
   });
-  if (data.active === false || data.passwordHash) {
+  const roleChanged = typeof data.role === 'string' && data.role !== user.role;
+  if (data.active === false || data.passwordHash || roleChanged) {
     await prisma.adminSession.updateMany({
       where: { userId: id, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+    await revokePushSubscriptionsForAdmin(id);
   }
   await logActivity({
     adminId: admin.id,

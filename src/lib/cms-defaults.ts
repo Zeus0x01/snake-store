@@ -2,9 +2,11 @@ export type HeroContent = {
   kickerLeft: string;
   kickerRight: string;
   titleLines: string[];
+  description: string;
   ctaLabel: string;
   ctaHref: string;
   heroImage: string;
+  mobileHeroImage: string;
   heroProductId: string;
   showCount: boolean;
   footerText: string;
@@ -53,9 +55,11 @@ export const HOME_SECTION_DEFAULTS: HomeSectionDefault[] = [
       kickerLeft: 'DROP 01 — CAIRO',
       kickerRight: 'EST. 2026',
       titleLines: ['SNAKE', 'FORM AND', 'FUNCTION.'],
+      description: '',
       ctaLabel: 'VIEW COLLECTION',
       ctaHref: '/shop',
       heroImage: '',
+      mobileHeroImage: '',
       heroProductId: '',
       showCount: true,
       footerText: 'SCROLL TO EXPLORE',

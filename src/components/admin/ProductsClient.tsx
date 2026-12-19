@@ -423,8 +423,8 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
           ) : products.length === 0 ? (
             <div className="ad-empty"><b>لا توجد منتجات</b>جرّب مسح الفلاتر أو أضف منتجًا جديدًا.</div>
           ) : (
-            <div className="ad-table-wrap">
-              <table className="ad-table">
+            <div className="ad-table-wrap ad-table-wrap--cards">
+              <table className="ad-table ad-table--cards">
                 <thead>
                   <tr>
                     <th>المنتج</th>
@@ -442,7 +442,7 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
                     const totalStock = p.sizes.reduce((s, x) => s + (x.stock || 0), 0);
                     return (
                       <tr key={p.id}>
-                        <td>
+                        <td data-label="المنتج">
                           <div className="ad-product-cell">
                             {p.image ? (
                               // eslint-disable-next-line @next/next/no-img-element
@@ -456,17 +456,17 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
                             </div>
                           </div>
                         </td>
-                        <td>
+                        <td data-label="الحالة">
                           <span className={`ad-badge ${p.status === 'ACTIVE' ? 'ad-badge--green' : p.status === 'DRAFT' ? 'ad-badge--amber' : 'ad-badge--muted'}`}>
                             {STATUS_LABELS[p.status] || p.status}
                           </span>
                         </td>
-                        <td className="ad-num">
+                        <td data-label="السعر / التكلفة" className="ad-num">
                           <b>{egp(p.price)}</b>
                           {p.compareAtPrice ? <div className="ad-muted" style={{ textDecoration: 'line-through' }}>{egp(p.compareAtPrice)}</div> : null}
                           <div className="ad-muted ad-small">التكلفة: {p.cost != null ? egp(p.cost) : 'غير محددة'}</div>
                         </td>
-                        <td>
+                        <td data-label="المقاسات والمخزون">
                           <div className="ad-row" style={{ gap: 4 }}>
                             {p.sizes.map((s) => (
                               <span
@@ -480,23 +480,23 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
                           </div>
                           <div className="ad-muted ad-small" style={{ marginTop: 3 }}>الإجمالي: {totalStock} قطعة</div>
                         </td>
-                        <td>
+                        <td data-label="الألوان">
                           <div className="ad-row" style={{ gap: 4 }}>
                             {(p.variants.length ? p.variants : [p.color]).map((c, i) => (
                               <span key={`${c}-${i}`} className="ad-color-dot" style={{ background: c }} title={c} />
                             ))}
                           </div>
                         </td>
-                        <td>
+                        <td data-label="المجموعات">
                           {p.collections?.length ? (
                             <div className="ad-row" style={{ gap: 4 }}>
                               {p.collections.map((c) => (<span key={c.id} className="ad-badge ad-badge--muted">{c.name}</span>))}
                             </div>
                           ) : <span className="ad-muted">—</span>}
                         </td>
-                        <td className="ad-muted ad-small" style={{ whiteSpace: 'nowrap' }}>{p.updatedAt ? fmtDateTime(p.updatedAt) : '—'}</td>
+                        <td data-label="آخر تحديث" className="ad-muted ad-small" style={{ whiteSpace: 'nowrap' }}>{p.updatedAt ? fmtDateTime(p.updatedAt) : '—'}</td>
                         {canEdit && (
-                          <td>
+                          <td data-label="">
                             <div className="ad-row" style={{ gap: 5, flexWrap: 'nowrap' }}>
                               <button type="button" className="ad-btn ad-btn--sm" onClick={() => openEdit(p)}>تعديل</button>
                               <button type="button" className="ad-btn ad-btn--red ad-btn--sm" onClick={() => removeProduct(p)}>حذف</button>

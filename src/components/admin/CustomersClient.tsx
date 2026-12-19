@@ -153,8 +153,8 @@ export default function CustomersClient() {
           ) : customers.length === 0 ? (
             <div className="ad-empty"><b>لا يوجد عملاء مطابقون</b>سيُضاف العميل تلقائيًا عند أول طلب.</div>
           ) : (
-            <div className="ad-table-wrap">
-              <table className="ad-table">
+            <div className="ad-table-wrap ad-table-wrap--cards">
+              <table className="ad-table ad-table--cards">
                 <thead>
                   <tr>
                     <th>العميل</th>
@@ -170,22 +170,22 @@ export default function CustomersClient() {
                 <tbody>
                   {customers.map((c) => (
                     <tr key={c.id}>
-                      <td>
+                      <td data-label="العميل">
                         <Link href={`/admin/customers/${c.id}`} className="ad-strong">{c.name}</Link>
                         {c.ordersCount > 1 && <span className="ad-badge ad-badge--green" style={{ marginRight: 6 }}>متكرر</span>}
                         {c.totalSpent >= 3000 && <span className="ad-badge ad-badge--amber" style={{ marginRight: 6 }}>VIP</span>}
                         {c.notesCount > 0 && <div className="ad-small ad-muted">{c.notesCount} ملاحظة داخلية</div>}
                       </td>
-                      <td>
+                      <td data-label="التواصل">
                         <div className="ad-input-ltr" style={{ fontWeight: 600 }}>{c.phone}</div>
                         <div className="ad-small ad-muted ad-input-ltr">{c.email || '—'}</div>
                       </td>
-                      <td>{c.city || '—'}</td>
-                      <td className="ad-num">{c.ordersCount}</td>
-                      <td className="ad-num ad-strong">{egp(c.totalSpent)}</td>
-                      <td className="ad-num">{egp(c.avgOrderValue)}</td>
-                      <td className="ad-muted">{c.lastOrderAt ? fmtDate(c.lastOrderAt) : '—'}</td>
-                      <td><Link href={`/admin/customers/${c.id}`} className="ad-btn ad-btn--sm">الملف</Link></td>
+                      <td data-label="المدينة">{c.city || '—'}</td>
+                      <td data-label="الطلبات" className="ad-num">{c.ordersCount}</td>
+                      <td data-label="إجمالي الإنفاق" className="ad-num ad-strong">{egp(c.totalSpent)}</td>
+                      <td data-label="المتوسط" className="ad-num">{egp(c.avgOrderValue)}</td>
+                      <td data-label="آخر طلب" className="ad-muted">{c.lastOrderAt ? fmtDate(c.lastOrderAt) : '—'}</td>
+                      <td data-label=""><Link href={`/admin/customers/${c.id}`} className="ad-btn ad-btn--sm">الملف</Link></td>
                     </tr>
                   ))}
                 </tbody>

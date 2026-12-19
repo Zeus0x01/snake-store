@@ -124,11 +124,17 @@ export async function requireAdminPage(permission?: Permission) {
 }
 
 export function verifySameOrigin(request: Request) {
+  const site = request.headers.get('sec-fetch-site');
+  if (site === 'cross-site') return false;
   const origin = request.headers.get('origin');
   if (!origin) return true;
   try {
-    const originHost = new URL(origin).host;
-    const host = request.headers.get('x-forwarded-host') || request.headers.get('host') || new URL(request.url).host;
+    const originHost = new URL(origin).host.toLowerCase();
+    const host = (
+      request.headers.get('x-forwarded-host') ||
+      request.headers.get('host') ||
+      new URL(request.url).host
+    ).toLowerCase();
     return originHost === host;
   } catch {
     return false;

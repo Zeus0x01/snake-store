@@ -117,6 +117,12 @@
   background: #101010;
 }
 
+.home-hero-media picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 .home-hero-media img {
   width: 100%;
   height: 100%;
@@ -194,6 +200,15 @@
   font-size: clamp(78px, 10.8vw, 190px);
   line-height: 0.7;
   letter-spacing: -0.075em;
+}
+
+.home-hero-desc {
+  max-width: 44ch;
+  margin: clamp(16px, 2.6vh, 26px) 0 0;
+  color: rgba(255, 255, 255, 0.74);
+  font-size: clamp(13px, 1.15vw, 16px);
+  line-height: 1.8;
+  letter-spacing: 0.01em;
 }
 
 .home-hero-actions {
@@ -859,6 +874,12 @@
     padding: 118px 20px 58px;
   }
 
+  .home-hero-desc {
+    font-size: 13px;
+    line-height: 1.75;
+    margin-top: 14px;
+  }
+
   .home-hero-kicker {
     margin-bottom: 20px;
     font-size: 8px;
@@ -1138,4 +1159,36 @@
   font-size: 12px;
   color: rgba(255, 255, 255, 0.7);
   direction: rtl;
+}
+
+/* Authenticated draft preview banner (shown only to admins with content.view). */
+.snake-preview-banner {
+  position: fixed;
+  z-index: 200;
+  right: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  transform: translateX(50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: calc(100vw - 24px);
+  padding: 10px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 12px;
+  background: rgba(15, 15, 15, 0.94);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.6;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35);
+  direction: rtl;
+  backdrop-filter: blur(8px);
+}
+.snake-preview-banner a {
+  color: #fff;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
 }

@@ -5,7 +5,7 @@ import { shippingFor } from './money';
 import { instapayEnabled } from './instapay';
 import { discountEligibility, discountValue } from './discounts';
 import { getSetting, DEFAULT_CHECKOUT } from '@/server/settings';
-import { notifyNewOrder } from '@/server/notifications';
+import { notifyNewOrder, notifyStockLevelsForProducts } from '@/server/notifications';
 
 export class OrderError extends Error {
   status: number;
@@ -330,13 +330,16 @@ export async function createOrder(rawInput: Partial<NewOrderInput> | null | unde
     return created;
   });
 
-  void notifyNewOrder({
-    id: order.id,
-    number: order.number,
-    total: order.total,
-    customerName: order.customerName,
-    city: order.city,
-  });
+  await Promise.all([
+    notifyNewOrder({
+      id: order.id,
+      number: order.number,
+      total: order.total,
+      customerName: order.customerName,
+      city: order.city,
+    }),
+    notifyStockLevelsForProducts(lines.map((l) => l.productId)),
+  ]);
 
   return { order: { ...order, accessToken } };
 }

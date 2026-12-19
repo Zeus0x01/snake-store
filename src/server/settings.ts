@@ -128,6 +128,82 @@ export async function getPublicSettings() {
   };
 }
 
+export async function getPreviewSettings() {
+  const [base, announcement] = await Promise.all([getPublicSettings(), getAnnouncementAdminState()]);
+  return {
+    ...base,
+    announcementEnabled: Boolean(announcement.draftEnabled && announcement.draftText),
+    announcementText: announcement.draftText,
+  };
+}
+
+export type AnnouncementAdminState = {
+  publishedEnabled: boolean;
+  publishedText: string;
+  draftEnabled: boolean;
+  draftText: string;
+  hasDraftFields: boolean;
+  hasUnpublishedDraft: boolean;
+};
+
+async function getStoredWebsiteRaw(): Promise<Record<string, unknown>> {
+  try {
+    const row = await prisma.storeSetting.findUnique({ where: { key: 'group:website' } });
+    if (row && row.value && typeof row.value === 'object' && !Array.isArray(row.value)) {
+      return row.value as Record<string, unknown>;
+    }
+  } catch {
+    // Fall back to defaults when the setting cannot be read.
+  }
+  return {};
+}
+
+export async function getAnnouncementAdminState(): Promise<AnnouncementAdminState> {
+  const stored = await getStoredWebsiteRaw();
+  const website = { ...DEFAULT_WEBSITE, ...stored } as Record<string, unknown>;
+  const publishedEnabled = Boolean(website.announcementEnabled);
+  const publishedText = String(website.announcementText || '');
+  const hasDraftFields =
+    Object.prototype.hasOwnProperty.call(stored, 'announcementDraftEnabled') ||
+    Object.prototype.hasOwnProperty.call(stored, 'announcementDraftText');
+  const draftEnabled = hasDraftFields ? Boolean(stored.announcementDraftEnabled) : publishedEnabled;
+  const draftText = hasDraftFields ? String(stored.announcementDraftText || '') : publishedText;
+  return {
+    publishedEnabled,
+    publishedText,
+    draftEnabled,
+    draftText,
+    hasDraftFields,
+    hasUnpublishedDraft: draftEnabled !== publishedEnabled || draftText !== publishedText,
+  };
+}
+
+export async function saveAnnouncementDraft(input: { enabled: boolean; text: string }, updatedBy?: string) {
+  return setSetting(
+    'website',
+    { announcementDraftEnabled: input.enabled, announcementDraftText: input.text },
+    updatedBy,
+  );
+}
+
+export async function publishAnnouncement(input: { enabled: boolean; text: string }, updatedBy?: string) {
+  return setSetting(
+    'website',
+    {
+      announcementEnabled: input.enabled,
+      announcementText: input.text,
+      announcementDraftEnabled: input.enabled,
+      announcementDraftText: input.text,
+    },
+    updatedBy,
+  );
+}
+
+export async function publishCurrentAnnouncementDraft(updatedBy?: string) {
+  const state = await getAnnouncementAdminState();
+  return publishAnnouncement({ enabled: state.draftEnabled, text: state.draftText }, updatedBy);
+}
+
 export async function getRawSecret(key: string): Promise<Record<string, unknown> | null> {
   const row = await prisma.storeSetting.findUnique({ where: { key } });
   if (!row || !row.value || typeof row.value !== 'object' || Array.isArray(row.value)) return null;

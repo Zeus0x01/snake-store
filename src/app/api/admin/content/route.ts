@@ -2,8 +2,14 @@ import { NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { requireAdminApi } from '@/lib/auth';
-import { requireMutationOrigin } from '@/lib/rate-limit';
+import { rateLimit, requireMutationOrigin, tooManyRequests } from '@/lib/rate-limit';
 import { logActivity } from '@/lib/audit';
+import { isSafeCmsHref, sanitizeAnnouncementText, sanitizeSectionContent } from '@/lib/content-validation';
+import {
+  getAnnouncementAdminState,
+  publishAnnouncement,
+  saveAnnouncementDraft,
+} from '@/server/settings';
 import { ensureCmsSeeded, getAdminCms } from '@/server/cms';
 
 export const dynamic = 'force-dynamic';
@@ -26,6 +32,10 @@ export async function PATCH(request: Request) {
   if (forbidden) return forbidden;
   const { admin, response } = await requireAdminApi('content.edit');
   if (!admin) return response;
+
+  const limited = await rateLimit(`content:${admin.id}`, 180, 10 * 60);
+  if (!limited.allowed) return tooManyRequests(limited.resetAt);
+
   await ensureCmsSeeded();
   const raw = await request.json().catch(() => null);
   const body = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
@@ -38,12 +48,19 @@ export async function PATCH(request: Request) {
       if (!section) return NextResponse.json({ ok: false, error: 'القسم غير موجود' }, { status: 404 });
       const data: Record<string, unknown> = {};
       if (body.draftContent && typeof body.draftContent === 'object') {
-        const merged = { ...((section.draftContent as Record<string, unknown>) || {}), ...(body.draftContent as Record<string, unknown>) };
-        data.draftContent = merged;
+        const merged = {
+          ...((section.draftContent as Record<string, unknown>) || {}),
+          ...(body.draftContent as Record<string, unknown>),
+        };
+        const sanitized = sanitizeSectionContent(section.type, merged);
+        if (!sanitized.ok) {
+          return NextResponse.json({ ok: false, error: sanitized.error }, { status: 400 });
+        }
+        data.draftContent = sanitized.value;
         if (body.publish) {
-          data.publishedContent = merged;
+          data.publishedContent = sanitized.value;
           data.publishedAt = new Date();
-          await snapshot('HomepageSection', id, merged, admin.id);
+          await snapshot('HomepageSection', id, sanitized.value, admin.id);
         }
       }
       if (body.name !== undefined) {
@@ -83,8 +100,48 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ ok: true, section: updated });
     }
 
+    if (action === 'saveAnnouncement' || action === 'publishAnnouncement') {
+      const existing = await getAnnouncementAdminState();
+      const usesProvidedDraft =
+        body.draftEnabled !== undefined || body.draftText !== undefined;
+      const enabled = usesProvidedDraft ? Boolean(body.draftEnabled) : existing.draftEnabled;
+      const text = sanitizeAnnouncementText(usesProvidedDraft ? body.draftText : existing.draftText);
+      const shouldPublish = action === 'publishAnnouncement' || Boolean(body.publish);
+      if (enabled && !text) {
+        return NextResponse.json({ ok: false, error: 'نص الإعلان مطلوب قبل تفعيله أو نشره' }, { status: 400 });
+      }
+      if (shouldPublish) {
+        await publishAnnouncement({ enabled, text }, admin.id);
+        await snapshot('Announcement', 'website', { enabled, text }, admin.id);
+        await logActivity({
+          adminId: admin.id,
+          action: 'CONTENT_ANNOUNCEMENT_PUBLISHED',
+          resourceType: 'StoreSetting',
+          resourceId: 'announcement',
+          summary: 'نشر إعلان الصفحة الرئيسية',
+          metadata: { enabled, textLength: text.length },
+        });
+      } else {
+        await saveAnnouncementDraft({ enabled, text }, admin.id);
+        await logActivity({
+          adminId: admin.id,
+          action: 'CONTENT_ANNOUNCEMENT_SAVED',
+          resourceType: 'StoreSetting',
+          resourceId: 'announcement',
+          summary: 'حفظ مسودة إعلان الصفحة الرئيسية',
+          metadata: { enabled, textLength: text.length },
+        });
+      }
+      const announcement = await getAnnouncementAdminState();
+      return NextResponse.json({ ok: true, announcement });
+    }
+
     if (action === 'reorderSections') {
-      const items = Array.isArray(body.items) ? body.items : [];
+      const items = Array.isArray(body.items) ? body.items.slice(0, 100) : [];
+      const ids = items.map((raw) => String((raw as { id?: unknown })?.id || ''));
+      if (!items.length || ids.some((id) => !id) || new Set(ids).size !== ids.length) {
+        return NextResponse.json({ ok: false, error: 'ترتيب الأقسام غير صالح' }, { status: 400 });
+      }
       await prisma.$transaction(
         items.map((raw, i) => {
           const item = raw as { id?: string; position?: number };
@@ -94,6 +151,14 @@ export async function PATCH(request: Request) {
           });
         }),
       );
+      await logActivity({
+        adminId: admin.id,
+        action: 'CONTENT_SECTIONS_REORDERED',
+        resourceType: 'HomepageSection',
+        resourceId: 'home',
+        summary: 'تغيير ترتيب أقسام الصفحة الرئيسية',
+        metadata: { order: ids },
+      });
       return NextResponse.json({ ok: true });
     }
 
@@ -158,7 +223,7 @@ export async function PATCH(request: Request) {
         const item = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
         const label = String(item.label || '').trim().slice(0, 60);
         const href = String(item.href || '').trim().slice(0, 300);
-        if (!label || !href) return null;
+        if (!label || !href || !isSafeCmsHref(href)) return null;
         return {
           location,
           label,

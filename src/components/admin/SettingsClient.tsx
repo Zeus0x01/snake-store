@@ -54,8 +54,8 @@ const GROUPS: { key: GroupKey; label: string; desc: string; fields: Field[] }[] 
     label: 'الموقع والظهور',
     desc: 'شريط الإعلانات، وضع الصيانة، وبيانات SEO والتواصل الاجتماعي.',
     fields: [
-      { key: 'announcementEnabled', label: 'إظهار شريط إعلان أعلى المتجر', type: 'checkbox' },
-      { key: 'announcementText', label: 'نص شريط الإعلان', type: 'text' },
+      { key: 'announcementEnabled', label: 'إظهار الإعلان المنشور أعلى المتجر', type: 'checkbox', help: 'الإعلان هنا يُنشر مباشرة. لإدارة الإعلان كمسودة ومعاينة ثم نشر مؤكد استخدم صفحة «محتوى الموقع».' },
+      { key: 'announcementText', label: 'نص الإعلان المنشور', type: 'text', help: 'يُفضّل إدارة الإعلان من صفحة المحتوى (مسودة + معاينة + تأكيد النشر).' },
       { key: 'maintenanceMode', label: 'وضع الصيانة (إغلاق المتجر مؤقتًا للزوار)', type: 'checkbox', help: 'لا يغلق لوحة التحكم.' },
       { key: 'seoTitle', label: 'عنوان SEO للرئيسية', type: 'text' },
       { key: 'seoDescription', label: 'وصف SEO للرئيسية', type: 'textarea' },
@@ -195,18 +195,18 @@ export default function SettingsClient({ isOwner, currentUserId }: { isOwner: bo
             {usersLoading ? (
               <div className="ad-empty">جاري تحميل المستخدمين…</div>
             ) : (
-              <div className="ad-table-wrap">
-                <table className="ad-table">
+              <div className="ad-table-wrap ad-table-wrap--cards">
+                <table className="ad-table ad-table--cards">
                   <thead><tr><th>المستخدم</th><th>البريد</th><th>الدور</th><th>الحالة</th><th>آخر دخول</th><th></th></tr></thead>
                   <tbody>
                     {users.map((u) => (
                       <tr key={u.id}>
-                        <td><span className="ad-strong">{u.name}</span>{u.id === currentUserId && <span className="ad-badge ad-badge--dark" style={{ marginRight: 6 }}>أنت</span>}</td>
-                        <td className="ad-input-ltr">{u.email}</td>
-                        <td><span className="ad-badge ad-badge--blue">{ROLES.find((r) => r.value === u.role)?.label || u.role}</span></td>
-                        <td><span className={`ad-badge ${u.active ? 'ad-badge--green' : 'ad-badge--red'}`}>{u.active ? 'نشط' : 'معطّل'}</span></td>
-                        <td className="ad-muted">{u.lastLoginAt ? fmtDateTime(u.lastLoginAt) : 'لم يدخل بعد'}</td>
-                        <td><button type="button" className="ad-btn ad-btn--sm" onClick={() => openUser(u)}>تعديل</button></td>
+                        <td data-label="المستخدم"><span className="ad-strong">{u.name}</span>{u.id === currentUserId && <span className="ad-badge ad-badge--dark" style={{ marginRight: 6 }}>أنت</span>}</td>
+                        <td data-label="البريد" className="ad-input-ltr">{u.email}</td>
+                        <td data-label="الدور"><span className="ad-badge ad-badge--blue">{ROLES.find((r) => r.value === u.role)?.label || u.role}</span></td>
+                        <td data-label="الحالة"><span className={`ad-badge ${u.active ? 'ad-badge--green' : 'ad-badge--red'}`}>{u.active ? 'نشط' : 'معطّل'}</span></td>
+                        <td data-label="آخر دخول" className="ad-muted">{u.lastLoginAt ? fmtDateTime(u.lastLoginAt) : 'لم يدخل بعد'}</td>
+                        <td data-label=""><button type="button" className="ad-btn ad-btn--sm" onClick={() => openUser(u)}>تعديل</button></td>
                       </tr>
                     ))}
                   </tbody>

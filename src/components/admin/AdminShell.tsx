@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AdminToastProvider } from '@/components/admin/AdminUI';
-import { enablePushNotifications, ensureServiceWorker, pushSupported } from '@/lib/push-client';
+import InstallPrompt from '@/components/admin/InstallPrompt';
+import { enablePushNotifications, ensureServiceWorker, pushSupported, resumePushIfGranted } from '@/lib/push-client';
 
 type NavItem = {
   href: string;
@@ -63,10 +64,8 @@ const MOBILE_NAV: NavItem[] = [
   { href: '/admin', label: 'الرئيسية', icon: '▦', permission: 'overview.view', exact: true },
   { href: '/admin/orders', label: 'الطلبات', icon: '▤', permission: 'orders.view' },
   { href: '/admin/products', label: 'المنتجات', icon: '◫', permission: 'products.view' },
-  { href: '/admin/finance', label: 'المالية', icon: '₤', permission: 'finance.view' },
-  { href: '/admin/marketing', label: 'Meta', icon: '◎', permission: 'meta.view' },
+  { href: '/admin/content', label: 'المحتوى', icon: '✎', permission: 'content.view' },
   { href: '/admin/notifications', label: 'الإشعارات', icon: '◉', permission: 'notifications.view' },
-  { href: '/admin/settings', label: 'الإعدادات', icon: '⚙', permission: 'settings.manage' },
 ];
 
 type AdminMe = { id: string; name: string; email: string; role: string; roleLabel: string };
@@ -139,6 +138,7 @@ export default function AdminShell({
 
   useEffect(() => {
     ensureServiceWorker().catch(() => undefined);
+    void resumePushIfGranted();
     try {
       const dismissed = window.localStorage.getItem('snake-push-dismissed') === '1';
       const granted = pushSupported() && Notification.permission === 'granted';
@@ -146,7 +146,19 @@ export default function AdminShell({
     } catch {
       // ignore storage/permission errors
     }
-  }, []);
+    if (canSeeNotifs) {
+      fetch('/api/admin/notifications/preferences', { credentials: 'same-origin', cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data && data.ok && typeof data.soundEnabled === 'boolean') {
+            try {
+              window.localStorage.setItem('snake-notif-sound', data.soundEnabled ? 'on' : 'off');
+            } catch {}
+          }
+        })
+        .catch(() => undefined);
+    }
+  }, [canSeeNotifs]);
 
   const loadNotifs = useCallback(async () => {
     if (!canSeeNotifs) return;
@@ -353,6 +365,7 @@ export default function AdminShell({
           )}
 
           <main className="ad-content">
+            <InstallPrompt />
             {pushBanner && (
               <div className="ad-push-banner">
                 <span style={{ flex: 1, minWidth: 200 }}>
@@ -377,6 +390,10 @@ export default function AdminShell({
               <span>{item.label}</span>
             </Link>
           ))}
+          <button type="button" className="ad-mobile-link ad-mobile-more" onClick={() => setMenuOpen(true)} aria-label="فتح كل الأقسام">
+            <span aria-hidden="true">☰</span>
+            <span>المزيد</span>
+          </button>
         </nav>
       </div>
     </AdminToastProvider>

@@ -45,6 +45,7 @@ export default function OrdersClient({ canEdit }: { canEdit: boolean }) {
   const dq = useDebounced(q, 350);
   const [status, setStatus] = useState('');
   const [paymentStatus, setPaymentStatus] = useState('');
+  const [reviewOnly, setReviewOnly] = useState(false);
   const [fulfillmentStatus, setFulfillmentStatus] = useState('');
   const [sort, setSort] = useState('newest');
   const [from, setFrom] = useState('');
@@ -64,7 +65,8 @@ export default function OrdersClient({ canEdit }: { canEdit: boolean }) {
     const p = new URLSearchParams();
     if (dq.trim()) p.set('q', dq.trim());
     if (status) p.set('status', status);
-    if (paymentStatus) p.set('paymentStatus', paymentStatus);
+    if (reviewOnly) p.set('paymentReview', '1');
+    else if (paymentStatus) p.set('paymentStatus', paymentStatus);
     if (fulfillmentStatus) p.set('fulfillmentStatus', fulfillmentStatus);
     if (sort) p.set('sort', sort);
     if (from) p.set('from', from);
@@ -72,7 +74,7 @@ export default function OrdersClient({ canEdit }: { canEdit: boolean }) {
     p.set('page', String(page));
     p.set('pageSize', String(pageSize));
     return p.toString();
-  }, [dq, status, paymentStatus, fulfillmentStatus, sort, from, to, page, pageSize]);
+  }, [dq, status, paymentStatus, reviewOnly, fulfillmentStatus, sort, from, to, page, pageSize]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -95,7 +97,7 @@ export default function OrdersClient({ canEdit }: { canEdit: boolean }) {
 
   useEffect(() => {
     setPage(1);
-  }, [dq, status, paymentStatus, fulfillmentStatus, sort, from, to, pageSize]);
+  }, [dq, status, paymentStatus, reviewOnly, fulfillmentStatus, sort, from, to, pageSize]);
 
   useEffect(() => {
     setSelected(new Set());
@@ -148,6 +150,7 @@ export default function OrdersClient({ canEdit }: { canEdit: boolean }) {
     setQ('');
     setStatus('');
     setPaymentStatus('');
+    setReviewOnly(false);
     setFulfillmentStatus('');
     setSort('newest');
     setFrom('');
@@ -155,12 +158,13 @@ export default function OrdersClient({ canEdit }: { canEdit: boolean }) {
     setPage(1);
   }
 
-  const hasFilters = Boolean(q || status || paymentStatus || fulfillmentStatus || from || to || sort !== 'newest');
+  const hasFilters = Boolean(q || status || paymentStatus || reviewOnly || fulfillmentStatus || from || to || sort !== 'newest');
   const csvUrl = `/api/admin/orders?${(() => {
     const p = new URLSearchParams();
     if (dq.trim()) p.set('q', dq.trim());
     if (status) p.set('status', status);
-    if (paymentStatus) p.set('paymentStatus', paymentStatus);
+    if (reviewOnly) p.set('paymentReview', '1');
+    else if (paymentStatus) p.set('paymentStatus', paymentStatus);
     if (fulfillmentStatus) p.set('fulfillmentStatus', fulfillmentStatus);
     if (from) p.set('from', from);
     if (to) p.set('to', to);
@@ -185,6 +189,23 @@ export default function OrdersClient({ canEdit }: { canEdit: boolean }) {
         </div>
       </div>
 
+      <div className="ad-quick-filters">
+        <button
+          type="button"
+          className={`ad-chip ad-chip--review${reviewOnly ? ' is-active' : ''}`}
+          data-quick-filter="payment-review"
+          aria-pressed={reviewOnly}
+          onClick={() => {
+            setReviewOnly((v) => !v);
+            setPaymentStatus('');
+            setPage(1);
+          }}
+        >
+          💳 مراجعة الدفع
+        </button>
+        <span className="ad-small ad-muted">الطلبات التي أرسل العميل إثبات دفعها أو قيد المراجعة</span>
+      </div>
+
       <div className="ad-filters">
         <input
           className="ad-input ad-search"
@@ -198,7 +219,7 @@ export default function OrdersClient({ canEdit }: { canEdit: boolean }) {
             <option key={k} value={k}>{v}</option>
           ))}
         </select>
-        <select className="ad-select" value={paymentStatus} onChange={(e) => setPaymentStatus(e.target.value)} aria-label="حالة الدفع">
+        <select className="ad-select" value={paymentStatus} onChange={(e) => { setPaymentStatus(e.target.value); setReviewOnly(false); }} aria-label="حالة الدفع">
           <option value="">كل حالات الدفع</option>
           {Object.entries(PAYMENT_STATUS_LABELS).map(([k, v]) => (
             <option key={k} value={k}>{v}</option>
@@ -269,7 +290,48 @@ export default function OrdersClient({ canEdit }: { canEdit: boolean }) {
               {hasFilters ? 'جرّب تغيير الفلاتر أو مسحها.' : 'أول طلب جديد من المتجر سيظهر هنا.'}
             </div>
           ) : (
-            <div className="ad-table-wrap">
+            <>
+              <div className="ad-orders-mobile" data-orders-mobile>
+                {orders.map((o) => (
+                  <article className="ad-order-card" key={o.id} data-order-card data-order-number={o.number} data-order-status={o.status} data-fulfillment-status={o.fulfillmentStatus}>
+                    <div className="ad-order-card-top">
+                      {canEdit && (
+                        <label className="ad-order-check">
+                          <input
+                            type="checkbox"
+                            aria-label={`تحديد ${o.number}`}
+                            checked={selected.has(o.id)}
+                            onChange={() => toggle(o.id)}
+                          />
+                        </label>
+                      )}
+                      <Link href={`/admin/orders/${o.id}`} className="ad-code ad-strong">{o.number}</Link>
+                      <span className="ad-top-spacer" />
+                      <span className={`ad-badge ${statusBadgeClass(o.status)}`}>{ORDER_STATUS_LABELS[o.status] || o.status}</span>
+                    </div>
+                    <div className="ad-order-card-meta">
+                      <b>{o.customerName}</b>
+                      <span>{o.city} · <span className="ad-input-ltr">{o.phone}</span></span>
+                      <span>{fmtDateTime(o.createdAt)}</span>
+                    </div>
+                    <div className="ad-order-card-items">
+                      {o.items.map((i) => `${i.name} (${i.size}) ×${i.qty}`).join('، ')}
+                    </div>
+                    <div className="ad-order-card-tags">
+                      <span className={`ad-badge ${paymentBadgeClass(o.paymentStatus)}`}>
+                        {PAYMENT_STATUS_LABELS[o.paymentStatus] || o.paymentStatus}
+                      </span>
+                      <span className="ad-badge ad-badge--muted">{PAYMENT_METHOD_LABELS[o.paymentMethod] || o.paymentMethod}</span>
+                      <span className="ad-badge ad-badge--muted">{FULFILLMENT_LABELS[o.fulfillmentStatus] || o.fulfillmentStatus}</span>
+                    </div>
+                    <div className="ad-order-card-foot">
+                      <b className="ad-num">{egp(o.total)}</b>
+                      <Link href={`/admin/orders/${o.id}`} className="ad-btn ad-btn--dark ad-btn--sm">فتح الطلب</Link>
+                    </div>
+                  </article>
+                ))}
+              </div>
+              <div className="ad-table-wrap ad-orders-table">
               <table className="ad-table">
                 <thead>
                   <tr>
@@ -296,7 +358,7 @@ export default function OrdersClient({ canEdit }: { canEdit: boolean }) {
                 </thead>
                 <tbody>
                   {orders.map((o) => (
-                    <tr key={o.id}>
+                    <tr key={o.id} data-order-row data-order-number={o.number} data-order-status={o.status} data-fulfillment-status={o.fulfillmentStatus}>
                       {canEdit && (
                         <td>
                           <input
@@ -350,6 +412,7 @@ export default function OrdersClient({ canEdit }: { canEdit: boolean }) {
                 </tbody>
               </table>
             </div>
+            </>
           )}
           <div className="ad-pagination">
             <span>صفحة {page} من {totalPages}</span>

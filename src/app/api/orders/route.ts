@@ -2,9 +2,12 @@ import { after, NextResponse } from 'next/server';
 import { createOrder, OrderError } from '@/lib/orders';
 import { metaEnv } from '@/server/meta-api';
 import { sendPurchaseConversionForOrder } from '@/server/meta-capi';
+import { rateLimit, requestIpHash, tooManyRequests } from '@/lib/rate-limit';
 
 export async function POST(request: Request) {
   try {
+    const limited = await rateLimit(`order-create:${requestIpHash(request)}`, 30, 10 * 60);
+    if (!limited.allowed) return tooManyRequests(limited.resetAt);
     const body = await request.json().catch(() => null);
     const { order } = await createOrder(body);
     const forwarded = request.headers.get('x-forwarded-for') || '';

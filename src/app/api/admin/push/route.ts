@@ -1,18 +1,31 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { requireAdminApi } from '@/lib/auth';
-import { requireMutationOrigin } from '@/lib/rate-limit';
-import { ensureVapidKeys, createNotification } from '@/server/notifications';
-import { setSetting } from '@/server/settings';
+import { rateLimit, requireMutationOrigin, tooManyRequests } from '@/lib/rate-limit';
+import {
+  createNotification,
+  ensureVapidKeys,
+  hasActivePushSubscriptions,
+  revokePushSubscriptionsForAdmin,
+} from '@/server/notifications';
+import { getSetting, setSetting, DEFAULT_NOTIFICATIONS } from '@/server/settings';
 import { logActivity } from '@/lib/audit';
+import { isAllowedPushEndpoint, validatePushSubscription } from '@/lib/push-validation';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   const { admin, response } = await requireAdminApi('notifications.view');
   if (!admin) return response;
-  const keys = await ensureVapidKeys();
-  return NextResponse.json({ ok: true, publicKey: keys.publicKey });
+  const [keys, prefs] = await Promise.all([
+    ensureVapidKeys(),
+    getSetting<typeof DEFAULT_NOTIFICATIONS>('notifications'),
+  ]);
+  return NextResponse.json({
+    ok: true,
+    publicKey: keys.publicKey,
+    browserPushEnabled: Boolean(prefs.browserPushEnabled),
+  });
 }
 
 export async function POST(request: Request) {
@@ -20,61 +33,117 @@ export async function POST(request: Request) {
   if (forbidden) return forbidden;
   const { admin, response } = await requireAdminApi('notifications.view');
   if (!admin) return response;
+
+  const limited = await rateLimit(`push:${admin.id}`, 60, 10 * 60);
+  if (!limited.allowed) return tooManyRequests(limited.resetAt);
+
   const raw = await request.json().catch(() => null);
   const body = (raw && typeof raw === 'object' ? raw : {}) as {
-    action?: string;
-    subscription?: { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
-    endpoint?: string;
+    action?: unknown;
+    subscription?: unknown;
+    endpoint?: unknown;
   };
 
   if (body.action === 'test') {
-    await setSetting('notifications', { browserPushEnabled: true });
-    const n = await createNotification({
-      type: 'TEST_NOTIFICATION',
-      category: 'system',
-      title: 'إشعار تجريبي من SNAKE',
-      body: 'هذا اختبار للتأكد من وصول إشعارات المتصفح بنجاح.',
-      dedupeKey: `test:${admin.id}:${Date.now()}`,
+    const active = await prisma.pushSubscription.count({ where: { adminId: admin.id, revokedAt: null } });
+    if (!active) {
+      return NextResponse.json(
+        { ok: false, error: 'فعّل إشعارات المتصفح على هذا الجهاز أولًا ثم أعد إرسال الإشعار التجريبي' },
+        { status: 400 },
+      );
+    }
+    const notification = await createNotification(
+      {
+        type: 'TEST_NOTIFICATION',
+        category: 'system',
+        title: 'إشعار تجريبي من SNAKE',
+        body: 'هذا اختبار للتأكد من وصول إشعارات المتصفح بنجاح.',
+        dedupeKey: `test:${admin.id}:${Date.now()}`,
+        push: {
+          title: 'إشعار تجريبي من SNAKE',
+          body: 'الإشعارات تعمل بنجاح على هذا الجهاز.',
+          url: '/admin/notifications',
+          data: { test: true },
+        },
+      },
+      { force: true, onlyAdminId: admin.id },
+    );
+    const delivered = notification?.pushResult?.delivered || 0;
+    const failed = notification?.pushResult?.failed || 0;
+    await logActivity({
+      adminId: admin.id,
+      action: 'PUSH_TEST_SENT',
+      resourceType: 'PushSubscription',
+      resourceId: admin.id,
+      summary: `إرسال إشعار تجريبي (تم التسليم: ${delivered})`,
+      metadata: { delivered, failed, notificationId: notification?.id || null },
     });
-    return NextResponse.json({ ok: true, notificationId: n?.id });
+    if (!notification || delivered < 1) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: 'تعذّر تسليم الإشعار التجريبي — أعد تفعيل اشتراك الإشعارات على هذا الجهاز',
+          delivered,
+          failed,
+        },
+        { status: 502 },
+      );
+    }
+    return NextResponse.json({ ok: true, notificationId: notification.id, delivered, failed });
   }
 
   if (body.action === 'unsubscribe') {
-    const endpoint = String(body.endpoint || body.subscription?.endpoint || '');
-    if (!endpoint) return NextResponse.json({ ok: false, error: 'endpoint مطلوب' }, { status: 400 });
-    await prisma.pushSubscription.updateMany({
-      where: { endpoint, adminId: admin.id },
+    const endpoint = typeof body.endpoint === 'string' ? body.endpoint.trim() : '';
+    if (!endpoint || !isAllowedPushEndpoint(endpoint)) {
+      return NextResponse.json({ ok: false, error: 'عنوان الاشتراك غير صالح' }, { status: 400 });
+    }
+    const revoked = await prisma.pushSubscription.updateMany({
+      where: { endpoint, adminId: admin.id, revokedAt: null },
       data: { revokedAt: new Date() },
+    });
+    if (!(await hasActivePushSubscriptions())) {
+      await setSetting('notifications', { browserPushEnabled: false }, admin.id);
+    }
+    await logActivity({
+      adminId: admin.id,
+      action: 'PUSH_UNSUBSCRIBED',
+      resourceType: 'PushSubscription',
+      summary: 'إلغاء اشتراك إشعارات المتصفح',
+      metadata: { revoked: revoked.count },
     });
     return NextResponse.json({ ok: true });
   }
 
-  const sub = body.subscription;
-  if (!sub?.endpoint || !sub.keys?.p256dh || !sub.keys?.auth) {
-    return NextResponse.json({ ok: false, error: 'بيانات الاشتراك غير مكتملة' }, { status: 400 });
+  const valid = validatePushSubscription(body.subscription);
+  if (!valid.ok) {
+    return NextResponse.json({ ok: false, error: valid.error }, { status: 400 });
   }
-  if (sub.endpoint.length > 2000) return NextResponse.json({ ok: false, error: 'endpoint طويل جدًا' }, { status: 400 });
-
+  const sub = valid.subscription;
   await prisma.pushSubscription.upsert({
     where: { endpoint: sub.endpoint },
     create: {
       adminId: admin.id,
       endpoint: sub.endpoint,
-      p256dh: sub.keys.p256dh,
-      auth: sub.keys.auth,
+      p256dh: sub.p256dh,
+      auth: sub.auth,
       userAgent: (request.headers.get('user-agent') || '').slice(0, 300),
     },
     update: {
       adminId: admin.id,
-      p256dh: sub.keys.p256dh,
-      auth: sub.keys.auth,
+      p256dh: sub.p256dh,
+      auth: sub.auth,
       revokedAt: null,
       lastSeenAt: new Date(),
       userAgent: (request.headers.get('user-agent') || '').slice(0, 300),
     },
   });
-  await setSetting('notifications', { browserPushEnabled: true });
-  await logActivity({ adminId: admin.id, action: 'PUSH_SUBSCRIBED', resourceType: 'PushSubscription', summary: 'تفعيل إشعارات المتصفح' });
+  await setSetting('notifications', { browserPushEnabled: true }, admin.id);
+  await logActivity({
+    adminId: admin.id,
+    action: 'PUSH_SUBSCRIBED',
+    resourceType: 'PushSubscription',
+    summary: 'تفعيل إشعارات المتصفح',
+  });
   return NextResponse.json({ ok: true });
 }
 
@@ -83,6 +152,19 @@ export async function DELETE(request: Request) {
   if (forbidden) return forbidden;
   const { admin, response } = await requireAdminApi('notifications.view');
   if (!admin) return response;
-  await prisma.pushSubscription.updateMany({ where: { adminId: admin.id, revokedAt: null }, data: { revokedAt: new Date() } });
+  const limited = await rateLimit(`push:${admin.id}`, 60, 10 * 60);
+  if (!limited.allowed) return tooManyRequests(limited.resetAt);
+  const revoked = await revokePushSubscriptionsForAdmin(admin.id);
+  if (!(await hasActivePushSubscriptions())) {
+    await setSetting('notifications', { browserPushEnabled: false }, admin.id);
+  }
+  await logActivity({
+    adminId: admin.id,
+    action: 'PUSH_UNSUBSCRIBED',
+    resourceType: 'PushSubscription',
+    resourceId: admin.id,
+    summary: 'إلغاء كل اشتراكات إشعارات المتصفح لهذا الحساب',
+    metadata: { revoked },
+  });
   return NextResponse.json({ ok: true });
 }

@@ -14,6 +14,7 @@ import { cookies } from 'next/headers';
 import { rateLimit, tooManyRequests, requestIpHash, requireMutationOrigin } from '@/lib/rate-limit';
 import { logActivity } from '@/lib/audit';
 import { isRole, roleLabel } from '@/lib/permissions';
+import { revokePushSubscriptionsForAdmin } from '@/server/notifications';
 
 export async function POST(request: Request) {
   const originError = requireMutationOrigin(request);
@@ -74,6 +75,7 @@ export async function DELETE(request: Request) {
     const session = await prisma.adminSession.findUnique({ where: { tokenHash: hashToken(token) } });
     if (session) {
       await prisma.adminSession.update({ where: { id: session.id }, data: { revokedAt: new Date() } });
+      await revokePushSubscriptionsForAdmin(session.userId);
       await logActivity({
         adminId: session.userId,
         action: 'ADMIN_LOGOUT',

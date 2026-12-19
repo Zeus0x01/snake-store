@@ -5,6 +5,7 @@ import { useCallback, useRef, useState } from 'react';
 import {
   adminFetch,
   useAdminToast,
+  Modal,
   egp,
   fmtDateTime,
   ORDER_STATUS_LABELS,
@@ -124,6 +125,11 @@ export default function OrderDetailClient({
   const toast = useAdminToast();
   const [order, setOrder] = useState<OrderFull>(initialOrder);
   const [busy, setBusy] = useState('');
+  const [fulfillmentDraft, setFulfillmentDraft] = useState(initialOrder.fulfillmentStatus);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+  const trackingRef = useRef<HTMLInputElement>(null);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
   const [nextStatus, setNextStatus] = useState('');
   const [statusReason, setStatusReason] = useState('');
   const [restock, setRestock] = useState(true);
@@ -200,6 +206,7 @@ export default function OrderDetailClient({
     const res = await adminFetch<{ order?: OrderFull }>(`/api/admin/orders/${order.id}`);
     if (res.ok && res.data.order) {
       setOrder(res.data.order);
+      setFulfillmentDraft(res.data.order.fulfillmentStatus);
       setNextStatus('');
       setStatusReason('');
     }
@@ -305,13 +312,69 @@ export default function OrderDetailClient({
     await patch({ status, ...body }, msg || `تم نقل الطلب إلى «${ORDER_STATUS_LABELS[status]}»`, `q-${status}`);
   }
 
+  function openCancel() {
+    setCancelReason('');
+    setCancelOpen(true);
+  }
+
+  async function submitCancel() {
+    if (!canEdit) return;
+    if (cancelReason.trim().length < 2) {
+      toast('اكتب سبب الإلغاء أولًا', true);
+      return;
+    }
+    const ok = await patch(
+      { status: 'CANCELLED', overrideReason: cancelReason.trim() },
+      'تم إلغاء الطلب وإرجاع المخزون',
+      'q-CANCELLED',
+    );
+    if (ok) {
+      setCancelOpen(false);
+      setCancelReason('');
+    }
+  }
+
+  async function saveFulfillment() {
+    if (!canEdit || !fulfillmentDraft) return;
+    const mapped: Record<string, string> = {
+      PROCESSING: 'PROCESSING',
+      READY: 'READY_FOR_SHIPMENT',
+      SHIPPED: 'SHIPPED',
+      OUT_FOR_DELIVERY: 'OUT_FOR_DELIVERY',
+      DELIVERED: 'DELIVERED',
+    };
+    const targetStatus = mapped[fulfillmentDraft];
+    const includeStatus = Boolean(
+      targetStatus &&
+        targetStatus !== order.status &&
+        (TRANSITIONS[order.status] || []).includes(targetStatus),
+    );
+    const payload: Record<string, unknown> = { fulfillmentStatus: fulfillmentDraft };
+    if (includeStatus) payload.status = targetStatus;
+    await patch(
+      payload,
+      includeStatus
+        ? `تم تحديث التجهيز والطلب إلى «${ORDER_STATUS_LABELS[targetStatus]}»`
+        : 'تم تحديث حالة التجهيز',
+      'fulfillment',
+    );
+  }
+
+  async function startPaymentReview() {
+    await patch({ paymentStatus: 'UNDER_VERIFICATION' }, 'تم تحويل الطلب إلى قيد مراجعة الدفع', 'payReview');
+  }
+
   const transitions = TRANSITIONS[order.status] || [];
+  const canConfirm = canEdit && transitions.includes('CONFIRMED');
+  const canCancel = canEdit && transitions.includes('CANCELLED');
+  const canShip = canEdit && transitions.includes('SHIPPED');
+  const canDeliver = canEdit && transitions.includes('DELIVERED');
   const customerHref = order.customerId ? `/admin/customers/${order.customerId}` : null;
   const waPhone = order.phone.replace(/\D/g, '').replace(/^0/, '20');
   const visibleEvents = order.events.filter((e) => showInternalEvents || e.visibility !== 'INTERNAL');
 
   return (
-    <div>
+    <div className="ad-order-detail" data-order-detail data-order-number={order.number} data-order-status={order.status} data-fulfillment-status={order.fulfillmentStatus} data-payment-status={order.paymentStatus}>
       <div className="ad-page-head">
         <div>
           <div className="ad-row" style={{ marginBottom: 6 }}>
@@ -393,6 +456,59 @@ export default function OrderDetailClient({
                 </div>
               </div>
               <div className="ad-card-body ad-stack">
+                <div className="ad-row ad-fulfillment-row">
+                  <label className="ad-field" style={{ minWidth: 170 }}>
+                    <span>تحديث حالة التجهيز</span>
+                    <select
+                      className="ad-select"
+                      data-fulfillment-select
+                      value={fulfillmentDraft}
+                      onChange={(e) => setFulfillmentDraft(e.target.value)}
+                      aria-label="حالة التجهيز"
+                    >
+                      {Object.entries(FULFILLMENT_LABELS).map(([k, v]) => (
+                        <option key={k} value={k}>{v}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    className="ad-btn"
+                    data-action="save-fulfillment"
+                    disabled={Boolean(busy) || fulfillmentDraft === order.fulfillmentStatus}
+                    onClick={() => void saveFulfillment()}
+                  >
+                    {busy === 'fulfillment' ? 'جاري التحديث…' : 'تحديث التجهيز'}
+                  </button>
+                </div>
+
+                {(canConfirm || canCancel) && (
+                  <div className="ad-row ad-quick-order-row">
+                    {canConfirm && (
+                      <button
+                        type="button"
+                        className="ad-btn ad-btn--green"
+                        data-action="confirm-order"
+                        disabled={Boolean(busy)}
+                        onClick={() => void quickStatus('CONFIRMED', {}, 'تم تأكيد الطلب')}
+                      >
+                        {busy === 'q-CONFIRMED' ? 'جاري التأكيد…' : '✓ تأكيد الطلب'}
+                      </button>
+                    )}
+                    {canCancel && (
+                      <button
+                        type="button"
+                        className="ad-btn ad-btn--red"
+                        data-action="cancel-order"
+                        disabled={Boolean(busy)}
+                        onClick={openCancel}
+                      >
+                        ✕ إلغاء الطلب
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 {transitions.length > 0 ? (
                   <div className="ad-row">
                     <select className="ad-select" value={nextStatus} onChange={(e) => setNextStatus(e.target.value)} aria-label="الحالة التالية">
@@ -431,7 +547,10 @@ export default function OrderDetailClient({
                       <button type="button" className="ad-btn ad-btn--sm" disabled={Boolean(busy)} onClick={() => quickStatus('READY_FOR_SHIPMENT')}>جاهز للشحن</button>
                     )}
                     {['CONFIRMED', 'PROCESSING', 'READY_FOR_SHIPMENT'].includes(order.status) && (
-                      <button type="button" className="ad-btn ad-btn--sm" disabled={Boolean(busy)} onClick={() => quickStatus('SHIPPED')}>تم الشحن</button>
+                      <button type="button" className="ad-btn ad-btn--sm" disabled={Boolean(busy)} onClick={() => quickStatus('SHIPPED', {}, 'تم تعليم الطلب كمشحون')}>تم الشحن</button>
+                    )}
+                    {canDeliver && (
+                      <button type="button" className="ad-btn ad-btn--sm" disabled={Boolean(busy)} onClick={() => quickStatus('DELIVERED', {}, 'تم تسليم الطلب للعميل')}>تم التوصيل</button>
                     )}
                   </div>
                 )}
@@ -489,10 +608,21 @@ export default function OrderDetailClient({
                 )}
                 {order.paymentStatus !== 'PAID' && order.paymentStatus !== 'REFUNDED' && (
                   <div className="ad-row">
-                    <button type="button" className="ad-btn ad-btn--green" disabled={Boolean(busy)} onClick={confirmPayment}>
+                    {order.paymentStatus !== 'UNDER_VERIFICATION' && (
+                      <button
+                        type="button"
+                        className="ad-btn ad-btn--dark"
+                        data-action="start-payment-review"
+                        disabled={Boolean(busy)}
+                        onClick={() => void startPaymentReview()}
+                      >
+                        {busy === 'payReview' ? 'جاري التحويل…' : 'بدء مراجعة الدفع'}
+                      </button>
+                    )}
+                    <button type="button" className="ad-btn ad-btn--green" data-action="confirm-payment" disabled={Boolean(busy)} onClick={confirmPayment}>
                       {busy === 'pay' ? 'جاري التوثيق…' : '✓ تأكيد استلام الدفع'}
                     </button>
-                    <button type="button" className="ad-btn ad-btn--red" disabled={Boolean(busy)} onClick={rejectPayment}>
+                    <button type="button" className="ad-btn ad-btn--red" data-action="reject-payment" disabled={Boolean(busy)} onClick={rejectPayment}>
                       ✕ رفض إثبات الدفع
                     </button>
                   </div>
@@ -615,11 +745,11 @@ export default function OrderDetailClient({
                 <div className="ad-form-grid ad-form-grid--3">
                   <label className="ad-field">
                     <span>شركة الشحن</span>
-                    <input className="ad-input" value={shipping.shippingProvider} onChange={(e) => setShipping({ ...shipping, shippingProvider: e.target.value })} placeholder="مثال: Bosta / Aramex" />
+                    <input className="ad-input" data-shipping-field="provider" value={shipping.shippingProvider} onChange={(e) => setShipping({ ...shipping, shippingProvider: e.target.value })} placeholder="مثال: Bosta / Aramex" />
                   </label>
                   <label className="ad-field">
                     <span>رقم التتبع</span>
-                    <input className="ad-input ad-input-ltr" value={shipping.trackingNumber} onChange={(e) => setShipping({ ...shipping, trackingNumber: e.target.value })} placeholder="Tracking number" />
+                    <input ref={trackingRef} className="ad-input ad-input-ltr" data-shipping-field="tracking" value={shipping.trackingNumber} onChange={(e) => setShipping({ ...shipping, trackingNumber: e.target.value })} placeholder="Tracking number" />
                   </label>
                   <label className="ad-field">
                     <span>تكلفة الشحن الفعلية (EGP)</span>
@@ -639,7 +769,7 @@ export default function OrderDetailClient({
                   </label>
                 </div>
                 <div className="ad-row" style={{ marginTop: 12 }}>
-                  <button type="button" className="ad-btn ad-btn--dark" disabled={Boolean(busy)} onClick={saveShipping}>
+                  <button type="button" className="ad-btn ad-btn--dark" data-action="save-shipping" disabled={Boolean(busy)} onClick={saveShipping}>
                     {busy === 'shipping' ? 'جاري الحفظ…' : 'حفظ بيانات الشحن'}
                   </button>
                 </div>
@@ -723,13 +853,15 @@ export default function OrderDetailClient({
               </div>
               <div className="ad-card-body ad-stack">
                 <textarea
+                  ref={noteRef}
                   className="ad-textarea"
+                  data-note-input
                   placeholder="أضف ملاحظة داخلية (لا تظهر للعميل)…"
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   style={{ minHeight: 70 }}
                 />
-                <button type="button" className="ad-btn ad-btn--dark ad-btn--sm" disabled={!note.trim() || Boolean(busy)} onClick={addNote}>
+                <button type="button" className="ad-btn ad-btn--dark ad-btn--sm" data-action="add-note" disabled={!note.trim() || Boolean(busy)} onClick={addNote}>
                   {busy === 'note' ? 'جاري الإضافة…' : 'إضافة الملاحظة'}
                 </button>
                 {order.adminNotes.length === 0 ? (
@@ -771,6 +903,91 @@ export default function OrderDetailClient({
           </div>
         </div>
       </div>
+
+      {canEdit && (
+        <div className="ad-quick-bar" data-quick-bar aria-label="إجراءات سريعة للطلب">
+          {canConfirm && (
+            <button type="button" className="ad-btn ad-btn--green ad-btn--sm" data-quick-action="confirm" disabled={Boolean(busy)} onClick={() => void quickStatus('CONFIRMED', {}, 'تم تأكيد الطلب')}>
+              ✓ تأكيد الطلب
+            </button>
+          )}
+          {canShip && (
+            <button type="button" className="ad-btn ad-btn--dark ad-btn--sm" data-quick-action="ship" disabled={Boolean(busy)} onClick={() => void quickStatus('SHIPPED', {}, 'تم تعليم الطلب كمشحون')}>
+              🚚 تم الشحن
+            </button>
+          )}
+          {canDeliver && (
+            <button type="button" className="ad-btn ad-btn--green ad-btn--sm" data-quick-action="deliver" disabled={Boolean(busy)} onClick={() => void quickStatus('DELIVERED', {}, 'تم تسليم الطلب للعميل')}>
+              📦 تم التوصيل
+            </button>
+          )}
+          <button
+            type="button"
+            className="ad-btn ad-btn--sm"
+            data-quick-action="tracking"
+            onClick={() => {
+              trackingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              trackingRef.current?.focus();
+            }}
+          >
+            🔢 رقم التتبع
+          </button>
+          <button
+            type="button"
+            className="ad-btn ad-btn--sm"
+            data-quick-action="note"
+            onClick={() => {
+              noteRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              noteRef.current?.focus();
+            }}
+          >
+            📝 ملاحظة
+          </button>
+          {canCancel && (
+            <button type="button" className="ad-btn ad-btn--red ad-btn--sm" data-quick-action="cancel" disabled={Boolean(busy)} onClick={openCancel}>
+              ✕ إلغاء
+            </button>
+          )}
+        </div>
+      )}
+
+      {cancelOpen && (
+        <Modal
+          title={`إلغاء الطلب — ${order.number}`}
+          size="ad-modal--sm"
+          onClose={() => { if (busy !== 'q-CANCELLED') setCancelOpen(false); }}
+          footer={
+            <>
+              <button type="button" className="ad-btn" onClick={() => setCancelOpen(false)} disabled={busy === 'q-CANCELLED'}>تراجع</button>
+              <button
+                type="button"
+                className="ad-btn ad-btn--red"
+                data-confirm-cancel
+                disabled={cancelReason.trim().length < 2 || busy === 'q-CANCELLED'}
+                onClick={() => void submitCancel()}
+              >
+                {busy === 'q-CANCELLED' ? 'جاري الإلغاء…' : 'تأكيد إلغاء الطلب'}
+              </button>
+            </>
+          }
+        >
+          <div className="ad-stack">
+            <div className="ad-alert ad-alert--warn">
+              سيتم إلغاء الطلب {order.number} وإرجاع المخزون المرتبط به إذا كانت إعدادات الطلبات تسمح بذلك. لا يمكن التراجع عن الإلغاء من الإجراءات القياسية.
+            </div>
+            <label className="ad-field">
+              <span>سبب الإلغاء (مطلوب ويظهر في الخط الزمني)</span>
+              <textarea
+                className="ad-textarea"
+                data-cancel-reason
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                placeholder="مثال: بناءً على طلب العميل عبر واتساب"
+              />
+            </label>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

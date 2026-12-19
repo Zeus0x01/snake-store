@@ -195,8 +195,8 @@ export default function InventoryClient({ canEdit }: { canEdit: boolean }) {
               ) : filtered.length === 0 ? (
                 <div className="ad-empty"><b>لا توجد نتائج</b>جرّب مسح الفلاتر.</div>
               ) : (
-                <div className="ad-table-wrap">
-                  <table className="ad-table">
+                <div className="ad-table-wrap ad-table-wrap--cards">
+                  <table className="ad-table ad-table--cards">
                     <thead>
                       <tr>
                         <th>المنتج</th>
@@ -215,15 +215,15 @@ export default function InventoryClient({ canEdit }: { canEdit: boolean }) {
                           const low = !out && s.stock <= threshold;
                           return (
                             <tr key={`${p.id}-${s.size}`}>
-                              <td>
+                              <td data-label="المنتج">
                                 <span className="ad-strong">{p.name}</span>
                                 {!s.active && <span className="ad-badge ad-badge--muted" style={{ marginRight: 6 }}>غير مفعّل</span>}
                                 <div className="ad-code">{p.sku || p.id}</div>
                               </td>
-                              <td><span className="ad-badge ad-badge--dark">{s.size}</span></td>
-                              <td className="ad-input-ltr">{s.sku || '—'}</td>
-                              <td className="ad-num ad-strong">{s.stock}</td>
-                              <td>
+                              <td data-label="المقاس"><span className="ad-badge ad-badge--dark">{s.size}</span></td>
+                              <td data-label="SKU" className="ad-input-ltr">{s.sku || '—'}</td>
+                              <td data-label="المخزون" className="ad-num ad-strong">{s.stock}</td>
+                              <td data-label="الحالة">
                                 {!s.active ? (
                                   <span className="ad-badge ad-badge--muted">موقوف</span>
                                 ) : out ? (
@@ -235,7 +235,7 @@ export default function InventoryClient({ canEdit }: { canEdit: boolean }) {
                                 )}
                               </td>
                               {canEdit && (
-                                <td>
+                                <td data-label="">
                                   <button type="button" className="ad-btn ad-btn--sm" onClick={() => openAdjust(p, s)}>تعديل الكمية</button>
                                 </td>
                               )}
@@ -266,8 +266,8 @@ export default function InventoryClient({ canEdit }: { canEdit: boolean }) {
             ) : movements.length === 0 ? (
               <div className="ad-empty"><b>لا توجد حركات بعد</b>ستظهر الحركات تلقائيًا عند الطلبات أو التعديلات اليدوية.</div>
             ) : (
-              <div className="ad-table-wrap">
-                <table className="ad-table">
+              <div className="ad-table-wrap ad-table-wrap--cards">
+                <table className="ad-table ad-table--cards">
                   <thead>
                     <tr>
                       <th>التاريخ</th>
@@ -283,20 +283,20 @@ export default function InventoryClient({ canEdit }: { canEdit: boolean }) {
                   <tbody>
                     {movements.map((m) => (
                       <tr key={m.id}>
-                        <td className="ad-muted" style={{ whiteSpace: 'nowrap' }}>{fmtDateTime(m.createdAt)}</td>
-                        <td><span className="ad-strong">{m.productName}</span></td>
-                        <td>{m.size || '—'}</td>
-                        <td>
+                        <td data-label="التاريخ" className="ad-muted" style={{ whiteSpace: 'nowrap' }}>{fmtDateTime(m.createdAt)}</td>
+                        <td data-label="المنتج"><span className="ad-strong">{m.productName}</span></td>
+                        <td data-label="المقاس">{m.size || '—'}</td>
+                        <td data-label="التغيير">
                           <span className={`ad-badge ${m.delta > 0 ? 'ad-badge--green' : 'ad-badge--red'}`}>
                             {m.delta > 0 ? `+${m.delta}` : m.delta}
                           </span>
                         </td>
-                        <td className="ad-num">{m.previousQty} → {m.newQty}</td>
-                        <td>
+                        <td data-label="قبل ← بعد" className="ad-num">{m.previousQty} &rarr; {m.newQty}</td>
+                        <td data-label="السبب">
                           <span className="ad-badge ad-badge--muted">{REASON_LABELS[m.reason] || m.reason}</span>
                         </td>
-                        <td className="ad-muted">{m.adminName}</td>
-                        <td className="ad-muted">{m.note || '—'}</td>
+                        <td data-label="بواسطة" className="ad-muted">{m.adminName}</td>
+                        <td data-label="ملاحظة" className="ad-muted">{m.note || '—'}</td>
                       </tr>
                     ))}
                   </tbody>
