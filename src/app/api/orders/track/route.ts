@@ -15,7 +15,15 @@ export async function GET(request: Request) {
       phone,
       OR: [{ id }, { number: id }],
     },
-    include: { items: true },
+    include: {
+      items: true,
+      events: {
+        where: { visibility: 'CUSTOMER' },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+        select: { id: true, type: true, note: true, createdAt: true },
+      },
+    },
   });
 
   if (!order) {
@@ -31,7 +39,14 @@ export async function GET(request: Request) {
       paymentMethod: order.paymentMethod,
       createdAt: order.createdAt,
       total: order.total,
+      subtotal: order.subtotal,
+      shipping: order.shipping,
+      discountAmount: order.discountAmount,
       city: order.city,
+      trackingNumber: order.trackingNumber,
+      shippingProvider: order.shippingProvider,
+      estimatedDelivery: order.estimatedDelivery,
+      events: order.events,
       items: order.items.map((i) => ({
         name: i.name,
         size: i.size,

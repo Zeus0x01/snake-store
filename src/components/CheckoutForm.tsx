@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { cartSubtotal, clearCart, getCart, subscribeCart, type CartLine } from '@/lib/cart-client';
-import { EGP, egp, shippingFor } from '@/lib/money';
+import { EGP, egp } from '@/lib/money';
 import { colorName } from '@/lib/colors';
 
 const FALLBACK_IMAGE = '/img/brand/snake-logo-white-mark.png';
@@ -39,7 +39,28 @@ const CITIES = [
   'مطروح',
 ];
 
-export default function CheckoutForm({ instapayEnabled }: { instapayEnabled: boolean }) {
+type ShippingConfig = { cairo: number; other: number; freeOver: number };
+
+function shippingForCfg(city: string, subtotal: number, cfg: ShippingConfig) {
+  if (subtotal >= cfg.freeOver) return 0;
+  return /القاهرة|cairo/i.test(city) ? cfg.cairo : cfg.other;
+}
+
+type AppliedCoupon = { code: string; amount: number };
+
+export default function CheckoutForm({
+  instapayEnabled,
+  codEnabled = false,
+  shipping: shippingCfg = { cairo: 60, other: 90, freeOver: 2500 },
+  checkoutNote = '',
+  shippingInfo = '',
+}: {
+  instapayEnabled: boolean;
+  codEnabled?: boolean;
+  shipping?: ShippingConfig;
+  checkoutNote?: string;
+  shippingInfo?: string;
+}) {
   const router = useRouter();
   const [lines, setLines] = useState<CartLine[] | null>(null);
   const [name, setName] = useState('');
@@ -52,20 +73,80 @@ export default function CheckoutForm({ instapayEnabled }: { instapayEnabled: boo
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<'INSTAPAY' | 'COD'>('INSTAPAY');
+  const [couponCode, setCouponCode] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null);
+  const [couponBusy, setCouponBusy] = useState(false);
+  const [couponMsg, setCouponMsg] = useState('');
+  const [couponError, setCouponError] = useState('');
 
   useEffect(() => {
     setLines(getCart());
     return subscribeCart((next) => setLines(next));
   }, []);
 
+  const cartKey = useMemo(
+    () => (lines || []).map((l) => `${l.productId}|${l.size}|${l.color || ''}|${l.qty}`).join(';'),
+    [lines],
+  );
+
+  useEffect(() => {
+    setAppliedCoupon(null);
+    setCouponMsg('');
+  }, [cartKey]);
+
   const subtotal = useMemo(() => (lines ? cartSubtotal(lines) : 0), [lines]);
-  const shipping = useMemo(() => (lines?.length ? shippingFor(city, subtotal) : 0), [city, subtotal, lines]);
-  const total = subtotal + shipping;
+  const shipping = useMemo(
+    () => (lines?.length ? shippingForCfg(city, subtotal, shippingCfg) : 0),
+    [city, subtotal, lines, shippingCfg],
+  );
+  const discountAmount = appliedCoupon?.amount || 0;
+  const total = Math.max(0, subtotal - discountAmount + shipping);
   const whatsapp = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '').replace(/\D/g, '');
   const waHref =
     whatsapp.length >= 10
       ? `https://wa.me/${whatsapp}?text=${encodeURIComponent('مرحبًا SNAKE، لدي استفسار بخصوص الدفع عبر InstaPay')}`
       : null;
+  const methodAvailable = paymentMethod === 'COD' ? codEnabled : instapayEnabled;
+
+  async function applyCoupon() {
+    const code = couponCode.trim().toUpperCase();
+    if (!code) return;
+    if (!lines?.length) return;
+    setCouponBusy(true);
+    setCouponError('');
+    setCouponMsg('');
+    try {
+      const res = await fetch('/api/discounts/validate', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          code,
+          items: lines.map((l) => ({ productId: l.productId, size: l.size, qty: l.qty })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setAppliedCoupon(null);
+        setCouponError(data.error || 'كود الخصم غير صالح');
+      } else {
+        setAppliedCoupon({ code: data.code, amount: Number(data.discountAmount) || 0 });
+        setCouponCode(data.code);
+        setCouponMsg(`تم تطبيق الكوبون ${data.code} — خصم ${egp(data.discountAmount)}`);
+      }
+    } catch {
+      setCouponError('تعذّر التحقق من الكوبون — يرجى المحاولة مرة أخرى.');
+    } finally {
+      setCouponBusy(false);
+    }
+  }
+
+  function removeCoupon() {
+    setAppliedCoupon(null);
+    setCouponCode('');
+    setCouponMsg('');
+    setCouponError('');
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -75,8 +156,12 @@ export default function CheckoutForm({ instapayEnabled }: { instapayEnabled: boo
       return;
     }
     if (trap) return;
-    if (!instapayEnabled) {
+    if (paymentMethod === 'INSTAPAY' && !instapayEnabled) {
       setError('الدفع عبر InstaPay غير متاح حاليًا. يرجى التواصل معنا عبر واتساب.');
+      return;
+    }
+    if (paymentMethod === 'COD' && !codEnabled) {
+      setError('الدفع عند الاستلام غير متاح حاليًا.');
       return;
     }
     if (!/^01[0125]\d{8}$/.test(phone.replace(/\s|-/g, ''))) {
@@ -96,7 +181,8 @@ export default function CheckoutForm({ instapayEnabled }: { instapayEnabled: boo
           city,
           address,
           notes,
-          paymentMethod: 'INSTAPAY',
+          paymentMethod,
+          discountCode: appliedCoupon?.code || undefined,
           items: lines.map((l) => ({ productId: l.productId, size: l.size, color: l.color || '', qty: l.qty })),
         }),
       });
@@ -108,7 +194,8 @@ export default function CheckoutForm({ instapayEnabled }: { instapayEnabled: boo
       }
       setDone(true);
       clearCart();
-      router.push(`/order/${data.orderId}`);
+      const tokenQuery = data.accessToken ? `?t=${encodeURIComponent(data.accessToken)}` : '';
+      router.push(`/order/${data.orderId}${tokenQuery}`);
     } catch {
       setError('تعذّر الاتصال بالخادم — يرجى التحقق من الاتصال والمحاولة مرة أخرى.');
       setBusy(false);
@@ -244,8 +331,14 @@ export default function CheckoutForm({ instapayEnabled }: { instapayEnabled: boo
           <span>طريقة الدفع</span>
           <span style={{ color: 'var(--steel)' }}>PAYMENT</span>
         </div>
-        <div className="st-pay st-pay--single" role="group" aria-label="طريقة الدفع">
-          <button type="button" className="st-pay-opt" aria-pressed="true" disabled={!instapayEnabled}>
+        <div className={`st-pay${codEnabled ? '' : ' st-pay--single'}`} role="group" aria-label="طريقة الدفع">
+          <button
+            type="button"
+            className={`st-pay-opt${paymentMethod === 'INSTAPAY' ? ' is-selected' : ''}`}
+            aria-pressed={paymentMethod === 'INSTAPAY'}
+            disabled={!instapayEnabled}
+            onClick={() => setPaymentMethod('INSTAPAY')}
+          >
             <span className="st-pay-dot" />
             <span>
               InstaPay
@@ -256,11 +349,25 @@ export default function CheckoutForm({ instapayEnabled }: { instapayEnabled: boo
               </small>
             </span>
           </button>
+          {codEnabled && (
+            <button
+              type="button"
+              className={`st-pay-opt${paymentMethod === 'COD' ? ' is-selected' : ''}`}
+              aria-pressed={paymentMethod === 'COD'}
+              onClick={() => setPaymentMethod('COD')}
+            >
+              <span className="st-pay-dot" />
+              <span>
+                الدفع عند الاستلام
+                <small>تُسدد قيمة الطلب نقدًا عند التسليم.</small>
+              </span>
+            </button>
+          )}
         </div>
 
-        {!instapayEnabled && (
+        {!methodAvailable && (
           <div className="st-error">
-            الدفع عبر InstaPay غير متاح حاليًا، ولا يمكن تأكيد الطلب حتى يتم تفعيله.{' '}
+            طريقة الدفع المختارة غير متاحة حاليًا، ولا يمكن تأكيد الطلب حتى يتم تفعيلها.{' '}
             {waHref && (
               <a href={waHref} target="_blank" rel="noreferrer" style={{ textDecoration: 'underline' }}>
                 تواصل معنا عبر واتساب
@@ -269,19 +376,50 @@ export default function CheckoutForm({ instapayEnabled }: { instapayEnabled: boo
           </div>
         )}
 
+        <div className="pdp-label" style={{ marginTop: 26 }}>
+          <span>كود الخصم</span>
+          <span style={{ color: 'var(--steel)' }}>PROMO CODE</span>
+        </div>
+        {appliedCoupon ? (
+          <div className="st-sum-row" style={{ alignItems: 'center' }}>
+            <span>
+              الكوبون المطبق: <b dir="ltr">{appliedCoupon.code}</b>
+            </span>
+            <button type="button" className="st-btn st-btn--ghost" style={{ padding: '6px 12px', fontSize: 10 }} onClick={removeCoupon}>
+              إزالة
+            </button>
+          </div>
+        ) : (
+          <div style={{ display: 'flex', gap: 8, alignItems: 'stretch' }}>
+            <input
+              className="st-input"
+              style={{ flex: 1, direction: 'ltr', textTransform: 'uppercase' }}
+              value={couponCode}
+              onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+              placeholder="SNAKE10"
+              aria-label="كود الخصم"
+            />
+            <button type="button" className="st-btn st-btn--ghost" style={{ paddingInline: 18 }} onClick={applyCoupon} disabled={couponBusy || !couponCode.trim()}>
+              {couponBusy ? 'جاري التحقق…' : 'تطبيق'}
+            </button>
+          </div>
+        )}
+        {couponError && <div className="st-error">{couponError}</div>}
+        {couponMsg && !couponError && <p className="st-note" style={{ color: 'var(--paid, #1f7a4d)' }}>{couponMsg}</p>}
+
         {error && <div className="st-error">{error}</div>}
 
         <button
           className="st-btn st-btn--block"
           type="submit"
-          disabled={busy || !instapayEnabled}
+          disabled={busy || !methodAvailable}
           style={{ marginTop: 18 }}
         >
           {busy ? 'جاري تأكيد الطلب…' : `تأكيد الطلب — ${egp(total)}`}
         </button>
         <p className="st-note">
-          بالضغط على «تأكيد الطلب» أنت توافق على سياسة الاستبدال خلال 14 يومًا، ويُحدد الشحن حسب المحافظة. يُسجّل
-          الطلب بحالة «بانتظار الدفع» ولا يتأكد تلقائيًا.
+          {checkoutNote ||
+            'بالضغط على «تأكيد الطلب» أنت توافق على سياسة الاستبدال خلال 14 يومًا، ويُحدد الشحن حسب المحافظة. يُسجّل الطلب بحالة «بانتظار الدفع» ولا يتأكد تلقائيًا.'}
         </p>
       </div>
 
@@ -317,6 +455,12 @@ export default function CheckoutForm({ instapayEnabled }: { instapayEnabled: boo
           <span>الإجمالي الفرعي</span>
           <b>{egp(subtotal)}</b>
         </div>
+        {discountAmount > 0 && (
+          <div className="st-sum-row">
+            <span>الخصم ({appliedCoupon?.code})</span>
+            <b>− {egp(discountAmount)}</b>
+          </div>
+        )}
         <div className="st-sum-row">
           <span>الشحن — {city}</span>
           <b>{shipping === 0 ? 'FREE' : egp(shipping)}</b>
@@ -328,7 +472,9 @@ export default function CheckoutForm({ instapayEnabled }: { instapayEnabled: boo
         <Link className="st-link" href="/cart">
           تعديل السلة
         </Link>
-        <p className="st-note">توصيل خلال 24–48 ساعة داخل القاهرة والجيزة، و2–4 أيام عمل لباقي المحافظات.</p>
+        <p className="st-note">
+          {shippingInfo || 'توصيل خلال 24–48 ساعة داخل القاهرة والجيزة، و2–4 أيام عمل لباقي المحافظات.'}
+        </p>
       </aside>
     </form>
   );

@@ -1892,3 +1892,17 @@
   .ap-order-modal .ap-modal-foot{flex-direction:column-reverse;align-items:stretch}
   .ap-modal-foot .st-btn{width:100%}
 }
+
+/* Announcement bar */
+.st-announce {
+  position: relative;
+  z-index: 40;
+  background: var(--verm, #c8102e);
+  color: #fff;
+  font-family: var(--mono, monospace);
+  font-size: 10px;
+  letter-spacing: .12em;
+  text-align: center;
+  padding: 8px 16px;
+  direction: rtl;
+}

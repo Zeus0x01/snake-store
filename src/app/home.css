@@ -1010,3 +1010,132 @@
     min-height: 44px;
   }
 }
+
+/* ---------- CMS collections / drop ribbon / lookbooks ---------- */
+.home-collections,
+.home-lookbooks {
+  padding: clamp(48px, 7vw, 110px) clamp(18px, 3.2vw, 48px);
+  background: #050505;
+  color: #fff;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.home-collection-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  direction: rtl;
+}
+
+.home-collection-card {
+  display: block;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  text-decoration: none;
+  color: #fff;
+  background: #0d0d0d;
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.home-collection-card:hover {
+  border-color: rgba(255, 255, 255, 0.55);
+  transform: translateY(-2px);
+}
+
+.home-collection-media {
+  aspect-ratio: 4 / 3;
+  background: #141414;
+  overflow: hidden;
+}
+
+.home-collection-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.home-collection-copy {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+}
+
+.home-collection-copy b {
+  font-family: var(--display);
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+
+.home-ribbon {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 22px;
+  padding: 18px clamp(18px, 3.2vw, 48px);
+  background: #0a0a0a;
+  color: #fff;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  direction: rtl;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+}
+
+.home-ribbon b {
+  font-family: var(--display);
+  font-size: 26px;
+  letter-spacing: -0.03em;
+}
+
+.home-ribbon p {
+  margin: 0;
+  flex: 1 1 100%;
+  font-family: inherit;
+  font-size: 12.5px;
+  letter-spacing: 0;
+  color: rgba(255, 255, 255, 0.65);
+  line-height: 1.8;
+}
+
+.home-lookbook {
+  margin-top: 28px;
+}
+
+.home-lookbook h3 {
+  font-family: var(--display);
+  font-size: clamp(26px, 3.6vw, 52px);
+  text-transform: uppercase;
+  letter-spacing: -0.035em;
+  margin: 0 0 16px;
+}
+
+.home-lookbook-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+.home-lookbook-grid figure {
+  margin: 0;
+  background: #111;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.home-lookbook-grid img {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  display: block;
+}
+
+.home-lookbook-grid figcaption {
+  padding: 10px 12px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.7);
+  direction: rtl;
+}

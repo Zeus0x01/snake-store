@@ -10,6 +10,7 @@ export async function POST(request: Request) {
       orderId: order.id,
       number: order.number,
       total: order.total,
+      accessToken: order.accessToken,
     });
   } catch (e) {
     const err = e instanceof OrderError ? e : null;

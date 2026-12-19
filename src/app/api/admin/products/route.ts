@@ -1,9 +1,14 @@
 import { NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
-import { isAdmin } from '@/lib/admin';
 import { prisma } from '@/lib/db';
+import { requireAdminApi } from '@/lib/auth';
+import { requireMutationOrigin } from '@/lib/rate-limit';
+import { logActivity } from '@/lib/audit';
 import { toAdminProduct } from '@/lib/admin-types';
+import { notifyLowStock } from '@/server/notifications';
+
+export const dynamic = 'force-dynamic';
 
 const sizeSchema = z.object({
   size: z
@@ -13,7 +18,11 @@ const sizeSchema = z.object({
     .max(6)
     .transform((s) => s.toUpperCase())
     .refine((s) => /^[A-Z0-9]+$/.test(s), 'invalid size'),
-  stock: z.number().int().min(0).max(999),
+  stock: z.number().int().min(0).max(99999),
+  sku: z.string().trim().max(60).nullable().optional(),
+  priceOverride: z.number().int().min(0).max(10_000_000).nullable().optional(),
+  image: z.string().trim().max(3_000_000).nullable().optional(),
+  active: z.boolean().optional(),
 });
 
 const sizesSchema = z
@@ -34,8 +43,11 @@ const imageSchema = z
   .string()
   .trim()
   .min(1)
-  .max(500)
-  .refine((v) => v.startsWith('/img/') || /^https?:\/\//i.test(v), 'invalid image');
+  .max(3_000_000)
+  .refine(
+    (v) => v.startsWith('/img/') || /^https?:\/\//i.test(v) || /^data:image\/(png|jpeg|webp|gif);base64,/i.test(v),
+    'invalid image',
+  );
 
 const hexColorSchema = z
   .string()
@@ -57,6 +69,8 @@ const variantsSchema = z
     });
   });
 
+const statusSchema = z.enum(['DRAFT', 'ACTIVE', 'ARCHIVED', 'SCHEDULED']);
+
 const patchSchema = z.object({
   id: z.string().trim().min(1).max(80),
   name: z.string().trim().min(2).max(100).optional(),
@@ -69,6 +83,11 @@ const patchSchema = z.object({
   code: z.string().trim().min(1).max(40).optional(),
   sizeLabel: z.string().trim().min(1).max(40).optional(),
   price: z.number().int().min(0).max(10_000_000).optional(),
+  compareAtPrice: z.number().int().min(0).max(10_000_000).nullable().optional(),
+  sku: z.string().trim().max(60).nullable().optional(),
+  details: z.record(z.unknown()).nullable().optional(),
+  lowStockLimit: z.number().int().min(0).max(9999).nullable().optional(),
+  status: statusSchema.optional(),
   active: z.boolean().optional(),
   hot: z.boolean().optional(),
   color: hexColorSchema.optional(),
@@ -76,6 +95,7 @@ const patchSchema = z.object({
   image: imageSchema.optional(),
   images: z.array(imageSchema).min(1).max(12).optional(),
   sizes: sizesSchema.optional(),
+  collectionIds: z.array(z.string().trim().min(1)).max(20).optional(),
 });
 
 const createSchema = z.object({
@@ -90,12 +110,18 @@ const createSchema = z.object({
   care: z.string().trim().max(300).optional().default(''),
   badge: z.string().trim().max(60).nullable().optional(),
   price: z.number().int().min(0).max(10_000_000).optional().default(0),
+  compareAtPrice: z.number().int().min(0).max(10_000_000).nullable().optional(),
+  sku: z.string().trim().max(60).nullable().optional(),
+  details: z.record(z.unknown()).nullable().optional(),
+  lowStockLimit: z.number().int().min(0).max(9999).nullable().optional(),
+  status: statusSchema.optional().default('ACTIVE'),
   active: z.boolean().optional().default(true),
   hot: z.boolean().optional().default(false),
   color: hexColorSchema.optional(),
   variants: variantsSchema.optional(),
   images: z.array(imageSchema).min(1).max(12),
   sizes: sizesSchema,
+  collectionIds: z.array(z.string().trim().min(1)).max(20).optional(),
 });
 
 function parseStringArray(raw: string): string[] {
@@ -116,8 +142,102 @@ function slugify(input: string) {
     .slice(0, 64);
 }
 
+function csvEscape(value: unknown) {
+  const s = String(value ?? '');
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+export async function GET(request: Request) {
+  const { admin, response } = await requireAdminApi('products.view');
+  if (!admin) return response;
+  const url = new URL(request.url);
+  const q = (url.searchParams.get('q') || '').trim();
+  const status = (url.searchParams.get('status') || 'ALL').toUpperCase();
+  const stockFilter = (url.searchParams.get('stock') || '').toUpperCase();
+  const collectionId = url.searchParams.get('collectionId') || '';
+  const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
+  const pageSize = Math.min(100, Math.max(5, parseInt(url.searchParams.get('pageSize') || '20', 10) || 20));
+  const format = url.searchParams.get('format');
+
+  const where: Prisma.ProductWhereInput = {};
+  if (q) {
+    where.OR = [
+      { name: { contains: q, mode: 'insensitive' } },
+      { nameAr: { contains: q, mode: 'insensitive' } },
+      { sku: { contains: q, mode: 'insensitive' } },
+      { code: { contains: q, mode: 'insensitive' } },
+      { slug: { contains: q, mode: 'insensitive' } },
+    ];
+  }
+  if (status === 'ACTIVE') where.active = true;
+  if (status === 'HIDDEN') where.active = false;
+  if (['ACTIVE', 'DRAFT', 'ARCHIVED', 'SCHEDULED'].includes(status)) where.status = status;
+  if (stockFilter === 'OUT') where.sizes = { some: { stock: 0 } };
+  if (stockFilter === 'LOW') where.sizes = { some: { stock: { gt: 0, lte: 3 } } };
+  if (collectionId) where.collections = { some: { collectionId } };
+
+  const products = await prisma.product.findMany({
+    where,
+    orderBy: [{ active: 'desc' }, { hot: 'desc' }, { updatedAt: 'desc' }],
+    include: { sizes: true, collections: { include: { collection: true } } },
+    ...(format === 'csv' ? {} : { skip: (page - 1) * pageSize, take: pageSize }),
+  });
+
+  if (format === 'csv') {
+    const header = ['Name', 'Name AR', 'SKU', 'Status', 'Price', 'Compare At', 'Stock', 'Colors', 'Slug', 'Updated At'];
+    const lines = [
+      header.map(csvEscape).join(','),
+      ...products.map((p) =>
+        [
+          p.name,
+          p.nameAr,
+          p.sku || '',
+          p.status || (p.active ? 'ACTIVE' : 'ARCHIVED'),
+          p.price,
+          p.compareAtPrice ?? '',
+          p.sizes.reduce((sum, s) => sum + s.stock, 0),
+          parseStringArray(p.variants).join(' '),
+          p.slug,
+          p.updatedAt.toISOString(),
+        ]
+          .map(csvEscape)
+          .join(','),
+      ),
+    ];
+    return new Response('\uFEFF' + lines.join('\r\n'), {
+      headers: {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="snake-products-${new Date().toISOString().slice(0, 10)}.csv"`,
+      },
+    });
+  }
+
+  const total = await prisma.product.count({ where });
+  return NextResponse.json({
+    ok: true,
+    products: products.map((p) => ({
+      ...toAdminProduct(p),
+      status: p.status,
+      compareAtPrice: p.compareAtPrice,
+      sku: p.sku,
+      details: p.details,
+      lowStockLimit: p.lowStockLimit,
+      updatedAt: p.updatedAt.toISOString(),
+      collections: p.collections.map((c) => ({ id: c.collection.id, name: c.collection.name })),
+      sizeDetails: p.sizes,
+    })),
+    total,
+    page,
+    pageSize,
+    totalPages: Math.max(1, Math.ceil(total / pageSize)),
+  });
+}
+
 export async function POST(request: Request) {
-  if (!(await isAdmin())) return NextResponse.json({ ok: false, error: 'unauthorized' }, { status: 401 });
+  const forbidden = requireMutationOrigin(request);
+  if (forbidden) return forbidden;
+  const { admin, response } = await requireAdminApi('products.edit');
+  if (!admin) return response;
 
   const raw = await request.json().catch(() => null);
   const parsed = createSchema.safeParse(raw);
@@ -142,11 +262,16 @@ export async function POST(request: Request) {
   if (existing) {
     return NextResponse.json({ ok: false, error: 'الرابط المختصر مستخدم بالفعل — جرّب رابطًا آخر' }, { status: 409 });
   }
+  if (fields.sku) {
+    const skuOwner = await prisma.product.findUnique({ where: { sku: fields.sku } });
+    if (skuOwner) return NextResponse.json({ ok: false, error: 'كود SKU مستخدم بالفعل' }, { status: 409 });
+  }
 
   const variants = fields.variants ?? [fields.color ?? '#111111'];
   const color = variants[0];
   const code = fields.code || `SNK-${Date.now().toString(36).slice(-4).toUpperCase()}`;
   const sizes = fields.sizes;
+  const active = fields.status === 'ACTIVE' && fields.active !== false;
 
   try {
     const created = await prisma.product.create({
@@ -161,6 +286,10 @@ export async function POST(request: Request) {
         sub: fields.sub,
         blurb: fields.blurb,
         price: fields.price,
+        compareAtPrice: fields.compareAtPrice ?? null,
+        sku: fields.sku || null,
+        details: (fields.details ?? undefined) as never,
+        lowStockLimit: fields.lowStockLimit ?? null,
         color,
         accent: variants[0] || color,
         badge: fields.badge?.trim() ? fields.badge.trim() : null,
@@ -169,15 +298,36 @@ export async function POST(request: Request) {
         images: JSON.stringify(fields.images),
         frames: JSON.stringify([]),
         variants: JSON.stringify(variants),
-        active: fields.active,
-        sizes: { create: sizes },
+        active,
+        status: active ? 'ACTIVE' : fields.status === 'ACTIVE' ? 'DRAFT' : fields.status,
+        publishedAt: active ? new Date() : null,
+        sizes: {
+          create: sizes.map((s) => ({
+            size: s.size,
+            stock: s.stock,
+            sku: s.sku || null,
+            priceOverride: s.priceOverride ?? null,
+            image: s.image || null,
+            active: s.active !== false,
+          })),
+        },
+        ...(fields.collectionIds?.length
+          ? { collections: { create: fields.collectionIds.map((collectionId) => ({ collectionId })) } }
+          : {}),
       },
       include: { sizes: true },
+    });
+    await logActivity({
+      adminId: admin.id,
+      action: 'PRODUCT_CREATED',
+      resourceType: 'Product',
+      resourceId: created.id,
+      summary: `إضافة منتج ${created.name}`,
     });
     return NextResponse.json({ ok: true, product: toAdminProduct(created) }, { status: 201 });
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
-      return NextResponse.json({ ok: false, error: 'الرابط المختصر مستخدم بالفعل — جرّب رابطًا آخر' }, { status: 409 });
+      return NextResponse.json({ ok: false, error: 'الرابط المختصر أو SKU مستخدم بالفعل' }, { status: 409 });
     }
     console.error('admin product create failed', e);
     return NextResponse.json({ ok: false, error: 'تعذّر إضافة المنتج — حاول مرة أخرى' }, { status: 500 });
@@ -185,7 +335,10 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  if (!(await isAdmin())) return NextResponse.json({ ok: false, error: 'unauthorized' }, { status: 401 });
+  const forbidden = requireMutationOrigin(request);
+  if (forbidden) return forbidden;
+  const { admin, response } = await requireAdminApi('products.edit');
+  if (!admin) return response;
 
   const raw = await request.json().catch(() => null);
   const parsed = patchSchema.safeParse(raw);
@@ -193,13 +346,18 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ ok: false, error: 'بيانات غير صالحة — راجع الحقول وحاول مرة أخرى' }, { status: 400 });
   }
 
-  const { id, sizes, ...fields } = parsed.data;
+  const { id, sizes, collectionIds, ...fields } = parsed.data as typeof parsed.data & { collectionIds?: string[] };
   if (sizes === undefined && Object.keys(fields).length === 0) {
     return NextResponse.json({ ok: false, error: 'لا توجد تعديلات للحفظ' }, { status: 400 });
   }
 
-  const existing = await prisma.product.findUnique({ where: { id } });
+  const existing = await prisma.product.findUnique({ where: { id }, include: { sizes: true } });
   if (!existing) return NextResponse.json({ ok: false, error: 'المنتج غير موجود' }, { status: 404 });
+
+  if (fields.sku) {
+    const owner = await prisma.product.findUnique({ where: { sku: fields.sku } });
+    if (owner && owner.id !== id) return NextResponse.json({ ok: false, error: 'كود SKU مستخدم بالفعل' }, { status: 409 });
+  }
 
   const data: Prisma.ProductUpdateInput = {};
   if (fields.name !== undefined) data.name = fields.name;
@@ -212,8 +370,19 @@ export async function PATCH(request: Request) {
   if (fields.code !== undefined) data.code = fields.code;
   if (fields.sizeLabel !== undefined) data.sizeLabel = fields.sizeLabel;
   if (fields.price !== undefined) data.price = fields.price;
-  if (fields.active !== undefined) data.active = fields.active;
+  if (fields.compareAtPrice !== undefined) data.compareAtPrice = fields.compareAtPrice;
+  if (fields.sku !== undefined) data.sku = fields.sku || null;
+  if (fields.details !== undefined) data.details = (fields.details ?? Prisma.JsonNull) as never;
+  if (fields.lowStockLimit !== undefined) data.lowStockLimit = fields.lowStockLimit;
   if (fields.hot !== undefined) data.hot = fields.hot;
+  if (fields.status !== undefined) {
+    data.status = fields.status;
+    data.active = fields.status === 'ACTIVE';
+    if (fields.status === 'ACTIVE' && !existing.publishedAt) data.publishedAt = new Date();
+  } else if (fields.active !== undefined) {
+    data.active = fields.active;
+    data.status = fields.active ? 'ACTIVE' : 'ARCHIVED';
+  }
   const existingVariants = parseStringArray(existing.variants);
   if (fields.variants !== undefined) {
     data.variants = JSON.stringify(fields.variants);
@@ -224,7 +393,6 @@ export async function PATCH(request: Request) {
     if (existingVariants.length <= 1) {
       data.variants = JSON.stringify([color]);
     } else if (existingVariants[0]?.toLowerCase() !== color) {
-      // Changing the primary colour keeps the other colour options intact.
       data.variants = JSON.stringify([color, ...existingVariants.slice(1).map((v) => v.toLowerCase())]);
     }
   }
@@ -233,36 +401,109 @@ export async function PATCH(request: Request) {
     data.frames = JSON.stringify([]);
   } else if (fields.image !== undefined) {
     const existingImages = parseStringArray(existing.images);
-    // Saving the editor with the same primary image must not drop extra
-    // gallery photos (e.g. four-angle product shoots or colour photos).
-    if (existingImages[0] !== fields.image) {
-      data.images = JSON.stringify([fields.image]);
-      data.frames = JSON.stringify([]);
-    }
+    if (existingImages[0] !== fields.image) data.images = JSON.stringify([fields.image]);
+  }
+  if (collectionIds !== undefined) {
+    data.collections = {
+      deleteMany: {},
+      create: collectionIds.map((collectionId) => ({ collectionId })),
+    };
   }
 
   try {
-    const updated = await prisma.$transaction(async (tx) => {
+    const { updated, stockAlerts } = await prisma.$transaction(async (tx) => {
+      const alerts: { productId: string; size: string; stock: number; name: string }[] = [];
       if (sizes !== undefined) {
+        const currentSizes = await tx.sizeStock.findMany({ where: { productId: id } });
         const keep = sizes.map((s) => s.size);
-        await tx.sizeStock.deleteMany({
-          where: { productId: id, size: { notIn: keep } },
-        });
+        const removed = currentSizes.filter((s) => !keep.includes(s.size.toUpperCase()));
+        if (removed.length) {
+          await tx.sizeStock.deleteMany({ where: { id: { in: removed.map((r) => r.id) } } });
+        }
         for (const s of sizes) {
-          await tx.sizeStock.upsert({
-            where: { productId_size: { productId: id, size: s.size } },
-            create: { productId: id, size: s.size, stock: s.stock },
-            update: { stock: s.stock },
-          });
+          const current = currentSizes.find((c) => c.size.toUpperCase() === s.size);
+          if (current) {
+            const nextStock = s.stock;
+            const updatedSize = await tx.sizeStock.update({
+              where: { id: current.id },
+              data: {
+                stock: nextStock,
+                sku: s.sku === undefined ? current.sku : s.sku || null,
+                priceOverride: s.priceOverride === undefined ? current.priceOverride : s.priceOverride,
+                image: s.image === undefined ? current.image : s.image || null,
+                active: s.active === undefined ? current.active : s.active,
+              },
+            });
+            if (nextStock !== current.stock) {
+              await tx.inventoryMovement.create({
+                data: {
+                  productId: id,
+                  variantId: current.id,
+                  size: current.size,
+                  delta: nextStock - current.stock,
+                  previousQty: current.stock,
+                  newQty: nextStock,
+                  reason: 'MANUAL_CORRECTION',
+                  referenceType: 'PRODUCT_EDITOR',
+                  referenceId: id,
+                  note: 'تعديل المخزون من محرر المنتج',
+                  adminId: admin.id,
+                },
+              });
+              if (nextStock <= 3) alerts.push({ productId: id, size: current.size, stock: nextStock, name: fields.name || existing.name });
+            }
+            void updatedSize;
+          } else {
+            const createdSize = await tx.sizeStock.create({
+              data: {
+                productId: id,
+                size: s.size,
+                stock: s.stock,
+                sku: s.sku || null,
+                priceOverride: s.priceOverride ?? null,
+                image: s.image || null,
+                active: s.active !== false,
+              },
+            });
+            if (s.stock > 0) {
+              await tx.inventoryMovement.create({
+                data: {
+                  productId: id,
+                  variantId: createdSize.id,
+                  size: s.size,
+                  delta: s.stock,
+                  previousQty: 0,
+                  newQty: s.stock,
+                  reason: 'OPENING_BALANCE',
+                  referenceType: 'PRODUCT_EDITOR',
+                  referenceId: id,
+                  adminId: admin.id,
+                },
+              });
+            }
+            if (s.stock <= 3) alerts.push({ productId: id, size: s.size, stock: s.stock, name: fields.name || existing.name });
+          }
         }
       }
-      return tx.product.update({
+      const updatedProduct = await tx.product.update({
         where: { id },
         data,
         include: { sizes: true },
       });
+      return { updated: updatedProduct, stockAlerts: alerts };
     });
 
+    for (const alert of stockAlerts) {
+      void notifyLowStock(alert.productId, alert.name, alert.size, alert.stock);
+    }
+    await logActivity({
+      adminId: admin.id,
+      action: 'PRODUCT_UPDATED',
+      resourceType: 'Product',
+      resourceId: id,
+      summary: `تعديل المنتج ${updated.name}`,
+      metadata: { fields: Object.keys(fields), sizesUpdated: sizes !== undefined },
+    });
     return NextResponse.json({ ok: true, product: toAdminProduct(updated) });
   } catch (e) {
     console.error('admin product update failed', e);
@@ -271,8 +512,10 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  if (!(await isAdmin())) return NextResponse.json({ ok: false, error: 'unauthorized' }, { status: 401 });
-
+  const forbidden = requireMutationOrigin(request);
+  if (forbidden) return forbidden;
+  const { admin, response } = await requireAdminApi('products.edit');
+  if (!admin) return response;
   const url = new URL(request.url);
   let id = url.searchParams.get('id') || '';
   if (!id) {
@@ -291,19 +534,33 @@ export async function DELETE(request: Request) {
     if (existing._count.items > 0) {
       const archived = await prisma.product.update({
         where: { id },
-        data: { active: false, hot: false },
+        data: { active: false, hot: false, status: 'ARCHIVED' },
         include: { sizes: true },
+      });
+      await logActivity({
+        adminId: admin.id,
+        action: 'PRODUCT_ARCHIVED',
+        resourceType: 'Product',
+        resourceId: id,
+        summary: `أرشفة المنتج ${existing.name} (مرتبط بطلبات سابقة)`,
       });
       return NextResponse.json({
         ok: true,
         archived: true,
         deleted: false,
         product: toAdminProduct(archived),
-        message: 'المنتج مرتبط بطلبات سابقة فتم إخفاؤه من المتجر بدل الحذف النهائي.',
+        message: 'المنتج مرتبط بطلبات سابقة فتم أرشفته بدل الحذف النهائي.',
       });
     }
 
     await prisma.product.delete({ where: { id } });
+    await logActivity({
+      adminId: admin.id,
+      action: 'PRODUCT_DELETED',
+      resourceType: 'Product',
+      resourceId: id,
+      summary: `حذف المنتج ${existing.name}`,
+    });
     return NextResponse.json({ ok: true, archived: false, deleted: true });
   } catch (e) {
     console.error('admin product delete failed', e);

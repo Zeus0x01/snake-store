@@ -1986,3 +1986,31 @@
     min-height: 44px;
   }
 }
+
+/* CMS collection filters */
+.shop-collections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 26px;
+  direction: ltr;
+}
+
+.shop-collections a {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--steel);
+  border: 1px solid var(--line);
+  padding: 9px 14px;
+  text-decoration: none;
+  transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease;
+}
+
+.shop-collections a:hover,
+.shop-collections a.is-active {
+  color: var(--void);
+  background: var(--bone);
+  border-color: var(--bone);
+}

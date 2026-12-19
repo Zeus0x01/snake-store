@@ -4,30 +4,16 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import StoreHeader from '@/components/StoreHeader';
 import CopyButton from '@/components/CopyButton';
+import PaymentProofForm from '@/components/PaymentProofForm';
 import { prisma } from '@/lib/db';
 import { EGP, egp } from '@/lib/money';
 import { instapayConfig } from '@/lib/instapay';
+import { ORDER_STATUS_LABELS, PAYMENT_STATUS_LABELS } from '@/lib/order-status';
 
 export const dynamic = 'force-dynamic';
 export const metadata = {
   title: 'تفاصيل الطلب — SNAKE',
   robots: { index: false, follow: false },
-};
-
-const STATUS_AR: Record<string, string> = {
-  PLACED: 'تم التسجيل',
-  CONFIRMED: 'تم التأكيد',
-  SHIPPED: 'تم الشحن',
-  DELIVERED: 'تم التوصيل',
-  CANCELLED: 'ملغي',
-  AWAITING_PAYMENT: 'بانتظار الدفع',
-};
-
-const PAY_AR: Record<string, string> = {
-  UNPAID: 'غير مدفوع',
-  PAID: 'مدفوع',
-  FAILED: 'فشل الدفع',
-  REFUNDED: 'مسترد',
 };
 
 const METHOD_EN: Record<string, string> = {
@@ -46,11 +32,21 @@ const METHOD_AR: Record<string, string> = {
   PAYPAL: 'PayPal',
 };
 
+const EVENT_LABELS: Record<string, string> = {
+  ORDER_CREATED: 'تم استلام الطلب',
+  STATUS_CHANGED: 'تحديث حالة الطلب',
+  PAYMENT_STATUS_CHANGED: 'تحديث حالة الدفع',
+  PAYMENT_PROOF_SUBMITTED: 'تم إرسال إثبات الدفع',
+  PAYMENT_VERIFIED: 'تم تأكيد الدفع',
+  SHIPPING_UPDATED: 'تحديث بيانات الشحن',
+  STATUS_OVERRIDE: 'تحديث حالة الطلب',
+};
+
 const FALLBACK_IMAGE = '/img/brand/snake-logo-white-mark.png';
 
 function imageAvailable(src: string | null): boolean {
   if (!src) return false;
-  if (/^https?:\/\//i.test(src)) return true;
+  if (/^https?:\/\//i.test(src) || src.startsWith('data:')) return true;
   if (!src.startsWith('/')) return false;
   try {
     return fs.existsSync(path.join(process.cwd(), 'public', src));
@@ -59,15 +55,64 @@ function imageAvailable(src: string | null): boolean {
   }
 }
 
-export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
+function fmtDateTime(d: Date) {
+  return new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(d);
+}
+
+const SUB_STATUS_LABELS: Record<string, string> = {
+  PAYMENT_SUBMITTED: 'بانتظار المراجعة',
+  UNDER_VERIFICATION: 'قيد المراجعة',
+  VERIFIED: 'تم التأكيد',
+  REJECTED: 'مرفوض',
+};
+
+export default async function OrderPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ t?: string }>;
+}) {
   const { id } = await params;
-  const order = await prisma.order.findUnique({ where: { id }, include: { items: true } });
+  const { t } = await searchParams;
+  const token = (t || '').trim();
+
+  const order = await prisma.order.findUnique({
+    where: { id },
+    include: {
+      items: true,
+      paymentSubmissions: {
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          reference: true,
+          amount: true,
+          status: true,
+          note: true,
+          submittedAt: true,
+          verifiedAt: true,
+          rejectionReason: true,
+        },
+      },
+      events: {
+        where: { visibility: 'CUSTOMER' },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      },
+    },
+  });
   if (!order) notFound();
+  if (order.accessToken && order.accessToken !== token) notFound();
 
   const paid = order.paymentStatus === 'PAID';
-  const awaitingInstapay =
-    order.paymentMethod === 'INSTAPAY' && order.paymentStatus === 'UNPAID' && order.status !== 'CANCELLED';
-  const payConfig = awaitingInstapay ? instapayConfig() : null;
+  const cancelled = order.status === 'CANCELLED';
+  const showInstapay = order.paymentMethod === 'INSTAPAY' && !paid && !cancelled && order.paymentStatus !== 'REFUNDED';
+  const underReview = ['PAYMENT_SUBMITTED', 'UNDER_VERIFICATION'].includes(order.paymentStatus);
+  const canSubmitProof = ['UNPAID', 'REJECTED', 'FAILED'].includes(order.paymentStatus);
+  const payConfig = showInstapay && canSubmitProof ? instapayConfig() : null;
+  const latestSubmission = order.paymentSubmissions[0] || null;
+  const lastRejection =
+    latestSubmission?.rejectionReason || (order.paymentStatus === 'REJECTED' || order.paymentStatus === 'FAILED' ? 'لم يتم توثيق التحويل' : '');
 
   return (
     <div className="st st-dark-page">
@@ -78,9 +123,9 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             <div className="st-kicker">ORDER RECEIVED / SNAKE DROP 01</div>
             <div className="st-number">{order.number}</div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-              <span className="st-status">{STATUS_AR[order.status] || order.status}</span>
+              <span className="st-status">{ORDER_STATUS_LABELS[order.status] || order.status}</span>
               <span className={`st-status ${paid ? 'st-status--paid' : ''}`}>
-                {PAY_AR[order.paymentStatus] || order.paymentStatus}
+                {PAYMENT_STATUS_LABELS[order.paymentStatus] || order.paymentStatus}
               </span>
               <span className="st-status" style={{ borderColor: 'var(--line)', color: 'var(--steel)' }}>
                 {METHOD_EN[order.paymentMethod] || order.paymentMethod}
@@ -93,59 +138,108 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             التوصيل. مدة التجهيز 24–48 ساعة داخل القاهرة والجيزة، والتوصيل لباقي المحافظات خلال 2–4 أيام عمل.
           </p>
 
-          {awaitingInstapay && (
+          {showInstapay && (
             <div className="st-pay-instapay">
               <div className="st-pay-instapay-top">
                 <span className="st-kicker">PAYMENT / INSTAPAY</span>
                 <span dir="ltr">{EGP.format(order.total)} EGP</span>
               </div>
 
-              {payConfig?.kind === 'handle' && (
+              {underReview ? (
                 <>
-                  <div className="st-pay-address">
-                    <div>
-                      <span className="st-kicker">INSTAPAY ADDRESS</span>
-                      <code dir="ltr">{payConfig.handle}</code>
-                    </div>
-                    <CopyButton value={payConfig.handle} label="نسخ العنوان" />
+                  <div className="st-alert-inline" style={{ marginBottom: 12 }}>
+                    تم استلام بيانات التحويل وهي الآن قيد المراجعة من فريق SNAKE. سنؤكد الطلب بعد التحقق من الدفع.
                   </div>
-                  <ol className="st-pay-steps">
-                    <li>افتح تطبيق InstaPay واختر «تحويل».</li>
-                    <li>
-                      أدخل عنوان InstaPay أعلاه وحوّل مبلغ <b dir="ltr">{egp(order.total)}</b>.
-                    </li>
-                    <li>
-                      اكتب رقم الطلب <b dir="ltr">{order.number}</b> في خانة الملاحظات.
-                    </li>
-                    <li>سنراجع التحويل ونؤكد الطلب يدويًا، ويمكنك متابعة حالته من صفحة تتبع الطلب.</li>
-                  </ol>
+                  {latestSubmission && (
+                    <p className="st-note" style={{ marginTop: 0 }}>
+                      مرجع التحويل: <b dir="ltr">{latestSubmission.reference || '—'}</b> · تاريخ الإرسال:{' '}
+                      <span dir="ltr">{fmtDateTime(latestSubmission.submittedAt)}</span>
+                    </p>
+                  )}
                 </>
-              )}
-
-              {payConfig?.kind === 'link' && (
+              ) : (
                 <>
-                  <ol className="st-pay-steps">
-                    <li>اضغط زر الدفع أدناه وحوّل المبلغ المطلوب عبر InstaPay.</li>
-                    <li>
-                      اكتب رقم الطلب <b dir="ltr">{order.number}</b> في خانة الملاحظات.
-                    </li>
-                    <li>سنراجع التحويل ونؤكد الطلب يدويًا بعد التحقق منه.</li>
-                  </ol>
-                  <a className="st-btn st-btn--block" href={payConfig.url}>
-                    ادفع {egp(order.total)} عبر InstaPay ↗
-                  </a>
+                  {(order.paymentStatus === 'REJECTED' || order.paymentStatus === 'FAILED') && (
+                    <div className="st-error">
+                      تعذّر توثيق الدفعة السابقة{lastRejection ? `: ${lastRejection}` : ''}. يرجى مراجعة البيانات
+                      وإعادة إرسال إثبات التحويل الصحيح.
+                    </div>
+                  )}
+
+                  {payConfig?.kind === 'handle' && (
+                    <>
+                      <div className="st-pay-address">
+                        <div>
+                          <span className="st-kicker">INSTAPAY ADDRESS</span>
+                          <code dir="ltr">{payConfig.handle}</code>
+                        </div>
+                        <CopyButton value={payConfig.handle} label="نسخ العنوان" />
+                      </div>
+                      <ol className="st-pay-steps">
+                        <li>افتح تطبيق InstaPay واختر «تحويل».</li>
+                        <li>
+                          أدخل عنوان InstaPay أعلاه وحوّل مبلغ <b dir="ltr">{egp(order.total)}</b>.
+                        </li>
+                        <li>
+                          اكتب رقم الطلب <b dir="ltr">{order.number}</b> في خانة الملاحظات.
+                        </li>
+                        <li>أرسل مرجع عملية التحويل (وصورة الإثبات إن أمكن) من النموذج بالأسفل.</li>
+                      </ol>
+                    </>
+                  )}
+
+                  {payConfig?.kind === 'link' && (
+                    <>
+                      <ol className="st-pay-steps">
+                        <li>اضغط زر الدفع أدناه وحوّل المبلغ المطلوب عبر InstaPay.</li>
+                        <li>
+                          اكتب رقم الطلب <b dir="ltr">{order.number}</b> في خانة الملاحظات.
+                        </li>
+                        <li>أرسل مرجع عملية التحويل (وصورة الإثبات إن أمكن) من النموذج بالأسفل.</li>
+                      </ol>
+                      <a className="st-btn st-btn--block" href={payConfig.url}>
+                        ادفع {egp(order.total)} عبر InstaPay ↗
+                      </a>
+                    </>
+                  )}
+
+                  {!payConfig && !instapayConfig() && (
+                    <div className="st-error">
+                      الدفع عبر InstaPay غير متاح حاليًا. يرجى التواصل معنا لإكمال الطلب.
+                    </div>
+                  )}
+
+                  <PaymentProofForm orderId={order.id} token={token} amount={order.total} />
                 </>
               )}
+            </div>
+          )}
 
-              {!payConfig && (
-                <div className="st-error">
-                  الدفع عبر InstaPay غير متاح حاليًا. يرجى التواصل معنا لإكمال الطلب.
+          {paid && (
+            <div className="st-alert-inline" style={{ marginBottom: 18, borderColor: 'var(--paid, #1f7a4d)' }}>
+              تم تأكيد الدفع{order.paymentVerifiedAt ? ` بتاريخ ${fmtDateTime(order.paymentVerifiedAt)}` : ''}. شكرًا لك!
+            </div>
+          )}
+
+          {(order.trackingNumber || order.shippingProvider || order.estimatedDelivery) && (
+            <div className="st-pay-instapay">
+              <div className="st-pay-instapay-top">
+                <span className="st-kicker">SHIPPING / TRACKING</span>
+                <span dir="ltr">{order.trackingNumber || '—'}</span>
+              </div>
+              {order.trackingNumber && (
+                <div className="st-pay-address">
+                  <div>
+                    <span className="st-kicker">TRACKING NUMBER</span>
+                    <code dir="ltr">{order.trackingNumber}</code>
+                  </div>
+                  <CopyButton value={order.trackingNumber} label="نسخ رقم التتبع" />
                 </div>
               )}
-
               <p className="st-note">
-                لا يتأكد الطلب تلقائيًا بعد التحويل. يبقى الطلب بحالة «بانتظار الدفع» حتى نراجع التحويل ونؤكده
-                يدويًا.
+                {order.shippingProvider ? `شركة الشحن: ${order.shippingProvider}` : ''}
+                {order.shippingProvider && order.estimatedDelivery ? ' · ' : ''}
+                {order.estimatedDelivery ? `التسليم المتوقع: ${fmtDateTime(order.estimatedDelivery)}` : ''}
               </p>
             </div>
           )}
@@ -164,7 +258,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               <dd>
                 {METHOD_AR[order.paymentMethod] || order.paymentMethod}
                 <br />
-                {PAY_AR[order.paymentStatus] || order.paymentStatus}
+                {PAYMENT_STATUS_LABELS[order.paymentStatus] || order.paymentStatus}
               </dd>
             </div>
             <div>
@@ -176,7 +270,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             <div>
               <dt>التاريخ</dt>
               <dd dir="ltr" style={{ textAlign: 'end' }}>
-                {new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(order.createdAt)}
+                {fmtDateTime(order.createdAt)}
               </dd>
             </div>
             {order.notes && (
@@ -215,6 +309,12 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               <span>الإجمالي الفرعي</span>
               <b>{egp(order.subtotal)}</b>
             </div>
+            {order.discountAmount > 0 && (
+              <div className="st-sum-row">
+                <span>الخصم{order.couponCode ? ` (${order.couponCode})` : ''}</span>
+                <b>− {egp(order.discountAmount)}</b>
+              </div>
+            )}
             <div className="st-sum-row">
               <span>الشحن</span>
               <b>{order.shipping === 0 ? 'FREE' : egp(order.shipping)}</b>
@@ -225,6 +325,62 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             </div>
           </div>
 
+          {order.paymentSubmissions.length > 0 && (
+            <div style={{ marginTop: 26 }}>
+              <div className="pdp-label">
+                <span>سجل إثباتات الدفع</span>
+                <span style={{ color: 'var(--steel)' }}>PAYMENT SUBMISSIONS</span>
+              </div>
+              <div className="st-stack">
+                {order.paymentSubmissions.map((sub) => (
+                  <div key={sub.id} className="st-sum-row" style={{ alignItems: 'flex-start', gap: 12 }}>
+                    <span>
+                      <b dir="ltr">{sub.reference || '—'}</b>
+                      <br />
+                      <span style={{ fontFamily: 'var(--mono)', fontSize: 9, letterSpacing: '.12em', color: 'var(--steel)' }}>
+                        {fmtDateTime(sub.submittedAt)} · {egp(sub.amount)}
+                      </span>
+                      {sub.rejectionReason && (
+                        <>
+                          <br />
+                          <span style={{ color: 'var(--danger, #e05656)' }}>سبب الرفض: {sub.rejectionReason}</span>
+                        </>
+                      )}
+                    </span>
+                    <span className="st-status">{SUB_STATUS_LABELS[sub.status] || sub.status}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {order.events.length > 0 && (
+            <div style={{ marginTop: 26 }}>
+              <div className="pdp-label">
+                <span>تحديثات الطلب</span>
+                <span style={{ color: 'var(--steel)' }}>ORDER TIMELINE</span>
+              </div>
+              <div className="st-stack">
+                {order.events.map((ev) => (
+                  <div key={ev.id} className="st-sum-row" style={{ alignItems: 'flex-start', gap: 12 }}>
+                    <span>
+                      <b>{EVENT_LABELS[ev.type] || ev.type}</b>
+                      {ev.note && (
+                        <>
+                          <br />
+                          <span style={{ color: 'var(--steel)', fontSize: 12 }}>{ev.note}</span>
+                        </>
+                      )}
+                    </span>
+                    <span style={{ fontFamily: 'var(--mono)', fontSize: 9, color: 'var(--steel)', whiteSpace: 'nowrap' }}>
+                      {fmtDateTime(ev.createdAt)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 22 }}>
             <Link className="st-btn" href="/shop">
               متابعة التسوق
@@ -234,7 +390,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             </Link>
           </div>
           <p className="st-note">
-            احتفظ برقم الطلب {order.number} للرجوع إليه عند الاستفسار عن حالة الطلب.
+            احتفظ برابط صفحة الطلب ورقم الطلب {order.number} للرجوع إليه عند الاستفسار عن حالة الطلب. يمكنك أيضًا
+            التتبع برقم الطلب والهاتف من صفحة تتبع الطلب.
           </p>
         </div>
       </div>

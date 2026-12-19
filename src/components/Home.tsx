@@ -1,20 +1,45 @@
 import Link from 'next/link';
-import StoreHeader from '@/components/StoreHeader';
+import StoreHeader, { type HeaderNavItem, type HeaderSettings } from '@/components/StoreHeader';
 import { egp } from '@/lib/money';
 import { imageSrcSet, sizedImage } from '@/lib/images';
 import type { PublicProduct } from '@/lib/product-types';
 
 const FALLBACK_IMAGE = '/img/shed/burgundy.webp';
 
-function whatsappHref(): string | null {
-  const num = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '').replace(/\D/g, '');
-  if (num.length < 10) return null;
-  return `https://wa.me/${num}?text=${encodeURIComponent('مرحبًا SNAKE، لدي استفسار')}`;
+export type HomeCollection = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  count: number;
+  image: string | null;
+};
+
+export type HomeDrop = {
+  name: string;
+  number: number;
+  description: string | null;
+  releaseDate: string | null;
+  productIds: string[];
+};
+
+export type HomeLookbook = {
+  id: string;
+  title: string;
+  slug: string;
+  images: { url: string; caption: string | null }[];
+};
+
+function str(v: unknown, fallback = '') {
+  return typeof v === 'string' ? v : fallback;
 }
 
-function instagramHref(): string | null {
-  const url = (process.env.NEXT_PUBLIC_INSTAGRAM_URL || '').trim();
-  return /^https?:\/\//.test(url) ? url : null;
+function strArr(v: unknown, fallback: string[] = []) {
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : fallback;
+}
+
+function bool(v: unknown, fallback = true) {
+  return typeof v === 'boolean' ? v : fallback;
 }
 
 function pieceImage(p: PublicProduct) {
@@ -25,176 +50,372 @@ function priceLabel(price: number) {
   return price > 0 ? egp(price) : 'السعر قريبًا';
 }
 
-export default function Home({ products }: { products: PublicProduct[] }) {
-  const hero = products[0];
+function waLink(settings?: HeaderSettings) {
+  const num = String(settings?.whatsappNumber || '').replace(/\D/g, '');
+  if (num.length < 10) return null;
+  return `https://wa.me/${num}?text=${encodeURIComponent('مرحبًا SNAKE، لدي استفسار')}`;
+}
+
+function igLink(settings?: HeaderSettings) {
+  const url = String(settings?.instagramUrl || '').trim();
+  return /^https?:\/\//.test(url) ? url : null;
+}
+
+export default function Home({
+  products,
+  sections = [],
+  collections = [],
+  drop = null,
+  lookbooks = [],
+  headerNav,
+  footerNav,
+  settings,
+}: {
+  products: PublicProduct[];
+  sections?: { id: string; key: string; type: string; name: string; position: number; content: Record<string, unknown> }[];
+  collections?: HomeCollection[];
+  drop?: HomeDrop | null;
+  lookbooks?: HomeLookbook[];
+  headerNav?: HeaderNavItem[];
+  footerNav?: { label: string; href: string }[];
+  settings?: HeaderSettings;
+}) {
   const burgundySingle = products.find((p) => p.id === 'single-zip-hoodie');
-  const heroImage =
+  const fallbackHeroImage =
     burgundySingle?.images.find((src) => src.includes('burgundy-single')) ||
     burgundySingle?.images[burgundySingle.images.length - 1] ||
-    hero?.images[0] ||
+    products[0]?.images[0] ||
     FALLBACK_IMAGE;
-  const burgundy = products.find((p) => p.id === 'shed-zip') || hero;
+  const burgundy = products.find((p) => p.id === 'shed-zip') || products[0];
   const burgundyImage = burgundy?.images[0] || FALLBACK_IMAGE;
-  const wa = whatsappHref();
-  const instagram = instagramHref();
-  const count = String(products.length).padStart(2, '0');
+  const wa = waLink(settings);
+  const instagram = igLink(settings);
+  const footerLinks = footerNav && footerNav.length
+    ? footerNav
+    : [
+        { label: 'SHOP', href: '/shop' },
+        { label: 'ABOUT', href: '/about' },
+        { label: 'POLICIES', href: '/policies' },
+        { label: 'TRACK ORDER', href: '/track-order' },
+      ];
 
-  return (
-    <div className="home">
-      <StoreHeader overlay />
+  // Keep the original section order/design when CMS sections are missing.
+  const sectionList = sections.length
+    ? sections
+    : [
+        { id: 'default-hero', key: 'hero', type: 'hero', name: 'hero', position: 0, content: {} },
+        { id: 'default-drop', key: 'drop', type: 'products', name: 'products', position: 1, content: {} },
+        { id: 'default-statement', key: 'statement', type: 'statement', name: 'statement', position: 2, content: {} },
+        { id: 'default-final', key: 'final', type: 'cta', name: 'final', position: 3, content: {} },
+      ];
 
-      <main>
-        <section className="home-hero" aria-labelledby="home-hero-title">
-          <div className="home-hero-media" aria-hidden="true">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={sizedImage(heroImage, 1200)}
-              srcSet={imageSrcSet(heroImage)}
-              sizes="(max-width: 960px) 100vw, 51vw"
-              alt=""
-              fetchPriority="high"
-            />
+  function renderHero(section: { id: string; content: Record<string, unknown> }, idx: number) {
+    const c = section.content;
+    const heroProduct = products.find((p) => p.id === str(c.heroProductId)) || products[0];
+    const customImage = str(c.heroImage).trim();
+    const heroImage = customImage || fallbackHeroImage;
+    const titleLines = strArr(c.titleLines, ['SNAKE', 'FORM AND', 'FUNCTION.']);
+    const count = String(products.length).padStart(2, '0');
+
+    return (
+      <section className="home-hero" aria-labelledby="home-hero-title" key={section.id || idx}>
+        <div className="home-hero-media" aria-hidden="true">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={sizedImage(heroImage, 1200)}
+            srcSet={imageSrcSet(heroImage)}
+            sizes="(max-width: 960px) 100vw, 51vw"
+            alt=""
+            fetchPriority="high"
+          />
+        </div>
+
+        <div className="home-hero-copy">
+          <div className="home-hero-kicker">
+            <span>{str(c.kickerLeft, 'DROP 01 — CAIRO')}</span>
+            <span>{str(c.kickerRight, 'EST. 2026')}</span>
           </div>
 
-          <div className="home-hero-copy">
-            <div className="home-hero-kicker">
-              <span>DROP 01 — CAIRO</span>
-              <span>EST. 2026</span>
-            </div>
+          <h1 className="home-hero-title" id="home-hero-title">
+            {titleLines.map((line, i) => (
+              <span key={i} className={i === 0 ? 'home-hero-mark' : undefined}>
+                {line}
+              </span>
+            ))}
+          </h1>
 
-            <h1 className="home-hero-title" id="home-hero-title">
-              <span className="home-hero-mark">SNAKE</span>
-              <span>FORM AND</span>
-              <span>FUNCTION.</span>
-            </h1>
-
-            <div className="home-hero-actions">
-              <Link className="home-btn home-btn--solid" href="/shop">
-                VIEW COLLECTION <span aria-hidden="true">↗</span>
+          <div className="home-hero-actions">
+            <Link className="home-btn home-btn--solid" href={str(c.ctaHref, '/shop') || '/shop'}>
+              {str(c.ctaLabel, 'VIEW COLLECTION')} <span aria-hidden="true">↗</span>
+            </Link>
+            {heroProduct && (
+              <Link className="home-hero-product" href={`/product/${heroProduct.slug}`}>
+                <span>01 / {heroProduct.name}</span>
+                <b>{priceLabel(heroProduct.price)}</b>
               </Link>
-              {hero && (
-                <Link className="home-hero-product" href={`/product/${hero.slug}`}>
-                  <span>01 / {hero.name}</span>
-                  <b>{priceLabel(hero.price)}</b>
-                </Link>
-              )}
-            </div>
+            )}
           </div>
+        </div>
 
-          <div className="home-hero-foot" aria-hidden="true">
-            <span>SCROLL TO EXPLORE</span>
-            <i />
-          </div>
+        <div className="home-hero-foot" aria-hidden="true">
+          <span>{str(c.footerText, 'SCROLL TO EXPLORE')}</span>
+          <i />
+        </div>
+        {bool(c.showCount, true) && (
           <span className="home-hero-count" aria-hidden="true">
             {count} PIECES
           </span>
-        </section>
+        )}
+      </section>
+    );
+  }
 
-        <section className="home-drop" aria-labelledby="home-drop-title">
-          <div className="home-section-head">
-            <span>01 — COLLECTION</span>
-            <span id="home-drop-title">{count} PIECES / CAIRO</span>
-          </div>
+  function renderProducts(section: { id: string; content: Record<string, unknown> }, idx: number) {
+    const c = section.content;
+    const selectedIds = strArr(c.productIds);
+    const shown = selectedIds.length
+      ? selectedIds.map((id) => products.find((p) => p.id === id)).filter((p): p is PublicProduct => Boolean(p))
+      : products;
+    const count = String(shown.length).padStart(2, '0');
+    const heading = str(c.heading, 'PIECES / CAIRO');
+    const badgeFallback = drop?.name || str(c.badgeFallback, 'DROP 01');
+    const showColorHint = bool(c.showColorHint, true);
 
-          <div className={`home-products${products.length === 1 ? ' is-one' : ''}`}>
-            {products.map((p, i) => (
-              <article className="home-piece" key={p.id}>
-                <Link className="home-piece-media" href={`/product/${p.slug}`} aria-label={`${p.name} — عرض المنتج`}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={sizedImage(pieceImage(p), 800)}
-                    srcSet={imageSrcSet(pieceImage(p))}
-                    sizes="(max-width: 900px) 100vw, 50vw"
-                    alt={`${p.name} — ${p.sub}`}
-                    loading={i === 0 ? 'eager' : 'lazy'}
-                  />
-                  <span className="home-piece-badge">{p.badge || 'DROP 01'}</span>
+    return (
+      <section className="home-drop" aria-labelledby="home-drop-title" key={section.id || idx}>
+        <div className="home-section-head">
+          <span>{str(c.label, '01 — COLLECTION')}</span>
+          <span id="home-drop-title">
+            {drop ? `${drop.name} — ` : ''}
+            {count} {heading}
+          </span>
+        </div>
+
+        <div className={`home-products${shown.length === 1 ? ' is-one' : ''}`}>
+          {shown.map((p, i) => (
+            <article className="home-piece" key={p.id}>
+              <Link className="home-piece-media" href={`/product/${p.slug}`} aria-label={`${p.name} — عرض المنتج`}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={sizedImage(pieceImage(p), 800)}
+                  srcSet={imageSrcSet(pieceImage(p))}
+                  sizes="(max-width: 900px) 100vw, 50vw"
+                  alt={`${p.name} — ${p.sub}`}
+                  loading={i === 0 ? 'eager' : 'lazy'}
+                />
+                <span className="home-piece-badge">{p.badge || badgeFallback}</span>
+              </Link>
+
+              <div className="home-piece-info">
+                <span className="home-piece-index">
+                  {String(i + 1).padStart(2, '0')} / {p.code}
+                </span>
+                <div className="home-piece-name">
+                  <h2>
+                    <Link href={`/product/${p.slug}`}>{p.name}</Link>
+                  </h2>
+                  <p lang="ar" dir="rtl">
+                    {p.sub}
+                  </p>
+                </div>
+                <span className="home-piece-price">{priceLabel(p.price)}</span>
+                <Link className="home-piece-cta" href={`/product/${p.slug}`}>
+                  VIEW PIECE <span aria-hidden="true">→</span>
                 </Link>
-
-                <div className="home-piece-info">
-                  <span className="home-piece-index">
-                    {String(i + 1).padStart(2, '0')} / {p.code}
-                  </span>
-                  <div className="home-piece-name">
-                    <h2>
-                      <Link href={`/product/${p.slug}`}>{p.name}</Link>
-                    </h2>
-                    <p lang="ar" dir="rtl">
-                      {p.sub}
-                    </p>
-                  </div>
-                  <span className="home-piece-price">{priceLabel(p.price)}</span>
-                  <Link className="home-piece-cta" href={`/product/${p.slug}`}>
-                    VIEW PIECE <span aria-hidden="true">→</span>
-                  </Link>
+                {showColorHint && (
                   <Link className="home-piece-color-hint" href={`/product/${p.slug}`} lang="ar">
                     {p.variants.length > 1
                       ? 'فيه ألوان تانية — دوس هنا'
                       : 'شوف التفاصيل والألوان — دوس هنا'}
                   </Link>
-                </div>
-              </article>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+    );
+  }
+
+  function renderStatement(section: { id: string; content: Record<string, unknown> }, idx: number) {
+    const c = section.content;
+    const lines = strArr(c.titleLines, ['LESS NOISE.', 'MORE FORM.']);
+    const specs = Array.isArray(c.specs)
+      ? (c.specs as { value?: unknown; label?: unknown }[])
+          .map((s) => ({ value: str(s.value), label: str(s.label) }))
+          .filter((s) => s.value || s.label)
+      : [];
+    const count = String(products.length).padStart(2, '0');
+    const finalSpecs = specs.length
+      ? specs
+      : [
+          { value: `${count} PIECES`, label: 'DROP 01' },
+          { value: 'INSTAPAY', label: 'PAYMENT' },
+          { value: '24—48H', label: 'CAIRO DELIVERY' },
+        ];
+
+    return (
+      <section className="home-statement" aria-labelledby="home-statement-title" key={section.id || idx}>
+        <span className="home-section-label">{str(c.label, '02 — SNAKE')}</span>
+        <h2 className="home-statement-title" id="home-statement-title">
+          {lines.map((line, i) => {
+            const isLast = i === lines.length - 1;
+            if (!isLast) {
+              return (
+                <span key={i}>
+                  {line}
+                  <br />
+                </span>
+              );
+            }
+            const words = line.split(' ');
+            const last = words.length > 1 ? words.pop() : '';
+            if (!last) return <span key={i}>{line}</span>;
+            return (
+              <span key={i}>
+                {words.join(' ')} <em>{last}</em>
+              </span>
+            );
+          })}
+        </h2>
+        <div className="home-statement-foot">
+          <p lang="ar" dir="rtl">
+            {str(
+              c.body,
+              'قطع مصممة للاستخدام اليومي: قصّات مدروسة، تفاصيل عملية، وإصدار محدود بكميات صغيرة. تركيزنا على المنتج نفسه وجودة التفاصيل.',
+            )}
+          </p>
+          <div className="home-statement-specs" aria-label="معلومات الإصدار">
+            {finalSpecs.map((sp, i) => (
+              <span key={i}>
+                <b>{sp.value}</b> {sp.label}
+              </span>
             ))}
           </div>
-        </section>
+        </div>
+      </section>
+    );
+  }
 
-        <section className="home-statement" aria-labelledby="home-statement-title">
-          <span className="home-section-label">02 — SNAKE</span>
-          <h2 className="home-statement-title" id="home-statement-title">
-            LESS NOISE.
-            <br />
-            MORE <em>FORM.</em>
-          </h2>
-          <div className="home-statement-foot">
+  function renderFinal(section: { id: string; content: Record<string, unknown> }, idx: number) {
+    const c = section.content;
+    const featured = products.find((p) => p.id === str(c.featuredProductId)) || burgundy;
+    const image = str(c.image).trim() || featured?.images[0] || burgundyImage;
+    const lines = strArr(c.titleLines, ['THE DROP', 'IS LIVE.']);
+
+    return (
+      <section className="home-final" aria-labelledby="home-final-title" key={section.id || idx}>
+        <div className="home-final-media" aria-hidden="true">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={sizedImage(image, 1200)}
+            srcSet={imageSrcSet(image)}
+            sizes="(max-width: 960px) 100vw, 56vw"
+            alt=""
+            loading="lazy"
+          />
+        </div>
+        <div className="home-final-inner">
+          <div>
+            <span className="home-section-label">{str(c.label, '03 — AVAILABLE NOW')}</span>
+            <h2 id="home-final-title">
+              {lines.map((line, i) => (
+                <span key={i}>
+                  {line}
+                  {i < lines.length - 1 ? <br /> : null}
+                </span>
+              ))}
+            </h2>
+          </div>
+          <div className="home-final-action">
             <p lang="ar" dir="rtl">
-              قطع مصممة للاستخدام اليومي: قصّات مدروسة، تفاصيل عملية، وإصدار محدود بكميات صغيرة. تركيزنا على
-              المنتج نفسه وجودة التفاصيل.
+              {str(
+                c.body,
+                'المجموعة متاحة الآن. الدفع عبر InstaPay، والتوصيل خلال 24–48 ساعة، والاستبدال خلال 14 يومًا وفق السياسة.',
+              )}
             </p>
-            <div className="home-statement-specs" aria-label="معلومات الإصدار">
-              <span>
-                <b>{count} PIECES</b> DROP 01
-              </span>
-              <span>
-                <b>INSTAPAY</b> PAYMENT
-              </span>
-              <span>
-                <b>24—48H</b> CAIRO DELIVERY
-              </span>
-            </div>
+            <Link className="home-btn home-btn--solid" href={str(c.ctaHref, '/shop') || '/shop'}>
+              {str(c.ctaLabel, 'VIEW COLLECTION')} <span aria-hidden="true">↗</span>
+            </Link>
           </div>
-        </section>
+        </div>
+      </section>
+    );
+  }
 
-        <section className="home-final" aria-labelledby="home-final-title">
-          <div className="home-final-media" aria-hidden="true">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={sizedImage(burgundyImage, 1200)}
-              srcSet={imageSrcSet(burgundyImage)}
-              sizes="(max-width: 960px) 100vw, 56vw"
-              alt=""
-              loading="lazy"
-            />
-          </div>
-          <div className="home-final-inner">
-            <div>
-              <span className="home-section-label">03 — AVAILABLE NOW</span>
-              <h2 id="home-final-title">
-                THE DROP
-                <br />
-                IS LIVE.
-              </h2>
+  return (
+    <div className="home">
+      <StoreHeader overlay initialNav={headerNav} initialSettings={settings} />
+
+      <main>
+        {sectionList.map((section, idx) => {
+          if (section.type === 'hero') return renderHero(section, idx);
+          if (section.type === 'products') return renderProducts(section, idx);
+          if (section.type === 'statement') return renderStatement(section, idx);
+          if (section.type === 'cta') return renderFinal(section, idx);
+          return null;
+        })}
+
+        {collections.length > 0 && (
+          <section className="home-collections" aria-label="المجموعات">
+            <div className="home-section-head">
+              <span>COLLECTIONS</span>
+              <span>{String(collections.length).padStart(2, '0')} EDITS</span>
             </div>
-            <div className="home-final-action">
-              <p lang="ar" dir="rtl">
-                المجموعة متاحة الآن. الدفع عبر InstaPay، والتوصيل خلال 24–48 ساعة، والاستبدال خلال 14 يومًا وفق
-                السياسة.
-              </p>
-              <Link className="home-btn home-btn--solid" href="/shop">
-                VIEW COLLECTION <span aria-hidden="true">↗</span>
-              </Link>
+            <div className="home-collection-grid">
+              {collections.map((c) => (
+                <Link className="home-collection-card" href={`/shop?collection=${encodeURIComponent(c.slug)}`} key={c.id}>
+                  <div className="home-collection-media">
+                    {c.image ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={c.image} alt={c.name} loading="lazy" />
+                    ) : null}
+                  </div>
+                  <div className="home-collection-copy">
+                    <b>{c.name}</b>
+                    <span>{String(c.count).padStart(2, '0')} PIECES ↗</span>
+                  </div>
+                </Link>
+              ))}
             </div>
-          </div>
-        </section>
+          </section>
+        )}
+
+        {drop && (
+          <section className="home-ribbon" aria-label="الإصدار الحالي">
+            <span>CURRENT DROP</span>
+            <b>{drop.name}</b>
+            {drop.releaseDate && (
+              <span dir="ltr">
+                RELEASE {new Date(drop.releaseDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}
+              </span>
+            )}
+            {drop.description && <p lang="ar" dir="rtl">{drop.description}</p>}
+          </section>
+        )}
+
+        {lookbooks.length > 0 && (
+          <section className="home-lookbooks" aria-label="اللوك بوك">
+            <div className="home-section-head">
+              <span>LOOKBOOK</span>
+              <span>{String(lookbooks.length).padStart(2, '0')} STORIES</span>
+            </div>
+            {lookbooks.map((lb) => (
+              <div className="home-lookbook" key={lb.id}>
+                <h3>{lb.title}</h3>
+                <div className="home-lookbook-grid">
+                  {lb.images.map((im, i) => (
+                    <figure key={i}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={im.url} alt={im.caption || lb.title} loading="lazy" />
+                      {im.caption ? <figcaption>{im.caption}</figcaption> : null}
+                    </figure>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </section>
+        )}
 
         <footer className="home-foot">
           <div className="home-foot-top">
@@ -203,10 +424,17 @@ export default function Home({ products }: { products: PublicProduct[] }) {
               <img className="home-foot-logo" src="/img/brand/snake-logo-white.png" alt="SNAKE" width={1600} height={882} loading="lazy" />
             </Link>
             <nav className="home-foot-nav" aria-label="Footer">
-              <Link href="/shop">SHOP</Link>
-              <Link href="/about">ABOUT</Link>
-              <Link href="/policies">POLICIES</Link>
-              <Link href="/track-order">TRACK ORDER</Link>
+              {footerLinks.map((item, i) =>
+                /^https?:\/\//i.test(item.href) ? (
+                  <a key={`${item.href}-${i}`} href={item.href} target="_blank" rel="noreferrer">
+                    {item.label}
+                  </a>
+                ) : (
+                  <Link key={`${item.href}-${i}`} href={item.href}>
+                    {item.label}
+                  </Link>
+                ),
+              )}
               {wa && (
                 <a href={wa} target="_blank" rel="noreferrer">
                   CONTACT

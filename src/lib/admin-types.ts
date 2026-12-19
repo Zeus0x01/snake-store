@@ -1,4 +1,11 @@
-export type AdminSize = { size: string; stock: number };
+export type AdminSize = {
+  size: string;
+  stock: number;
+  sku?: string | null;
+  priceOverride?: number | null;
+  image?: string | null;
+  active?: boolean;
+};
 
 export type AdminProduct = {
   id: string;
@@ -11,22 +18,30 @@ export type AdminProduct = {
   sub: string;
   blurb: string;
   price: number;
+  compareAtPrice?: number | null;
+  sku?: string | null;
   color: string;
   accent: string;
   badge: string;
   hot: boolean;
   active: boolean;
+  status?: string;
   care: string;
+  details?: Record<string, unknown> | null;
+  lowStockLimit?: number | null;
   image: string;
   images: string[];
   variants: string[];
   sizes: AdminSize[];
+  updatedAt?: string;
+  collections?: { id: string; name: string }[];
 };
 
 export type AdminOrderItem = {
   id: number;
   productId: string;
   name: string;
+  sku?: string | null;
   size: string;
   color: string;
   price: number;
@@ -38,18 +53,29 @@ export type AdminOrder = {
   id: string;
   number: string;
   status: string;
+  fulfillmentStatus?: string;
   paymentMethod: string;
   paymentStatus: string;
   paymentRef: string | null;
   subtotal: number;
   shipping: number;
   total: number;
+  discountAmount?: number;
+  couponCode?: string | null;
   customerName: string;
   phone: string;
   email: string | null;
   city: string;
   address: string;
   notes: string | null;
+  orderSource?: string;
+  shippingProvider?: string | null;
+  trackingNumber?: string | null;
+  shippingCost?: number | null;
+  dispatchDate?: string | null;
+  estimatedDelivery?: string | null;
+  deliveryNotes?: string | null;
+  accessToken?: string | null;
   createdAt: string;
   updatedAt: string;
   items: AdminOrderItem[];
@@ -102,7 +128,20 @@ type ProductRow = {
   care: string;
   images: string;
   variants: string;
-  sizes: { size: string; stock: number }[];
+  sizes: {
+    size: string;
+    stock: number;
+    sku?: string | null;
+    priceOverride?: number | null;
+    image?: string | null;
+    active?: boolean;
+  }[];
+  compareAtPrice?: number | null;
+  sku?: string | null;
+  status?: string;
+  details?: unknown;
+  lowStockLimit?: number | null;
+  updatedAt?: Date;
 };
 
 export function toAdminProduct(p: ProductRow): AdminProduct {
@@ -119,15 +158,28 @@ export function toAdminProduct(p: ProductRow): AdminProduct {
     sub: p.sub,
     blurb: p.blurb,
     price: p.price,
+    compareAtPrice: p.compareAtPrice ?? null,
+    sku: p.sku ?? null,
     color: p.color,
     accent: p.accent,
     badge: p.badge || '',
     hot: p.hot,
     active: p.active,
+    status: p.status || (p.active ? 'ACTIVE' : 'ARCHIVED'),
     care: p.care,
+    details: (p.details as Record<string, unknown> | null) ?? null,
+    lowStockLimit: p.lowStockLimit ?? null,
     image: images[0] || '',
     images,
     variants,
-    sizes: sortSizes(p.sizes).map((s) => ({ size: s.size, stock: s.stock })),
+    sizes: sortSizes(p.sizes).map((s) => ({
+      size: s.size,
+      stock: s.stock,
+      sku: s.sku ?? null,
+      priceOverride: s.priceOverride ?? null,
+      image: s.image ?? null,
+      active: s.active ?? true,
+    })),
+    updatedAt: p.updatedAt ? p.updatedAt.toISOString() : undefined,
   };
 }

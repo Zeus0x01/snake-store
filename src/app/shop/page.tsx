@@ -1,18 +1,28 @@
+import Link from 'next/link';
 import StoreHeader from '@/components/StoreHeader';
 import SiteFooter from '@/components/SiteFooter';
 import ShopList from '@/components/ShopList';
 import { getProducts } from '@/lib/products';
+import { getActiveCollections, getCurrentDrop } from '@/server/cms';
 
 export const dynamic = 'force-dynamic';
 
 export const metadata = {
   title: 'SHOP — SNAKE DROP 01',
   description:
-    'SNAKE DROP 01 — أربع قطع: هوديان زيپ وطقمان كاملان. الدفع عبر InstaPay والتوصيل لكل مصر.',
+    'SNAKE DROP 01 — أربع قطع: هودي زيپ وطقمان كاملان. الدفع عبر InstaPay والتوصيل لكل مصر.',
 };
 
-export default async function ShopPage() {
-  const products = await getProducts();
+export default async function ShopPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ collection?: string }>;
+}) {
+  const { collection } = await searchParams;
+  const [collections, drop] = await Promise.all([getActiveCollections(), getCurrentDrop()]);
+  const requested = (collection || '').trim();
+  const activeCollection = requested ? collections.find((c) => c.slug === requested) : null;
+  const products = await getProducts(activeCollection ? activeCollection.slug : undefined);
 
   return (
     <div className="st st-shop st-dark-page">
@@ -20,17 +30,46 @@ export default async function ShopPage() {
       <main className="st-wrap">
         <header className="shop-intro">
           <div className="shop-intro-meta">
-            <span>DROP 01 — CAIRO</span>
+            <span>{drop ? drop.name : 'DROP 01'} — CAIRO</span>
             <span>{String(products.length).padStart(2, '0')} PIECES</span>
           </div>
-          <h1>THE COLLECTION</h1>
+          <h1>{activeCollection ? activeCollection.name.toUpperCase() : 'THE COLLECTION'}</h1>
           <p lang="ar" dir="rtl">
-            أربع قطع من إصدار DROP 01: هودي زيب بسوستة واحدة بثلاثة ألوان (أسود، رمادي، برجندي)، هودي زيب برجندي
-            بسوستتين، وطقمان كاملان. كل قطعة معروضة بشكل مستقل بصورة وتفاصيل واضحة، والكميات محدودة.
+            {activeCollection?.description ||
+              (drop?.description
+                ? drop.description
+                : 'أربع قطع من إصدار DROP 01: هودي زيب بسوستة واحدة بثلاثة ألوان (أسود، رمادي، برجندي)، هودي زيب برجندي بسوستتين، وطقمان كاملان. كل قطعة معروضة بشكل مستقل بصورة وتفاصيل واضحة، والكميات محدودة.')}
           </p>
         </header>
 
-        <ShopList products={products} />
+        {collections.length > 0 && (
+          <nav className="shop-collections" aria-label="المجموعات">
+            <Link href="/shop" className={!activeCollection ? 'is-active' : undefined}>
+              ALL
+            </Link>
+            {collections.map((c) => (
+              <Link
+                key={c.id}
+                href={`/shop?collection=${encodeURIComponent(c.slug)}`}
+                className={activeCollection?.id === c.id ? 'is-active' : undefined}
+              >
+                {c.name}
+              </Link>
+            ))}
+          </nav>
+        )}
+
+        {products.length === 0 ? (
+          <div className="st-empty">
+            <h2>لا توجد قطع في هذه المجموعة حاليًا</h2>
+            <p>استعرض كل المجموعة أو عد لاحقًا.</p>
+            <Link className="st-btn" href="/shop">
+              كل المنتجات
+            </Link>
+          </div>
+        ) : (
+          <ShopList products={products} />
+        )}
 
         <div className="shop-service">
           <span>INSTAPAY</span>

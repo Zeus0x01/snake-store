@@ -1,7 +1,11 @@
 import crypto from 'crypto';
+import type { Prisma } from '@prisma/client';
 import { prisma } from './db';
 import { shippingFor } from './money';
 import { instapayEnabled } from './instapay';
+import { discountEligibility, discountValue } from './discounts';
+import { getSetting, DEFAULT_CHECKOUT } from '@/server/settings';
+import { notifyNewOrder } from '@/server/notifications';
 
 export class OrderError extends Error {
   status: number;
@@ -18,18 +22,23 @@ export type NewOrderInput = {
   city: string;
   address: string;
   notes?: string | null;
-  paymentMethod: 'INSTAPAY';
+  paymentMethod: 'INSTAPAY' | 'COD';
+  discountCode?: string | null;
   items: { productId: string; size: string; color?: string; qty: number }[];
 };
 
 const PHONE = /^01[0125]\d{8}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function newNumber() {
+function newNumber(prefix = 'SNK') {
   const d = new Date();
   const stamp = `${d.getFullYear()}`.slice(2) + String(d.getMonth() + 1).padStart(2, '0');
   const rand = crypto.randomInt(0, 36 ** 5).toString(36).padStart(5, '0').toUpperCase();
-  return `SNK-${stamp}-${rand}`;
+  return `${prefix}-${stamp}-${rand}`;
+}
+
+export function normalizePhone(phone: string) {
+  return phone.replace(/\D/g, '');
 }
 
 export async function createOrder(rawInput: Partial<NewOrderInput> | null | undefined) {
@@ -37,10 +46,12 @@ export async function createOrder(rawInput: Partial<NewOrderInput> | null | unde
 
   const name = (typeof input.customerName === 'string' ? input.customerName : '').trim();
   const phone = (typeof input.phone === 'string' ? input.phone : '').replace(/\s|-/g, '');
+  const phoneKey = normalizePhone(phone);
   const email = (typeof input.email === 'string' ? input.email : '').trim();
   const city = (typeof input.city === 'string' ? input.city : '').trim();
   const address = (typeof input.address === 'string' ? input.address : '').trim();
   const notes = (typeof input.notes === 'string' ? input.notes : '').trim();
+  const discountCodeRaw = (typeof input.discountCode === 'string' ? input.discountCode : '').trim().toUpperCase();
 
   if (name.length < 2) throw new OrderError('يرجى كتابة الاسم بالكامل');
   if (name.length > 80) throw new OrderError('الاسم طويل جدًا');
@@ -51,6 +62,7 @@ export async function createOrder(rawInput: Partial<NewOrderInput> | null | unde
   if (address.length < 8) throw new OrderError('يرجى كتابة العنوان بالتفصيل (الشارع، رقم العقار، علامة مميزة)');
   if (address.length > 500) throw new OrderError('العنوان طويل جدًا');
   if (notes.length > 1000) throw new OrderError('الملاحظات طويلة جدًا');
+  if (discountCodeRaw.length > 40) throw new OrderError('كود الخصم غير صالح');
 
   const rawItems = Array.isArray(input.items) ? input.items : [];
   if (!rawItems.length) throw new OrderError('السلة فارغة');
@@ -59,7 +71,7 @@ export async function createOrder(rawInput: Partial<NewOrderInput> | null | unde
   const items = rawItems.map((raw) => {
     if (!raw || typeof raw !== 'object') throw new OrderError('بيانات السلة غير صحيحة');
     const productId = typeof raw.productId === 'string' ? raw.productId.trim() : '';
-    const size = typeof raw.size === 'string' ? raw.size.trim() : '';
+    const size = typeof raw.size === 'string' ? raw.size.trim().toUpperCase() : '';
     if (!productId || !size || productId.length > 80 || size.length > 12) {
       throw new OrderError('بيانات السلة غير صحيحة');
     }
@@ -68,11 +80,14 @@ export async function createOrder(rawInput: Partial<NewOrderInput> | null | unde
     return { productId, size, color, qty };
   });
 
-  if (input.paymentMethod !== 'INSTAPAY') {
-    throw new OrderError('الدفع عبر InstaPay فقط متاح حاليًا');
-  }
-  if (!instapayEnabled()) {
-    throw new OrderError('الدفع عبر InstaPay غير متاح حاليًا. يرجى التواصل معنا عبر واتساب.', 503);
+  const checkoutSettings = await getSetting<typeof DEFAULT_CHECKOUT>('checkout');
+  const paymentMethod: 'INSTAPAY' | 'COD' = input.paymentMethod === 'COD' ? 'COD' : 'INSTAPAY';
+  if (paymentMethod === 'COD') {
+    if (!checkoutSettings.codEnabled) throw new OrderError('الدفع عند الاستلام غير متاح حاليًا');
+  } else {
+    if (!checkoutSettings.instapayEnabled || !instapayEnabled()) {
+      throw new OrderError('الدفع عبر InstaPay غير متاح حاليًا. يرجى التواصل معنا عبر واتساب.', 503);
+    }
   }
 
   const ids = [...new Set(items.map((i) => i.productId))];
@@ -84,59 +99,197 @@ export async function createOrder(rawInput: Partial<NewOrderInput> | null | unde
   const lines = items.map((it) => {
     const p = products.find((x) => x.id === it.productId);
     if (!p) throw new OrderError('المنتج غير متاح حاليًا', 409);
-    if (p.price <= 0) throw new OrderError(`${p.name} — السعر غير محدد حاليًا`, 409);
-    const { qty } = it;
-    const stock = p.sizes.find((s) => s.size === it.size);
-    if (!stock) throw new OrderError(`المقاس ${it.size} غير متاح لـ ${p.name}`, 409);
-    if (stock.stock < qty) throw new OrderError(`${p.name} — المقاس ${it.size} غير متوفر`, 409);
+    const sizeRow = p.sizes.find((s) => s.size.toUpperCase() === it.size);
+    if (!sizeRow || sizeRow.active === false) throw new OrderError(`المقاس ${it.size} غير متاح لـ ${p.name}`, 409);
+    const price = sizeRow.priceOverride ?? p.price;
+    if (price <= 0) throw new OrderError(`${p.name} — السعر غير محدد حاليًا`, 409);
+    if (sizeRow.stock < it.qty) throw new OrderError(`${p.name} — المقاس ${it.size} غير متوفر`, 409);
     const images = JSON.parse(p.images || '[]') as string[];
     const frames = JSON.parse(p.frames || '[]') as string[];
     const variants = JSON.parse(p.variants || '[]') as string[];
     const color = /^#[0-9a-fA-F]{6}$/.test(it.color) ? it.color : '';
     const colorIndex = color ? variants.findIndex((v) => v.toLowerCase() === color.toLowerCase()) : -1;
+    const sizeImage = sizeRow.image || null;
     return {
       productId: p.id,
+      variantId: sizeRow.id,
       name: p.name,
-      size: it.size,
+      sku: sizeRow.sku || p.sku || null,
+      size: sizeRow.size,
       color,
-      price: p.price,
-      qty,
-      image: (colorIndex >= 0 && images[colorIndex]) || images[0] || frames[0] || null,
+      price,
+      qty: it.qty,
+      image: sizeImage || (colorIndex >= 0 && images[colorIndex]) || images[0] || frames[0] || null,
     };
   });
 
   const subtotal = lines.reduce((n, l) => n + l.price * l.qty, 0);
+
+  let discount: Prisma.DiscountGetPayload<{ include: { products: true; collections: true } }> | null = null;
+  let discountAmount = 0;
+  if (discountCodeRaw) {
+    discount = await prisma.discount.findUnique({
+      where: { code: discountCodeRaw },
+      include: { products: true, collections: true },
+    });
+    if (!discount) throw new OrderError('كود الخصم غير صحيح', 400);
+    const eligibility = discountEligibility(discount, subtotal);
+    if (!eligibility.ok) throw new OrderError(eligibility.reason || 'الكوبون غير متاح', 400);
+    const hasScope = discount.products.length > 0 || discount.collections.length > 0;
+    let eligibleSubtotal = subtotal;
+    if (hasScope) {
+      const productIds = new Set(discount.products.map((x) => x.productId));
+      const collectionIds = discount.collections.map((x) => x.collectionId);
+      const collectionProducts = collectionIds.length
+        ? await prisma.collectionProduct.findMany({
+            where: { collectionId: { in: collectionIds } },
+            select: { productId: true },
+          })
+        : [];
+      for (const cp of collectionProducts) productIds.add(cp.productId);
+      eligibleSubtotal = lines
+        .filter((l) => productIds.has(l.productId))
+        .reduce((sum, l) => sum + l.price * l.qty, 0);
+    }
+    discountAmount = discountValue(discount, eligibleSubtotal);
+    if (discountAmount <= 0) throw new OrderError('الكوبون لا ينطبق على المنتجات المختارة', 400);
+  }
+
   const shipping = shippingFor(city, subtotal);
-  const total = subtotal + shipping;
+  const total = Math.max(0, subtotal - discountAmount + shipping);
+  const now = new Date();
+  const accessToken = crypto.randomBytes(24).toString('hex');
 
   const order = await prisma.$transaction(async (tx) => {
-    for (const l of lines) {
-      const res = await tx.sizeStock.updateMany({
-        where: { productId: l.productId, size: l.size, stock: { gte: l.qty } },
-        data: { stock: { decrement: l.qty } },
-      });
-      if (res.count !== 1) throw new OrderError(`${l.name} — المقاس ${l.size} غير متوفر`, 409);
+    const existingCustomer = await tx.customer.findUnique({ where: { phone: phoneKey } });
+
+    if (discount) {
+      if (discount.usageLimit) {
+        const used = await tx.discountRedemption.count({ where: { discountId: discount.id } });
+        if (used >= discount.usageLimit) throw new OrderError('انتهت مرات استخدام الكوبون', 400);
+      }
+      if (discount.perCustomerLimit) {
+        const phoneOrders = await tx.order.count({
+          where: { phone, discountId: discount.id, status: { not: 'CANCELLED' } },
+        });
+        if (phoneOrders >= discount.perCustomerLimit) throw new OrderError('لقد استخدمت هذا الكوبون بالحد المسموح', 400);
+      }
     }
-    return tx.order.create({
+
+    const customer = await tx.customer.upsert({
+      where: { phone: phoneKey },
+      create: {
+        phone: phoneKey,
+        name,
+        email: email || null,
+        city,
+        firstOrderAt: now,
+        lastOrderAt: now,
+      },
+      update: {
+        name,
+        ...(email ? { email } : {}),
+        city,
+        lastOrderAt: now,
+        firstOrderAt: existingCustomer?.firstOrderAt ? undefined : now,
+      },
+    });
+
+    const created = await tx.order.create({
       data: {
-        number: newNumber(),
-        status: 'AWAITING_PAYMENT',
-        paymentMethod: 'INSTAPAY',
+        number: newNumber('SNK'),
+        status: paymentMethod === 'COD' ? 'PLACED' : 'AWAITING_PAYMENT',
+        fulfillmentStatus: 'UNFULFILLED',
+        paymentMethod,
         paymentStatus: 'UNPAID',
         subtotal,
         shipping,
         total,
+        discountAmount,
+        couponCode: discount ? discount.code : null,
+        discountId: discount ? discount.id : null,
         customerName: name,
         phone,
         email: email || null,
         city,
         address,
         notes: notes || null,
-        items: { create: lines },
+        accessToken,
+        customerId: customer.id,
+        items: {
+          create: lines.map((l) => ({
+            productId: l.productId,
+            name: l.name,
+            sku: l.sku,
+            size: l.size,
+            color: l.color,
+            price: l.price,
+            qty: l.qty,
+            image: l.image,
+          })),
+        },
+        events: {
+          create: [
+            {
+              type: 'ORDER_CREATED',
+              toStatus: paymentMethod === 'COD' ? 'PLACED' : 'AWAITING_PAYMENT',
+              visibility: 'CUSTOMER',
+              actorType: 'SYSTEM',
+              note: 'تم إنشاء الطلب',
+            },
+          ],
+        },
       },
       include: { items: true },
     });
+
+    for (const l of lines) {
+      const res = await tx.sizeStock.updateMany({
+        where: { productId: l.productId, size: l.size, stock: { gte: l.qty }, active: true },
+        data: { stock: { decrement: l.qty } },
+      });
+      if (res.count !== 1) throw new OrderError(`${l.name} — المقاس ${l.size} غير متوفر`, 409);
+      const after = await tx.sizeStock.findUnique({ where: { id: l.variantId } });
+      if (after) {
+        await tx.inventoryMovement.create({
+          data: {
+            productId: l.productId,
+            variantId: after.id,
+            size: after.size,
+            color: l.color || null,
+            delta: -l.qty,
+            previousQty: after.stock + l.qty,
+            newQty: after.stock,
+            reason: 'ORDER_CREATED',
+            referenceType: 'ORDER',
+            referenceId: created.id,
+            idempotencyKey: `order-created:${created.id}:${l.variantId}:${created.items.find((it) => it.size === l.size && it.productId === l.productId)?.id ?? Math.random()}`,
+          },
+        });
+      }
+    }
+
+    if (discount && discountAmount > 0) {
+      await tx.discountRedemption.create({
+        data: {
+          discountId: discount.id,
+          orderId: created.id,
+          customerId: customer.id,
+          amount: discountAmount,
+        },
+      });
+    }
+
+    return created;
   });
 
-  return { order };
+  void notifyNewOrder({
+    id: order.id,
+    number: order.number,
+    total: order.total,
+    customerName: order.customerName,
+    city: order.city,
+  });
+
+  return { order: { ...order, accessToken } };
 }

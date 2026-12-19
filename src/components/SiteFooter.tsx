@@ -1,19 +1,42 @@
 import Link from 'next/link';
+import { getPublicNav } from '@/server/cms';
+import { getPublicSettings } from '@/server/settings';
 
-function whatsappHref(): string | null {
-  const num = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '').replace(/\D/g, '');
-  if (num.length < 10) return null;
-  return `https://wa.me/${num}?text=${encodeURIComponent('مرحبًا SNAKE، لدي استفسار')}`;
+const FALLBACK_FOOTER = [
+  { label: 'SHOP', href: '/shop' },
+  { label: 'ABOUT', href: '/about' },
+  { label: 'POLICIES', href: '/policies' },
+  { label: 'TRACK ORDER', href: '/track-order' },
+];
+
+function isExternal(href: string) {
+  return /^https?:\/\//i.test(href) || href.startsWith('mailto:') || href.startsWith('tel:');
 }
 
-function instagramHref(): string | null {
-  const url = (process.env.NEXT_PUBLIC_INSTAGRAM_URL || '').trim();
-  return /^https?:\/\//.test(url) ? url : null;
-}
+export default async function SiteFooter() {
+  let nav = FALLBACK_FOOTER as { label: string; href: string }[];
+  let waHref: string | null = null;
+  let instagramHref: string | null = null;
 
-export default function SiteFooter() {
-  const wa = whatsappHref();
-  const instagram = instagramHref();
+  try {
+    const [footerNav, settings] = await Promise.all([getPublicNav('footer'), getPublicSettings()]);
+    if (footerNav.length) nav = footerNav.map((n) => ({ label: n.label, href: n.href }));
+    const waNum = String(settings.whatsappNumber || '').replace(/\D/g, '');
+    waHref =
+      waNum.length >= 10
+        ? `https://wa.me/${waNum}?text=${encodeURIComponent('مرحبًا SNAKE، لدي استفسار')}`
+        : null;
+    const ig = String(settings.instagramUrl || '').trim();
+    instagramHref = /^https?:\/\//.test(ig) ? ig : null;
+  } catch {
+    const waNum = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '').replace(/\D/g, '');
+    waHref =
+      waNum.length >= 10
+        ? `https://wa.me/${waNum}?text=${encodeURIComponent('مرحبًا SNAKE، لدي استفسار')}`
+        : null;
+    const ig = (process.env.NEXT_PUBLIC_INSTAGRAM_URL || '').trim();
+    instagramHref = /^https?:\/\//.test(ig) ? ig : null;
+  }
 
   return (
     <footer className="site-foot">
@@ -23,17 +46,24 @@ export default function SiteFooter() {
           <img className="site-foot-logo" src="/img/brand/snake-logo-white.png" alt="SNAKE" width={1600} height={882} loading="lazy" />
         </Link>
         <nav className="site-foot-nav" aria-label="Footer">
-          <Link href="/shop">SHOP</Link>
-          <Link href="/about">ABOUT</Link>
-          <Link href="/policies">POLICIES</Link>
-          <Link href="/track-order">TRACK ORDER</Link>
-          {wa && (
-            <a href={wa} target="_blank" rel="noreferrer">
+          {nav.map((item, i) =>
+            isExternal(item.href) ? (
+              <a key={`${item.href}-${i}`} href={item.href} target="_blank" rel="noreferrer">
+                {item.label}
+              </a>
+            ) : (
+              <Link key={`${item.href}-${i}`} href={item.href}>
+                {item.label}
+              </Link>
+            ),
+          )}
+          {waHref && (
+            <a href={waHref} target="_blank" rel="noreferrer">
               CONTACT
             </a>
           )}
-          {instagram && (
-            <a href={instagram} target="_blank" rel="noreferrer">
+          {instagramHref && (
+            <a href={instagramHref} target="_blank" rel="noreferrer">
               INSTAGRAM
             </a>
           )}
