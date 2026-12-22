@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { cartSubtotal, clearCart, getCart, subscribeCart, type CartLine } from '@/lib/cart-client';
+import { cartSubtotal, clearCart, getCart, getCartToken, subscribeCart, type CartLine } from '@/lib/cart-client';
 import { EGP, egp, shippingFor, type ShippingConfig } from '@/lib/money';
 import { colorName } from '@/lib/colors';
 import { getAttribution, trackMetaEvent } from '@/lib/meta-client';
@@ -273,6 +273,7 @@ export default function CheckoutForm({
           discountCode: appliedCoupon?.code || undefined,
           items: lines.map((l) => ({ productId: l.productId, size: l.size, color: l.color || '', qty: l.qty })),
           attribution: getAttribution(),
+          cartToken: getCartToken(),
         }),
       });
       const data = await res.json();

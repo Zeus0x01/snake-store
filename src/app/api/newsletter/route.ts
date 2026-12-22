@@ -1,9 +1,12 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
+import { rateLimit, requestIpHash, tooManyRequests } from '@/lib/rate-limit';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function POST(request: Request) {
+  const limited = await rateLimit(`newsletter:${requestIpHash(request)}`, 30, 10 * 60);
+  if (!limited.allowed) return tooManyRequests(limited.resetAt);
   const raw = await request.json().catch(() => null);
   const body = (raw && typeof raw === 'object' ? raw : {}) as { email?: string; company?: string };
 

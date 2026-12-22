@@ -16,9 +16,10 @@ export default async function AdminCustomerDetailPage({ params }: { params: Prom
   const customer = await prisma.customer.findUnique({
     where: { id },
     include: {
-      orders: { orderBy: { createdAt: 'desc' }, include: { items: true } },
+      orders: { orderBy: { createdAt: 'desc' }, include: { items: true, refunds: { select: { amount: true } } } },
       notes: { orderBy: { createdAt: 'desc' }, include: { admin: { select: { name: true } } } },
       redemptions: { orderBy: { createdAt: 'desc' }, include: { discount: { select: { code: true } } } },
+      abandonedCarts: { orderBy: { lastActivityAt: 'desc' } },
     },
   });
   if (!customer) notFound();

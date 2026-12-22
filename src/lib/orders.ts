@@ -41,6 +41,7 @@ export type NewOrderInput = {
   paymentMethod: 'INSTAPAY' | 'COD';
   discountCode?: string | null;
   couponCode?: string | null;
+  cartToken?: string | null;
   items: { productId: string; size: string; color?: string; qty: number }[];
   attribution?: OrderAttributionInput | null;
 };
@@ -118,6 +119,11 @@ export async function createOrder(rawInput: Partial<NewOrderInput> | null | unde
   if (address.length > 500) throw new OrderError('العنوان طويل جدًا');
   if (notes.length > 1000) throw new OrderError('الملاحظات طويلة جدًا');
   if (discountCodeRaw.length > 40) throw new OrderError('كود الخصم غير صالح');
+  const cartTokenRaw = typeof input.cartToken === 'string' ? input.cartToken.trim() : '';
+  if (cartTokenRaw && !/^[A-Za-z0-9_-]{16,100}$/.test(cartTokenRaw)) {
+    throw new OrderError('بيانات السلة غير صالحة');
+  }
+  const cartToken = cartTokenRaw || null;
 
   const rawItems = Array.isArray(input.items) ? input.items : [];
   if (!rawItems.length) throw new OrderError('السلة فارغة');
@@ -386,6 +392,20 @@ export async function createOrder(rawInput: Partial<NewOrderInput> | null | unde
           orderId: created.id,
           customerId: customer.id,
           amount: discountAmount + shippingDiscount,
+        },
+      });
+    }
+
+    if (cartToken) {
+      await tx.abandonedCart.updateMany({
+        where: { token: cartToken },
+        data: {
+          status: 'RECOVERED',
+          recoveredOrderId: created.id,
+          recoveredAt: now,
+          customerId: customer.id,
+          phone: phoneKey,
+          ...(email ? { email } : {}),
         },
       });
     }

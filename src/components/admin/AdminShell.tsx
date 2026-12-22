@@ -28,6 +28,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { href: '/admin/orders', label: 'الطلبات', icon: '▤', permission: 'orders.view' },
       { href: '/admin/customers', label: 'العملاء', icon: '☺', permission: 'customers.view' },
+      { href: '/admin/abandoned-carts', label: 'السلال المتروكة', icon: '▢', permission: 'customers.view' },
       { href: '/admin/discounts', label: 'الكوبونات', icon: '◇', permission: 'discounts.manage' },
       { href: '/admin/newsletter', label: 'النشرة البريدية', icon: '✉', permission: 'customers.view' },
     ],

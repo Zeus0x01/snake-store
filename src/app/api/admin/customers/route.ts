@@ -1,6 +1,13 @@
 import { NextResponse } from 'next/server';
+import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { requireAdminApi } from '@/lib/auth';
+import {
+  buildCustomerListRow,
+  customerListInclude,
+  matchesCustomerSegment,
+  type CustomerListRow,
+} from '@/server/customers';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,64 +18,70 @@ export async function GET(request: Request) {
   const q = (url.searchParams.get('q') || '').trim();
   const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
   const pageSize = Math.min(100, Math.max(5, parseInt(url.searchParams.get('pageSize') || '20', 10) || 20));
-  const segment = (url.searchParams.get('segment') || '').toLowerCase();
-  const where: Record<string, unknown> = {};
+  const segment = (url.searchParams.get('segment') || '').trim().toLowerCase();
+  const tag = (url.searchParams.get('tag') || '').trim().toLowerCase();
+
+  const where: Prisma.CustomerWhereInput = {};
   if (q) {
+    const digits = q.replace(/\D/g, '');
     where.OR = [
       { name: { contains: q, mode: 'insensitive' } },
-      { phone: { contains: q.replace(/\D/g, '') || q } },
+      ...(digits ? [{ phone: { contains: digits } }] : [{ phone: { contains: q, mode: 'insensitive' as const } }]),
       { email: { contains: q, mode: 'insensitive' } },
       { city: { contains: q, mode: 'insensitive' } },
+      { tags: { has: q } },
     ];
   }
+
   const customers = await prisma.customer.findMany({
-    where: where as never,
+    where,
     orderBy: [{ lastOrderAt: 'desc' }, { createdAt: 'desc' }],
-    include: {
-      orders: { select: { id: true, total: true, status: true, paymentStatus: true, createdAt: true } },
-      _count: { select: { orders: true, notes: true } },
-    },
+    include: customerListInclude,
   });
 
-  let rows = customers.map((c) => {
-    const valid = c.orders.filter((o) => o.status !== 'CANCELLED');
-    const totalSpent = valid.reduce((s, o) => s + o.total, 0);
-    const paidSpent = valid.filter((o) => o.paymentStatus === 'PAID').reduce((s, o) => s + o.total, 0);
-    const lastOrder = c.orders.slice().sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0] || null;
-    return {
-      id: c.id,
-      name: c.name,
-      phone: c.phone,
-      email: c.email,
-      city: c.city,
-      firstOrderAt: c.firstOrderAt,
-      lastOrderAt: c.lastOrderAt,
-      createdAt: c.createdAt,
-      ordersCount: c._count.orders,
-      notesCount: c._count.notes,
-      totalSpent,
-      paidSpent,
-      avgOrderValue: valid.length ? Math.round(totalSpent / valid.length) : 0,
-      lastOrder,
-    };
-  });
+  const now = new Date();
+  const allRows = customers.map((c) => buildCustomerListRow(c, now));
 
-  if (segment === 'vip') rows = rows.filter((r) => r.totalSpent >= 3000);
-  if (segment === 'repeat') rows = rows.filter((r) => r.ordersCount > 1);
-  if (segment === 'new') rows = rows.filter((r) => r.ordersCount <= 1);
-  if (segment === 'at-risk') {
-    const cutoff = Date.now() - 45 * 24 * 3600 * 1000;
-    rows = rows.filter((r) => r.lastOrderAt && r.lastOrderAt.getTime() < cutoff);
+  // Summary is computed across all search-matching customers, independent of
+  // segment/tag filters and pagination.
+  const summary = {
+    totalCustomers: allRows.length,
+    repeatCustomers: allRows.filter((r) => r.isReturning).length,
+    vipCustomers: allRows.filter((r) => r.vip).length,
+    atRiskCustomers: allRows.filter((r) => r.atRisk).length,
+    highRiskCustomers: allRows.filter((r) => r.risk.level === 'HIGH').length,
+    totalSpend: allRows.reduce((s, r) => s + r.totalSpent, 0),
+    totalLifetimeValue: allRows.reduce((s, r) => s + r.lifetimeValue, 0),
+    avgLifetimeValue: allRows.length
+      ? Math.round(allRows.reduce((s, r) => s + r.lifetimeValue, 0) / allRows.length)
+      : 0,
+  };
+
+  const availableTags = [...new Set(allRows.flatMap((r) => r.tags))].sort((a, b) => a.localeCompare(b, 'ar'));
+
+  let rows = allRows.filter((r) => matchesCustomerSegment(r, segment));
+  if (tag) {
+    rows = rows.filter((r) => r.tags.some((t) => t.toLowerCase() === tag));
   }
+
   rows.sort((a, b) => {
-    if (segment === 'vip' || segment === 'repeat') return b.totalSpent - a.totalSpent;
-    if (segment === 'at-risk') return (a.lastOrderAt?.getTime() || 0) - (b.lastOrderAt?.getTime() || 0);
-    return (b.lastOrderAt?.getTime() || 0) - (a.lastOrderAt?.getTime() || 0);
+    if (segment === 'vip' || segment === 'repeat') {
+      return b.lifetimeValue - a.lifetimeValue || b.totalSpent - a.totalSpent;
+    }
+    if (segment === 'at-risk') {
+      return (a.lastOrderAt?.getTime() || 0) - (b.lastOrderAt?.getTime() || 0);
+    }
+    if (segment === 'high-risk' || segment === 'medium-risk') {
+      return b.risk.score - a.risk.score || (b.lastOrderAt?.getTime() || 0) - (a.lastOrderAt?.getTime() || 0);
+    }
+    return (
+      (b.lastOrderAt?.getTime() || 0) - (a.lastOrderAt?.getTime() || 0) ||
+      b.createdAt.getTime() - a.createdAt.getTime()
+    );
   });
 
   const total = rows.length;
-  const paged = rows.slice((page - 1) * pageSize, page * pageSize);
-  const allSpend = rows.reduce((s, r) => s + r.totalSpent, 0);
+  const paged: CustomerListRow[] = rows.slice((page - 1) * pageSize, page * pageSize);
   return NextResponse.json({
     ok: true,
     customers: paged,
@@ -76,11 +89,7 @@ export async function GET(request: Request) {
     page,
     pageSize,
     totalPages: Math.max(1, Math.ceil(total / pageSize)),
-    summary: {
-      totalCustomers: total,
-      repeatCustomers: rows.filter((r) => r.ordersCount > 1).length,
-      totalSpend: allSpend,
-      avgLifetimeValue: total ? Math.round(allSpend / total) : 0,
-    },
+    summary,
+    availableTags,
   });
 }

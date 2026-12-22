@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import SnakeLoader from '@/components/SnakeLoader';
 import MetaPixel from '@/components/MetaPixel';
+import CartTracker from '@/components/CartTracker';
 import './globals.css';
 import './store.css';
 import './shop.css';
@@ -37,6 +38,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <SnakeLoader />
         <MetaPixel />
+        <CartTracker />
         {children}
       </body>
     </html>

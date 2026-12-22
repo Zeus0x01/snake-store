@@ -15,6 +15,108 @@ export type CartLine = {
 const normColor = (c?: string) => (typeof c === 'string' ? c.toLowerCase() : '');
 
 const KEY = 'snake_cart_v1';
+const CART_TOKEN_KEY = 'snake_cart_token_v1';
+const CART_TOKEN_RE = /^[A-Za-z0-9_-]{16,100}$/;
+
+function readCartToken(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    const token = window.localStorage.getItem(CART_TOKEN_KEY) || '';
+    return CART_TOKEN_RE.test(token) ? token : '';
+  } catch {
+    return '';
+  }
+}
+
+function ensureCartToken(): string {
+  if (typeof window === 'undefined') return '';
+  const existing = readCartToken();
+  if (existing) return existing;
+  let token = '';
+  try {
+    token = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `cart-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 14)}`;
+  } catch {
+    token = `cart-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 14)}`;
+  }
+  if (!CART_TOKEN_RE.test(token)) token = `cart-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 14)}`;
+  try {
+    window.localStorage.setItem(CART_TOKEN_KEY, token);
+  } catch {}
+  return token;
+}
+
+/** Stable anonymous token used to track abandoned carts; creates one on first use. */
+export function getCartToken(): string {
+  return ensureCartToken();
+}
+
+let cartTrackTimer: number | null = null;
+let pendingTrack: CartLine[] | null = null;
+let pendingTrackKey = '';
+let lastTrackedKey = '';
+
+function cartTrackKey(lines: CartLine[]): string {
+  return lines
+    .map((l) => `${l.productId}|${l.size}|${l.color || ''}|${l.qty}`)
+    .sort()
+    .join(';');
+}
+
+async function sendCartTrack(lines: CartLine[]) {
+  if (typeof window === 'undefined') return;
+  const token = readCartToken();
+  if (!token) return;
+  try {
+    await fetch('/api/cart/track', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        token,
+        items: lines.map((l) => ({
+          productId: l.productId,
+          size: l.size,
+          color: l.color || '',
+          qty: l.qty,
+        })),
+      }),
+      keepalive: true,
+      cache: 'no-store',
+    });
+  } catch {
+    // Abandoned-cart tracking is best-effort and must never block shopping.
+  }
+}
+
+/** Debounced abandoned-cart sync; safe to call on every cart mutation or hydration. */
+export function scheduleCartTrack(lines: CartLine[]) {
+  if (typeof window === 'undefined') return;
+  if (!lines.length && !readCartToken()) return;
+  if (lines.length) ensureCartToken();
+  const key = cartTrackKey(lines);
+  if (!pendingTrack && key === lastTrackedKey) return;
+  if (cartTrackTimer !== null) window.clearTimeout(cartTrackTimer);
+  pendingTrack = lines.slice();
+  pendingTrackKey = key;
+  cartTrackTimer = window.setTimeout(() => {
+    cartTrackTimer = null;
+    const next = pendingTrack;
+    const nextKey = pendingTrackKey;
+    pendingTrack = null;
+    pendingTrackKey = '';
+    if (!next) return;
+    lastTrackedKey = nextKey;
+    void sendCartTrack(next);
+  }, 650);
+}
+
+/** Start tracking an existing localStorage cart when the storefront loads. */
+export function initCartTracking() {
+  if (typeof window === 'undefined') return;
+  const lines = getCart();
+  if (lines.length) scheduleCartTrack(lines);
+}
 
 export function getCart(): CartLine[] {
   if (typeof window === 'undefined') return [];
@@ -29,6 +131,7 @@ export function getCart(): CartLine[] {
 function save(lines: CartLine[]) {
   localStorage.setItem(KEY, JSON.stringify(lines));
   window.dispatchEvent(new CustomEvent('snake:cart', { detail: lines }));
+  scheduleCartTrack(lines);
 }
 
 export function addToCart(line: Omit<CartLine, 'qty'>, qty = 1) {
@@ -65,7 +168,21 @@ export function setLineQty(productId: string, size: string, qty: number, color?:
 }
 
 export function clearCart() {
-  save([]);
+  if (typeof window === 'undefined') return;
+  // Order success: the server already marked this cart RECOVERED by token.
+  // Clear locally and drop the token so no trailing empty sync overwrites it.
+  if (cartTrackTimer !== null) {
+    window.clearTimeout(cartTrackTimer);
+    cartTrackTimer = null;
+  }
+  pendingTrack = null;
+  pendingTrackKey = '';
+  lastTrackedKey = '';
+  try {
+    localStorage.removeItem(KEY);
+    localStorage.removeItem(CART_TOKEN_KEY);
+  } catch {}
+  window.dispatchEvent(new CustomEvent('snake:cart', { detail: [] }));
 }
 
 export function cartCount(lines = getCart()) {
