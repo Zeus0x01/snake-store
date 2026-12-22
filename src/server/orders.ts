@@ -326,17 +326,17 @@ export async function updateOrder(input: OrderUpdateInput) {
     });
   }
   if (paymentChanged && effectivePayment === 'UNDER_VERIFICATION') {
-    await notifyPaymentVerificationRequired({ id: order.id, number: order.number });
+    await notifyPaymentVerificationRequired({ id: order.id, number: order.number, status: effectivePayment });
   }
   if (paymentChanged && (effectivePayment === 'FAILED' || effectivePayment === 'REJECTED') && !cancelledNow) {
     await notifyOrderRequiresAttention(
-      { id: order.id, number: order.number },
+      { id: order.id, number: order.number, status: effectivePayment },
       effectivePayment === 'FAILED' ? 'فشل تأكيد الدفع — راجع الطلب.' : 'تم رفض الدفع — راجع الطلب.',
     );
   }
   if (returnedNow) {
     await notifyOrderRequiresAttention(
-      { id: order.id, number: order.number },
+      { id: order.id, number: order.number, status: 'RETURNED' },
       'تم تسجيل الطلب كمرتجع — راجع المخزون والتسوية.',
     );
   }
@@ -363,6 +363,8 @@ export async function recordInventoryAdjustment(input: {
   reason: string;
   note?: string | null;
   adminId: string;
+  referenceType?: string | null;
+  referenceId?: string | null;
 }) {
   if (!Number.isFinite(input.newStock) || input.newStock < 0 || input.newStock > 99999) {
     throw new OrderServiceError('قيمة المخزون غير صالحة');
@@ -390,6 +392,8 @@ export async function recordInventoryAdjustment(input: {
           previousQty,
           newQty: next,
           reason: input.reason || 'MANUAL_CORRECTION',
+          referenceType: input.referenceType || null,
+          referenceId: input.referenceId || null,
           note: input.note || null,
           adminId: input.adminId,
         },

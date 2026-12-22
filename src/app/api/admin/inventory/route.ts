@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db';
 import { requireAdminApi } from '@/lib/auth';
 import { requireMutationOrigin } from '@/lib/rate-limit';
 import { OrderServiceError, recordInventoryAdjustment } from '@/server/orders';
+import { lowStockThreshold } from '@/server/products';
 import { logActivity } from '@/lib/audit';
 
 export const dynamic = 'force-dynamic';
@@ -18,7 +19,7 @@ export async function GET(request: Request) {
   if (productId) where.productId = productId;
   if (size) where.size = size;
 
-  const [movements, products, lowStockCount] = await Promise.all([
+  const [movements, products] = await Promise.all([
     prisma.inventoryMovement.findMany({
       where: where as never,
       orderBy: { createdAt: 'desc' },
@@ -33,8 +34,13 @@ export async function GET(request: Request) {
       orderBy: { name: 'asc' },
       include: { sizes: { orderBy: { size: 'asc' } } },
     }),
-    prisma.sizeStock.count({ where: { stock: { lte: 3 }, active: true } }),
   ]);
+  const lowStockCount = products.reduce(
+    (count, product) =>
+      count +
+      product.sizes.filter((s) => s.active && s.stock <= lowStockThreshold(product.lowStockLimit)).length,
+    0,
+  );
   return NextResponse.json({
     ok: true,
     movements: movements.map((m) => ({

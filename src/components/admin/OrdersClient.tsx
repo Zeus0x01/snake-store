@@ -119,19 +119,12 @@ export default function OrdersClient({ canEdit }: { canEdit: boolean }) {
 
   async function applyBulk() {
     if (!bulkStatus || selected.size === 0) return;
-    let overrideReason: string | undefined;
-    if (bulkStatus === 'CANCELLED') {
-      const reason = window.prompt('سبب الإلغاء (سيتم إرجاع المخزون تلقائيًا):');
-      if (reason === null) return;
-      overrideReason = reason.trim() || 'إلغاء جماعي';
-    } else {
-      const ok = window.confirm(`تحديث ${selected.size} طلب إلى «${ORDER_STATUS_LABELS[bulkStatus]}»؟`);
-      if (!ok) return;
-    }
+    const ok = window.confirm(`تحديث ${selected.size} طلب إلى «${ORDER_STATUS_LABELS[bulkStatus]}»؟`);
+    if (!ok) return;
     setBulkBusy(true);
     const res = await adminFetch<{ updated?: string[]; failed?: { id: string; error: string }[] }>('/api/admin/orders', {
       method: 'PATCH',
-      json: { ids: Array.from(selected), patch: { status: bulkStatus, overrideReason } },
+      json: { ids: Array.from(selected), patch: { status: bulkStatus } },
     });
     setBulkBusy(false);
     if (!res.ok) {

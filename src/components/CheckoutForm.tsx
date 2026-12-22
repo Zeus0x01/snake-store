@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { cartSubtotal, clearCart, getCart, subscribeCart, type CartLine } from '@/lib/cart-client';
-import { EGP, egp } from '@/lib/money';
+import { EGP, egp, shippingFor, type ShippingConfig } from '@/lib/money';
 import { colorName } from '@/lib/colors';
 import { getAttribution, trackMetaEvent } from '@/lib/meta-client';
 
@@ -40,11 +40,8 @@ const CITIES = [
   'مطروح',
 ];
 
-type ShippingConfig = { cairo: number; other: number; freeOver: number };
-
 function shippingForCfg(city: string, subtotal: number, cfg: ShippingConfig) {
-  if (subtotal >= cfg.freeOver) return 0;
-  return /القاهرة|cairo/i.test(city) ? cfg.cairo : cfg.other;
+  return shippingFor(city, subtotal, cfg);
 }
 
 type AppliedCoupon = { code: string; amount: number };

@@ -36,8 +36,11 @@ export function addToCart(line: Omit<CartLine, 'qty'>, qty = 1) {
   const found = lines.find(
     (l) => l.productId === line.productId && l.size === line.size && normColor(l.color) === normColor(line.color),
   );
-  if (found) found.qty = Math.min(9, found.qty + qty);
-  else lines.push({ ...line, qty });
+  if (found) {
+    found.qty = Math.min(9, found.qty + qty);
+    found.price = line.price;
+    found.image = line.image || found.image;
+  } else lines.push({ ...line, qty });
   save(lines);
   return lines;
 }

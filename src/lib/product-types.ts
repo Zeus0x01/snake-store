@@ -23,4 +23,5 @@ export type PublicProduct = {
   priceOverrides?: Record<string, number | null>;
   dropIds?: string[];
   soldOut?: boolean;
+  effectivePrice?: number;
 };

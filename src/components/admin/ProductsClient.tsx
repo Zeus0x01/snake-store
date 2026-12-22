@@ -40,8 +40,13 @@ type ProductRow = {
   details: Record<string, unknown> | null;
   updatedAt?: string;
   collections?: { id: string; name: string }[];
+  dropIds?: string[];
+  drops?: { id: string; name: string; status: string }[];
+  scheduledFor?: string | null;
+  costHistory?: { id: string; size: string | null; oldCost: string | null; newCost: string | null; reason: string | null; createdAt: string }[];
 };
 type CollectionOpt = { id: string; name: string };
+type DropOpt = { id: string; name: string; status?: string };
 
 const STATUS_LABELS: Record<string, string> = {
   ACTIVE: 'نشط',
@@ -75,8 +80,16 @@ type EditorState = {
   images: string[];
   sizes: SizeRow[];
   collectionIds: string[];
+  dropIds: string[];
+  scheduledFor: string;
   detailsText: string;
 };
+
+function toDateInput(v: string | null | undefined) {
+  if (!v) return '';
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 16);
+}
 
 function emptyEditor(): EditorState {
   return {
@@ -101,6 +114,8 @@ function emptyEditor(): EditorState {
     images: [],
     sizes: [{ size: 'M', stock: 5, sku: '', priceOverride: null, costOverride: null, image: '', active: true }],
     collectionIds: [],
+    dropIds: [],
+    scheduledFor: '',
     detailsText: '',
   };
 }
@@ -129,6 +144,8 @@ function toEditor(p: ProductRow, collectionIds: string[]): EditorState {
     images: p.images || [],
     sizes: (p.sizes || []).map((s) => ({ ...s })),
     collectionIds,
+    dropIds: p.dropIds || p.drops?.map((d) => d.id) || [],
+    scheduledFor: toDateInput(p.scheduledFor),
     detailsText: p.details ? JSON.stringify(p.details, null, 2) : '',
   };
 }
@@ -146,6 +163,24 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [collections, setCollections] = useState<CollectionOpt[]>([]);
+  const [drops, setDrops] = useState<DropOpt[]>([]);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkAction, setBulkAction] = useState<'update' | 'price' | 'inventory'>('update');
+  const [bulkStatus, setBulkStatus] = useState('');
+  const [bulkCollectionId, setBulkCollectionId] = useState('');
+  const [bulkDropId, setBulkDropId] = useState('');
+  const [bulkLowStock, setBulkLowStock] = useState('');
+  const [bulkHot, setBulkHot] = useState('');
+  const [bulkPriceMode, setBulkPriceMode] = useState<'set' | 'increase' | 'decrease'>('set');
+  const [bulkPriceAmount, setBulkPriceAmount] = useState('');
+  const [bulkPricePercent, setBulkPricePercent] = useState(false);
+  const [bulkInvSize, setBulkInvSize] = useState('');
+  const [bulkInvMode, setBulkInvMode] = useState<'set' | 'adjust'>('adjust');
+  const [bulkInvValue, setBulkInvValue] = useState('');
+  const [bulkInvReason, setBulkInvReason] = useState('');
+  const [costHistory, setCostHistory] = useState<ProductRow['costHistory']>([]);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -188,19 +223,28 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
     adminFetch<{ collections?: CollectionOpt[] }>('/api/admin/collections').then((res) => {
       if (res.ok && res.data.collections) setCollections(res.data.collections);
     });
+    adminFetch<{ drops?: DropOpt[] }>('/api/admin/drops').then((res) => {
+      if (res.ok && res.data.drops) setDrops(res.data.drops);
+    });
   }, []);
 
   function openCreate() {
     setFormError('');
     setUrlInput('');
+    setCostHistory([]);
     setEditor(emptyEditor());
   }
 
   function openEdit(p: ProductRow) {
     setFormError('');
     setUrlInput('');
+    setCostHistory(p.costHistory || []);
     const ids = p.collections?.map((c) => c.id) || [];
     setEditor(toEditor(p, ids));
+  }
+
+  function toggleSelected(id: string) {
+    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   }
 
   function update<K extends keyof EditorState>(key: K, value: EditorState[K]) {
@@ -276,6 +320,17 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
       setFormError('أضف صورة واحدة على الأقل للمنتج');
       return;
     }
+    if (editor.status === 'SCHEDULED') {
+      if (!editor.scheduledFor) {
+        setFormError('حدد تاريخ ووقت النشر للمنتج المجدول');
+        return;
+      }
+      const scheduled = new Date(editor.scheduledFor);
+      if (Number.isNaN(scheduled.getTime()) || scheduled.getTime() <= Date.now()) {
+        setFormError('تاريخ الجدولة يجب أن يكون في المستقبل');
+        return;
+      }
+    }
     if (!editor.sizes.length) {
       setFormError('أضف مقاسًا واحدًا على الأقل');
       return;
@@ -342,6 +397,11 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
       sizes,
       details,
       collectionIds: editor.collectionIds,
+      dropIds: editor.dropIds,
+      scheduledFor:
+        editor.status === 'SCHEDULED' && editor.scheduledFor
+          ? new Date(editor.scheduledFor).toISOString()
+          : null,
     };
     if (payload.compareAtPrice !== null && (!Number.isFinite(payload.compareAtPrice) || payload.compareAtPrice < 0)) {
       setFormError('سعر المقارنة غير صالح');
@@ -372,7 +432,94 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
     void load();
   }
 
+  async function duplicateProduct(p: ProductRow) {
+    const res = await adminFetch<{ product?: { id: string; slug: string }; error?: string }>('/api/admin/products/bulk', {
+      method: 'POST',
+      json: { action: 'duplicate', productId: p.id },
+    });
+    if (!res.ok || !res.data.product) {
+      toast(res.data.error || 'تعذّر نسخ المنتج', true);
+      return;
+    }
+    toast('تم إنشاء نسخة جديدة كمسودة');
+    void load();
+  }
+
+  async function runBulk() {
+    if (!selected.length) return;
+    let input: Record<string, unknown>;
+    if (bulkAction === 'update') {
+      const patch: Record<string, unknown> = {};
+      if (bulkStatus) patch.status = bulkStatus;
+      if (bulkCollectionId) patch.collectionIds = [bulkCollectionId];
+      if (bulkDropId) patch.dropIds = [bulkDropId];
+      if (bulkLowStock.trim() !== '') patch.lowStockLimit = bulkLowStock.trim() === '-' ? null : Math.floor(Number(bulkLowStock));
+      if (bulkHot) patch.hot = bulkHot === 'true';
+      if (!Object.keys(patch).length) {
+        toast('اختر تعديلًا واحدًا على الأقل', true);
+        return;
+      }
+      if (patch.lowStockLimit !== undefined && (!Number.isFinite(patch.lowStockLimit as number) || (patch.lowStockLimit as number) < 0)) {
+        toast('حد المخزون المنخفض غير صالح', true);
+        return;
+      }
+      input = { ids: selected, action: 'update', patch };
+    } else if (bulkAction === 'price') {
+      const amount = Number(bulkPriceAmount);
+      if (bulkPriceAmount.trim() === '' || !Number.isFinite(amount) || amount < 0) {
+        toast('قيمة السعر غير صالحة', true);
+        return;
+      }
+      input = {
+        ids: selected,
+        action: 'price',
+        price: { mode: bulkPriceMode, amount, percent: bulkPricePercent },
+      };
+    } else {
+      const value = Number(bulkInvValue);
+      if (bulkInvValue.trim() === '' || !Number.isFinite(value)) {
+        toast('قيمة المخزون غير صالحة', true);
+        return;
+      }
+      input = {
+        ids: selected,
+        action: 'inventory',
+        inventory: {
+          ...(bulkInvSize ? { size: bulkInvSize } : {}),
+          mode: bulkInvMode,
+          value,
+          ...(bulkInvReason.trim() ? { reason: bulkInvReason.trim() } : {}),
+        },
+      };
+    }
+    setBulkBusy(true);
+    const res = await adminFetch<{ updated?: number; results?: { id: string; ok: boolean; error?: string }[]; error?: string }>(
+      '/api/admin/products/bulk',
+      { method: 'POST', json: { action: 'bulk_update', input } },
+    );
+    setBulkBusy(false);
+    if (!res.ok) {
+      toast(res.data.error || 'تعذّر تنفيذ العملية الجماعية', true);
+      return;
+    }
+    const failed = (res.data.results || []).filter((r) => !r.ok);
+    toast(
+      failed.length
+        ? `تم تحديث ${res.data.updated ?? 0} وفشل ${failed.length}: ${failed[0]?.error || ''}`
+        : `تم تحديث ${res.data.updated ?? 0} منتج`,
+      failed.length > 0,
+    );
+    if (!failed.length) {
+      setBulkOpen(false);
+      setSelected([]);
+    }
+    void load();
+  }
+
   const hasFilters = Boolean(q || status || stock || collectionFilter);
+  const selectedProducts = products.filter((p) => selected.includes(p.id));
+  const selectedSizes = Array.from(new Set(selectedProducts.flatMap((p) => p.sizes.map((s) => s.size))));
+  const allSelected = products.length > 0 && products.every((p) => selected.includes(p.id));
 
   return (
     <div>
@@ -410,6 +557,24 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
         )}
       </div>
 
+      {canEdit && selected.length > 0 && (
+        <div className="ad-card" style={{ marginBottom: 12 }}>
+          <div className="ad-card-body">
+            <div className="ad-row ad-row--between" style={{ flexWrap: 'wrap', gap: 8 }}>
+              <span className="ad-strong">تم تحديد {selected.length} منتج</span>
+              <div className="ad-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                <button type="button" className="ad-btn ad-btn--dark ad-btn--sm" onClick={() => setBulkOpen(true)}>
+                  إجراءات جماعية
+                </button>
+                <button type="button" className="ad-btn ad-btn--ghost ad-btn--sm" onClick={() => setSelected([])}>
+                  مسح التحديد
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="ad-card">
         <div className="ad-card-head">
           <div>
@@ -427,6 +592,16 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
               <table className="ad-table ad-table--cards">
                 <thead>
                   <tr>
+                    {canEdit && (
+                      <th style={{ width: 34 }}>
+                        <input
+                          type="checkbox"
+                          aria-label="تحديد كل المنتجات"
+                          checked={allSelected}
+                          onChange={(e) => setSelected(e.target.checked ? products.map((p) => p.id) : [])}
+                        />
+                      </th>
+                    )}
                     <th>المنتج</th>
                     <th>الحالة</th>
                     <th>السعر / التكلفة</th>
@@ -440,8 +615,19 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
                 <tbody>
                   {products.map((p) => {
                     const totalStock = p.sizes.reduce((s, x) => s + (x.stock || 0), 0);
+                    const lowLimit = p.lowStockLimit ?? 3;
                     return (
                       <tr key={p.id}>
+                        {canEdit && (
+                          <td data-label="تحديد">
+                            <input
+                              type="checkbox"
+                              aria-label={`تحديد ${p.name}`}
+                              checked={selected.includes(p.id)}
+                              onChange={() => toggleSelected(p.id)}
+                            />
+                          </td>
+                        )}
                         <td data-label="المنتج">
                           <div className="ad-product-cell">
                             {p.image ? (
@@ -457,9 +643,12 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
                           </div>
                         </td>
                         <td data-label="الحالة">
-                          <span className={`ad-badge ${p.status === 'ACTIVE' ? 'ad-badge--green' : p.status === 'DRAFT' ? 'ad-badge--amber' : 'ad-badge--muted'}`}>
+                          <span className={`ad-badge ${p.status === 'ACTIVE' ? 'ad-badge--green' : p.status === 'DRAFT' || p.status === 'SCHEDULED' ? 'ad-badge--amber' : 'ad-badge--muted'}`}>
                             {STATUS_LABELS[p.status] || p.status}
                           </span>
+                          {p.status === 'SCHEDULED' && p.scheduledFor && (
+                            <div className="ad-muted ad-small" style={{ marginTop: 3 }}>ينشر: {fmtDateTime(p.scheduledFor)}</div>
+                          )}
                         </td>
                         <td data-label="السعر / التكلفة" className="ad-num">
                           <b>{egp(p.price)}</b>
@@ -471,7 +660,7 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
                             {p.sizes.map((s) => (
                               <span
                                 key={s.size}
-                                className={`ad-badge ${s.stock <= 0 ? 'ad-badge--red' : s.stock <= 3 ? 'ad-badge--amber' : ''}`}
+                                className={`ad-badge ${s.stock <= 0 ? 'ad-badge--red' : s.stock <= lowLimit ? 'ad-badge--amber' : ''}`}
                                 title={s.priceOverride ? `سعر خاص: ${egp(s.priceOverride)}` : undefined}
                               >
                                 {s.size}: {s.stock}
@@ -488,9 +677,10 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
                           </div>
                         </td>
                         <td data-label="المجموعات">
-                          {p.collections?.length ? (
-                            <div className="ad-row" style={{ gap: 4 }}>
-                              {p.collections.map((c) => (<span key={c.id} className="ad-badge ad-badge--muted">{c.name}</span>))}
+                          {p.collections?.length || p.drops?.length ? (
+                            <div className="ad-row" style={{ gap: 4, flexWrap: 'wrap' }}>
+                              {p.collections?.map((c) => (<span key={c.id} className="ad-badge ad-badge--muted">{c.name}</span>))}
+                              {p.drops?.map((d) => (<span key={d.id} className="ad-badge ad-badge--amber">دروب: {d.name}</span>))}
                             </div>
                           ) : <span className="ad-muted">—</span>}
                         </td>
@@ -499,6 +689,7 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
                           <td data-label="">
                             <div className="ad-row" style={{ gap: 5, flexWrap: 'nowrap' }}>
                               <button type="button" className="ad-btn ad-btn--sm" onClick={() => openEdit(p)}>تعديل</button>
+                              <button type="button" className="ad-btn ad-btn--sm" onClick={() => void duplicateProduct(p)}>نسخ</button>
                               <button type="button" className="ad-btn ad-btn--red ad-btn--sm" onClick={() => removeProduct(p)}>حذف</button>
                             </div>
                           </td>
@@ -519,6 +710,125 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
           </div>
         </div>
       </div>
+
+      {bulkOpen && (
+        <Modal
+          title={`إجراءات جماعية — ${selected.length} منتج`}
+          onClose={() => { if (!bulkBusy) setBulkOpen(false); }}
+          footer={
+            <>
+              <button type="button" className="ad-btn" onClick={() => setBulkOpen(false)} disabled={bulkBusy}>إلغاء</button>
+              <button type="button" className="ad-btn ad-btn--dark" onClick={() => void runBulk()} disabled={bulkBusy}>
+                {bulkBusy ? 'جاري التنفيذ…' : 'تنفيذ الإجراء'}
+              </button>
+            </>
+          }
+        >
+          <div className="ad-stack">
+            <label className="ad-field">
+              <span>نوع الإجراء</span>
+              <select className="ad-select" value={bulkAction} onChange={(e) => setBulkAction(e.target.value as 'update' | 'price' | 'inventory')}>
+                <option value="update">تحديث الحالة / المجموعة / الدروب</option>
+                <option value="price">تعديل السعر</option>
+                <option value="inventory">تعديل المخزون</option>
+              </select>
+            </label>
+
+            {bulkAction === 'update' && (
+              <div className="ad-form-grid">
+                <label className="ad-field">
+                  <span>الحالة</span>
+                  <select className="ad-select" value={bulkStatus} onChange={(e) => setBulkStatus(e.target.value)}>
+                    <option value="">بدون تغيير</option>
+                    <option value="ACTIVE">نشط</option>
+                    <option value="DRAFT">مسودة</option>
+                    <option value="ARCHIVED">مؤرشف</option>
+                    <option value="SCHEDULED">مجدول (يتطلب موعدًا مستقبليًا موجودًا)</option>
+                  </select>
+                </label>
+                <label className="ad-field">
+                  <span>المجموعة (استبدال)</span>
+                  <select className="ad-select" value={bulkCollectionId} onChange={(e) => setBulkCollectionId(e.target.value)}>
+                    <option value="">بدون تغيير</option>
+                    {collections.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                </label>
+                <label className="ad-field">
+                  <span>الدروب (استبدال)</span>
+                  <select className="ad-select" value={bulkDropId} onChange={(e) => setBulkDropId(e.target.value)}>
+                    <option value="">بدون تغيير</option>
+                    {drops.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                  </select>
+                </label>
+                <label className="ad-field">
+                  <span>حد تنبيه المخزون المنخفض</span>
+                  <input className="ad-input" type="number" min={0} value={bulkLowStock} onChange={(e) => setBulkLowStock(e.target.value)} placeholder="اتركه فارغًا لعدم التغيير" />
+                </label>
+                <label className="ad-field">
+                  <span>منتج مميز (HOT)</span>
+                  <select className="ad-select" value={bulkHot} onChange={(e) => setBulkHot(e.target.value)}>
+                    <option value="">بدون تغيير</option>
+                    <option value="true">نعم</option>
+                    <option value="false">لا</option>
+                  </select>
+                </label>
+              </div>
+            )}
+
+            {bulkAction === 'price' && (
+              <div className="ad-form-grid">
+                <label className="ad-field">
+                  <span>طريقة التعديل</span>
+                  <select className="ad-select" value={bulkPriceMode} onChange={(e) => setBulkPriceMode(e.target.value as 'set' | 'increase' | 'decrease')}>
+                    <option value="set">تعيين سعر</option>
+                    <option value="increase">زيادة</option>
+                    <option value="decrease">خفض</option>
+                  </select>
+                </label>
+                <label className="ad-field">
+                  <span>القيمة</span>
+                  <input className="ad-input" type="number" min={0} value={bulkPriceAmount} onChange={(e) => setBulkPriceAmount(e.target.value)} placeholder="مثال: 100" />
+                </label>
+                {bulkPriceMode !== 'set' && (
+                  <div className="ad-field">
+                    <span>الوحدة</span>
+                    <label className="ad-check"><input type="checkbox" checked={bulkPricePercent} onChange={(e) => setBulkPricePercent(e.target.checked)} /> نسبة مئوية (%)</label>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {bulkAction === 'inventory' && (
+              <div className="ad-form-grid">
+                <label className="ad-field">
+                  <span>المقاس</span>
+                  <select className="ad-select" value={bulkInvSize} onChange={(e) => setBulkInvSize(e.target.value)}>
+                    <option value="">كل المقاسات النشطة</option>
+                    {selectedSizes.map((s) => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                </label>
+                <label className="ad-field">
+                  <span>الوضع</span>
+                  <select className="ad-select" value={bulkInvMode} onChange={(e) => setBulkInvMode(e.target.value as 'set' | 'adjust')}>
+                    <option value="adjust">إضافة / خصم (±)</option>
+                    <option value="set">تعيين القيمة</option>
+                  </select>
+                </label>
+                <label className="ad-field">
+                  <span>القيمة</span>
+                  <input className="ad-input" type="number" value={bulkInvValue} onChange={(e) => setBulkInvValue(e.target.value)} placeholder={bulkInvMode === 'adjust' ? 'مثال: 5 أو -2' : 'مثال: 20'} />
+                </label>
+                <label className="ad-field">
+                  <span>ملاحظة</span>
+                  <input className="ad-input" value={bulkInvReason} onChange={(e) => setBulkInvReason(e.target.value)} placeholder="سبب التعديل (اختياري)" />
+                </label>
+              </div>
+            )}
+
+            <p className="ad-muted ad-small">يتم تنفيذ الإجراء على المنتجات المحددة فقط، وأي فشل في منتج لا يوقف الباقي.</p>
+          </div>
+        </Modal>
+      )}
 
       {editor && (
         <Modal
@@ -555,6 +865,18 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
                   {Object.entries(STATUS_LABELS).map(([k, v]) => (<option key={k} value={k}>{v}</option>))}
                 </select>
               </label>
+              {editor.status === 'SCHEDULED' && (
+                <label className="ad-field">
+                  <span>تاريخ ووقت النشر *</span>
+                  <input
+                    className="ad-input ad-input-ltr"
+                    type="datetime-local"
+                    value={editor.scheduledFor}
+                    onChange={(e) => update('scheduledFor', e.target.value)}
+                  />
+                  <small>سيظهر المنتج تلقائيًا في المتجر في هذا الوقت عبر مجدول المهام.</small>
+                </label>
+              )}
               <label className="ad-field">
                 <span>السعر (EGP) *</span>
                 <input className="ad-input" type="number" min={0} value={editor.price} onChange={(e) => update('price', e.target.value)} placeholder="1450" />
@@ -626,6 +948,27 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
                         onClick={() => update('collectionIds', active ? editor.collectionIds.filter((id) => id !== c.id) : [...editor.collectionIds, c.id])}
                       >
                         {c.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {drops.length > 0 && (
+              <div className="ad-field">
+                <span>الدروبات المرتبطة</span>
+                <div className="ad-chips">
+                  {drops.map((d) => {
+                    const active = editor.dropIds.includes(d.id);
+                    return (
+                      <button
+                        key={d.id}
+                        type="button"
+                        className={`ad-chip${active ? ' is-active' : ''}`}
+                        onClick={() => update('dropIds', active ? editor.dropIds.filter((id) => id !== d.id) : [...editor.dropIds, d.id])}
+                      >
+                        {d.name}
                       </button>
                     );
                   })}
@@ -718,6 +1061,36 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
               </datalist>
               <small>المقاس الفريد لكل منتج. يمكن تخصيص SKU وسعر وتكلفة (تتجاوز تكلفة المنتج) وصورة لكل مقاس، وإخفاء المقاس بإلغاء تفعيله لاحقًا من المخزون.</small>
             </div>
+
+            {costHistory && costHistory.length > 0 && (
+              <div className="ad-field">
+                <span>سجل تكلفة المنتج</span>
+                <div className="ad-table-wrap">
+                  <table className="ad-table">
+                    <thead>
+                      <tr>
+                        <th>التاريخ</th>
+                        <th>المقاس</th>
+                        <th>قبل</th>
+                        <th>بعد</th>
+                        <th>السبب</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {costHistory.slice(0, 10).map((h) => (
+                        <tr key={h.id}>
+                          <td className="ad-muted ad-small">{fmtDateTime(h.createdAt)}</td>
+                          <td>{h.size || 'المنتج'}</td>
+                          <td>{h.oldCost != null ? egp(Number(h.oldCost)) : '—'}</td>
+                          <td>{h.newCost != null ? egp(Number(h.newCost)) : '—'}</td>
+                          <td className="ad-muted ad-small">{h.reason || '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
 
             <details>
               <summary style={{ cursor: 'pointer', fontSize: 12.5, color: 'var(--ad-muted)' }}>تفاصيل إضافية متقدمة (JSON)</summary>

@@ -135,6 +135,13 @@ export function fulfillmentLabel(status: string) {
   return FULFILLMENT_STATUS_LABELS[status] || status;
 }
 
+export function bulkOrderUpdatePayload(patch: Record<string, unknown>): { status?: string } {
+  const status = typeof patch.status === 'string' ? patch.status.trim().toUpperCase() : undefined;
+  // Bulk transitions always use normal transition validation; override reasons are
+  // intentionally ignored here and remain available only for single-order edits.
+  return status ? { status } : {};
+}
+
 export function isCancelledStatus(status: string) {
   return status === 'CANCELLED' || status === 'RETURNED' || status === 'REFUNDED';
 }

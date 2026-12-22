@@ -26,6 +26,12 @@ export const NOTIFICATION_EVENT_OPTIONS: NotificationEventOption[] = [
     category: 'payments',
   },
   {
+    type: 'PAYMENT_VERIFIED',
+    label: 'تم تأكيد الدفع',
+    description: 'عند اعتماد الدفع وتأكيده من الإدارة.',
+    category: 'payments',
+  },
+  {
     type: 'ORDER_CANCELLED',
     label: 'إلغاء طلب',
     description: 'عند إلغاء طلب من اللوحة.',
@@ -40,14 +46,32 @@ export const NOTIFICATION_EVENT_OPTIONS: NotificationEventOption[] = [
   {
     type: 'OUT_OF_STOCK',
     label: 'نفاد المخزون',
-    description: 'عند نفاد مخزون مقاس منتج.',
+    description: 'عند نفاد مخزون منتج بالكامل.',
     category: 'inventory',
   },
   {
     type: 'ORDER_REQUIRES_ATTENTION',
     label: 'طلب يحتاج انتباه',
-    description: 'عند فشل/رفض الدفع أو تسجيل مرتجع.',
+    description: 'عند فشل/رفض الدفع أو تسجيل مرتجع يحتاج مراجعة.',
     category: 'orders',
+  },
+  {
+    type: 'DROP_LAUNCHED',
+    label: 'إطلاق دروب',
+    description: 'عند إطلاق دروب جديد أو وصول موعد الإطلاق.',
+    category: 'content',
+  },
+  {
+    type: 'SYSTEM_ALERT',
+    label: 'تنبيه نظام',
+    description: 'تنبيهات النظام والتشغيل الداخلية.',
+    category: 'system',
+  },
+  {
+    type: 'TEST_NOTIFICATION',
+    label: 'إشعار تجريبي',
+    description: 'إشعار اختبار للتحقق من وصول التنبيهات.',
+    category: 'system',
   },
 ];
 

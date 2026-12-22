@@ -9,6 +9,7 @@ import {
   ORDER_STATUS_LABELS,
   PAYMENT_METHOD_LABELS,
   PAYMENT_STATUS_LABELS,
+  bulkOrderUpdatePayload,
 } from '@/lib/order-status';
 
 export const dynamic = 'force-dynamic';
@@ -157,7 +158,8 @@ export async function PATCH(request: Request) {
   if (Array.isArray(body.ids) && body.ids.length) {
     const ids = body.ids.map(String).slice(0, 100);
     const patch = (body.patch && typeof body.patch === 'object' ? body.patch : {}) as Record<string, unknown>;
-    if (!['CONFIRMED', 'PROCESSING', 'READY_FOR_SHIPMENT', 'SHIPPED', 'CANCELLED'].includes(String(patch.status || '').toUpperCase())) {
+    const bulkPatch = bulkOrderUpdatePayload(patch);
+    if (!['CONFIRMED', 'PROCESSING', 'READY_FOR_SHIPMENT', 'SHIPPED', 'CANCELLED'].includes(String(bulkPatch.status || ''))) {
       return NextResponse.json({ ok: false, error: 'حالة التحديث الجماعي غير مسموحة' }, { status: 400 });
     }
     const results: string[] = [];
@@ -167,8 +169,7 @@ export async function PATCH(request: Request) {
         const updated = await updateOrder({
           orderId: id,
           adminId: admin.id,
-          status: patch.status ? String(patch.status) : undefined,
-          overrideReason: patch.overrideReason ? String(patch.overrideReason) : undefined,
+          status: bulkPatch.status,
         });
         results.push(updated.id);
       } catch (e) {
@@ -179,7 +180,7 @@ export async function PATCH(request: Request) {
       adminId: admin.id,
       action: 'ORDERS_BULK_UPDATED',
       resourceType: 'Order',
-      summary: `تحديث جماعي لـ ${results.length} طلب إلى ${String(patch.status)}`,
+      summary: `تحديث جماعي لـ ${results.length} طلب إلى ${String(bulkPatch.status)}`,
       metadata: { ids, failed },
     });
     return NextResponse.json({ ok: true, updated: results, failed });

@@ -4,6 +4,7 @@ import SiteFooter from '@/components/SiteFooter';
 import CheckoutForm from '@/components/CheckoutForm';
 import StoreStatusPage from '@/components/StoreStatusPage';
 import { instapayEnabled } from '@/lib/instapay';
+import { shippingConfigFromSettings } from '@/lib/money';
 import { toPublicStoreControlShape } from '@/lib/store-control';
 import { DEFAULT_CHECKOUT, DEFAULT_GENERAL, getSetting } from '@/server/settings';
 import { getStorefrontGate } from '@/server/store-control';
@@ -52,11 +53,7 @@ export default async function CheckoutPage() {
         <CheckoutForm
           instapayEnabled={instapayOk}
           codEnabled={codOk}
-          shipping={{
-            cairo: Number(general.defaultShippingCairo) || 60,
-            other: Number(general.defaultShippingOther) || 90,
-            freeOver: Number(general.freeShippingOver) || 2500,
-          }}
+          shipping={shippingConfigFromSettings(general)}
           checkoutNote={String(checkout.checkoutNote || '')}
           shippingInfo={String(checkout.shippingInfo || '')}
         />

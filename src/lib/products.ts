@@ -43,6 +43,7 @@ export function toPublic(
     sizePrices: Object.fromEntries(sizes.map((s) => [s.size, s.priceOverride ?? p.price])),
     priceOverrides: Object.fromEntries(sizes.map((s) => [s.size, s.priceOverride ?? null])),
     soldOut: sizes.length > 0 && sizes.every((s) => s.stock <= 0),
+    effectivePrice: sizes.length ? Math.min(...sizes.map((s) => s.priceOverride ?? p.price)) : p.price,
   };
 }
 

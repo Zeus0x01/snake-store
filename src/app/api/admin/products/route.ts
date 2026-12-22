@@ -8,6 +8,7 @@ import { logActivity } from '@/lib/audit';
 import { moneyText } from '@/lib/decimal';
 import { toAdminProduct } from '@/lib/admin-types';
 import { notifyLowStock } from '@/server/notifications';
+import { lowStockThreshold, syncProductPublishTask } from '@/server/products';
 
 export const dynamic = 'force-dynamic';
 
@@ -99,6 +100,8 @@ const patchSchema = z.object({
   images: z.array(imageSchema).min(1).max(12).optional(),
   sizes: sizesSchema.optional(),
   collectionIds: z.array(z.string().trim().min(1)).max(20).optional(),
+  dropIds: z.array(z.string().trim().min(1)).max(50).optional(),
+  scheduledFor: z.string().trim().nullable().optional(),
 });
 
 const createSchema = z.object({
@@ -126,6 +129,8 @@ const createSchema = z.object({
   images: z.array(imageSchema).min(1).max(12),
   sizes: sizesSchema,
   collectionIds: z.array(z.string().trim().min(1)).max(20).optional(),
+  dropIds: z.array(z.string().trim().min(1)).max(50).optional(),
+  scheduledFor: z.string().trim().nullable().optional(),
 });
 
 function parseStringArray(raw: string): string[] {
@@ -183,7 +188,12 @@ export async function GET(request: Request) {
   const products = await prisma.product.findMany({
     where,
     orderBy: [{ active: 'desc' }, { hot: 'desc' }, { updatedAt: 'desc' }],
-    include: { sizes: true, collections: { include: { collection: true } } },
+    include: {
+      sizes: true,
+      collections: { include: { collection: true } },
+      drops: { include: { drop: { select: { id: true, name: true, status: true } } } },
+      costHistory: { orderBy: { createdAt: 'desc' }, take: 20 },
+    },
     ...(format === 'csv' ? {} : { skip: (page - 1) * pageSize, take: pageSize }),
   });
 
@@ -230,6 +240,17 @@ export async function GET(request: Request) {
       updatedAt: p.updatedAt.toISOString(),
       collections: p.collections.map((c) => ({ id: c.collection.id, name: c.collection.name })),
       sizeDetails: p.sizes,
+      dropIds: p.drops.map((d) => d.dropId),
+      drops: p.drops.map((d) => d.drop),
+      scheduledFor: p.scheduledFor ? p.scheduledFor.toISOString() : null,
+      costHistory: p.costHistory.map((h) => ({
+        id: h.id,
+        size: h.size,
+        oldCost: h.oldCost != null ? moneyText(h.oldCost) : null,
+        newCost: h.newCost != null ? moneyText(h.newCost) : null,
+        reason: h.reason,
+        createdAt: h.createdAt.toISOString(),
+      })),
     })),
     total,
     page,
@@ -277,53 +298,103 @@ export async function POST(request: Request) {
   const code = fields.code || `SNK-${Date.now().toString(36).slice(-4).toUpperCase()}`;
   const sizes = fields.sizes;
   const active = fields.status === 'ACTIVE' && fields.active !== false;
+  const scheduledForDate = fields.scheduledFor ? new Date(fields.scheduledFor) : null;
+  if (fields.scheduledFor && (!scheduledForDate || Number.isNaN(scheduledForDate.getTime()))) {
+    return NextResponse.json({ ok: false, error: 'تاريخ الجدولة غير صالح' }, { status: 400 });
+  }
+  if (fields.status === 'SCHEDULED' && (!scheduledForDate || scheduledForDate.getTime() <= Date.now())) {
+    return NextResponse.json({ ok: false, error: 'الجدولة تتطلب تاريخ نشر مستقبلي' }, { status: 400 });
+  }
 
   try {
-    const created = await prisma.product.create({
-      data: {
-        id: slug,
-        slug,
-        name: fields.name,
-        nameAr: fields.nameAr,
-        type: fields.type,
-        code,
-        sizeLabel: fields.sizeLabel,
-        sub: fields.sub,
-        blurb: fields.blurb,
-        price: fields.price,
-        cost: fields.cost ?? null,
-        compareAtPrice: fields.compareAtPrice ?? null,
-        sku: fields.sku || null,
-        details: (fields.details ?? undefined) as never,
-        lowStockLimit: fields.lowStockLimit ?? null,
-        color,
-        accent: variants[0] || color,
-        badge: fields.badge?.trim() ? fields.badge.trim() : null,
-        hot: fields.hot,
-        care: fields.care,
-        images: JSON.stringify(fields.images),
-        frames: JSON.stringify([]),
-        variants: JSON.stringify(variants),
-        active,
-        status: active ? 'ACTIVE' : fields.status === 'ACTIVE' ? 'DRAFT' : fields.status,
-        publishedAt: active ? new Date() : null,
-        sizes: {
-          create: sizes.map((s) => ({
-            size: s.size,
-            stock: s.stock,
-            sku: s.sku || null,
-            priceOverride: s.priceOverride ?? null,
-            costOverride: s.costOverride ?? null,
-            image: s.image || null,
-            active: s.active !== false,
-          })),
+    const created = await prisma.$transaction(async (tx) => {
+      const product = await tx.product.create({
+        data: {
+          id: slug,
+          slug,
+          name: fields.name,
+          nameAr: fields.nameAr,
+          type: fields.type,
+          code,
+          sizeLabel: fields.sizeLabel,
+          sub: fields.sub,
+          blurb: fields.blurb,
+          price: fields.price,
+          cost: fields.cost ?? null,
+          compareAtPrice: fields.compareAtPrice ?? null,
+          sku: fields.sku || null,
+          details: (fields.details ?? undefined) as never,
+          lowStockLimit: fields.lowStockLimit ?? null,
+          color,
+          accent: variants[0] || color,
+          badge: fields.badge?.trim() ? fields.badge.trim() : null,
+          hot: fields.hot,
+          care: fields.care,
+          images: JSON.stringify(fields.images),
+          frames: JSON.stringify([]),
+          variants: JSON.stringify(variants),
+          active,
+          status: active ? 'ACTIVE' : fields.status === 'ACTIVE' ? 'DRAFT' : fields.status,
+          scheduledFor: fields.status === 'SCHEDULED' ? scheduledForDate : null,
+          publishedAt: active ? new Date() : null,
+          sizes: {
+            create: sizes.map((s) => ({
+              size: s.size,
+              stock: s.stock,
+              sku: s.sku || null,
+              priceOverride: s.priceOverride ?? null,
+              costOverride: s.costOverride ?? null,
+              image: s.image || null,
+              active: s.active !== false,
+            })),
+          },
+          ...(fields.collectionIds?.length
+            ? { collections: { create: fields.collectionIds.map((collectionId) => ({ collectionId })) } }
+            : {}),
+          ...(fields.dropIds?.length
+            ? { drops: { create: [...new Set(fields.dropIds)].map((dropId, position) => ({ dropId, position })) } }
+            : {}),
         },
-        ...(fields.collectionIds?.length
-          ? { collections: { create: fields.collectionIds.map((collectionId) => ({ collectionId })) } }
-          : {}),
-      },
-      include: { sizes: true },
+        include: { sizes: true },
+      });
+      const costRows: Prisma.ProductCostHistoryCreateManyInput[] = [];
+      if (fields.cost != null) {
+        costRows.push({
+          productId: product.id,
+          oldCost: null,
+          newCost: fields.cost,
+          changedById: admin.id,
+          reason: 'PRODUCT_CREATED',
+        });
+      }
+      for (const sizeRow of product.sizes) {
+        const inputSize = sizes.find((s) => s.size === sizeRow.size);
+        if (inputSize?.costOverride != null) {
+          costRows.push({
+            productId: product.id,
+            variantId: sizeRow.id,
+            size: sizeRow.size,
+            oldCost: null,
+            newCost: inputSize.costOverride,
+            changedById: admin.id,
+            reason: 'PRODUCT_CREATED',
+          });
+        }
+      }
+      if (costRows.length) await tx.productCostHistory.createMany({ data: costRows });
+      return product;
     });
+    await syncProductPublishTask(admin.id, created.id, created.status, created.scheduledFor);
+    if (created.status === 'SCHEDULED') {
+      await logActivity({
+        adminId: admin.id,
+        action: 'PRODUCT_SCHEDULED',
+        resourceType: 'Product',
+        resourceId: created.id,
+        summary: `جدولة نشر المنتج ${created.name}`,
+        metadata: { scheduledFor: created.scheduledFor?.toISOString() || null },
+      });
+    }
     await logActivity({
       adminId: admin.id,
       action: 'PRODUCT_CREATED',
@@ -360,13 +431,35 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ ok: false, error: 'بيانات غير صالحة — راجع الحقول وحاول مرة أخرى' }, { status: 400 });
   }
 
-  const { id, sizes, collectionIds, ...fields } = parsed.data as typeof parsed.data & { collectionIds?: string[] };
-  if (sizes === undefined && Object.keys(fields).length === 0) {
+  const { id, sizes, collectionIds, dropIds, scheduledFor, ...fields } = parsed.data as typeof parsed.data & {
+    collectionIds?: string[];
+    dropIds?: string[];
+    scheduledFor?: string | null;
+  };
+  if (sizes === undefined && Object.keys(fields).length === 0 && collectionIds === undefined && dropIds === undefined && scheduledFor === undefined) {
     return NextResponse.json({ ok: false, error: 'لا توجد تعديلات للحفظ' }, { status: 400 });
   }
 
   const existing = await prisma.product.findUnique({ where: { id }, include: { sizes: true } });
   if (!existing) return NextResponse.json({ ok: false, error: 'المنتج غير موجود' }, { status: 404 });
+
+  const parsedScheduledFor = scheduledFor ? new Date(scheduledFor) : null;
+  if (scheduledFor && (!parsedScheduledFor || Number.isNaN(parsedScheduledFor.getTime()))) {
+    return NextResponse.json({ ok: false, error: 'تاريخ الجدولة غير صالح' }, { status: 400 });
+  }
+  const resultingStatus =
+    fields.status !== undefined
+      ? fields.status
+      : fields.active !== undefined
+        ? fields.active
+          ? 'ACTIVE'
+          : 'ARCHIVED'
+        : existing.status || (existing.active ? 'ACTIVE' : 'ARCHIVED');
+  const effectiveScheduledFor = scheduledFor !== undefined ? parsedScheduledFor : existing.scheduledFor;
+  const schedulingChanged = fields.status === 'SCHEDULED' || scheduledFor !== undefined;
+  if (resultingStatus === 'SCHEDULED' && schedulingChanged && (!effectiveScheduledFor || effectiveScheduledFor.getTime() <= Date.now())) {
+    return NextResponse.json({ ok: false, error: 'الجدولة تتطلب تاريخ نشر مستقبلي' }, { status: 400 });
+  }
 
   if (fields.sku) {
     const owner = await prisma.product.findUnique({ where: { sku: fields.sku } });
@@ -393,10 +486,22 @@ export async function PATCH(request: Request) {
   if (fields.status !== undefined) {
     data.status = fields.status;
     data.active = fields.status === 'ACTIVE';
-    if (fields.status === 'ACTIVE' && !existing.publishedAt) data.publishedAt = new Date();
+    if (fields.status === 'ACTIVE') {
+      if (!existing.publishedAt) data.publishedAt = new Date();
+      data.scheduledFor = null;
+    } else if (fields.status === 'SCHEDULED') {
+      data.publishedAt = null;
+      data.scheduledFor = effectiveScheduledFor;
+    } else {
+      data.scheduledFor = null;
+    }
   } else if (fields.active !== undefined) {
     data.active = fields.active;
     data.status = fields.active ? 'ACTIVE' : 'ARCHIVED';
+    if (fields.active && !existing.publishedAt) data.publishedAt = new Date();
+    if (!fields.active) data.scheduledFor = null;
+  } else if (resultingStatus === 'SCHEDULED' && scheduledFor !== undefined) {
+    data.scheduledFor = effectiveScheduledFor;
   }
   const existingVariants = parseStringArray(existing.variants);
   if (fields.variants !== undefined) {
@@ -424,15 +529,43 @@ export async function PATCH(request: Request) {
       create: collectionIds.map((collectionId) => ({ collectionId })),
     };
   }
+  if (dropIds !== undefined) {
+    data.drops = {
+      deleteMany: {},
+      create: [...new Set(dropIds)].map((dropId, position) => ({ dropId, position })),
+    };
+  }
 
   try {
     const sizeCostChanges: { size: string; before: string | null; after: string | null }[] = [];
+    const alertThreshold = lowStockThreshold(
+      fields.lowStockLimit !== undefined ? fields.lowStockLimit : existing.lowStockLimit,
+    );
     const { updated, stockAlerts } = await prisma.$transaction(async (tx) => {
       const alerts: { productId: string; size: string; stock: number; name: string }[] = [];
       if (sizes !== undefined) {
         const currentSizes = await tx.sizeStock.findMany({ where: { productId: id } });
         const keep = sizes.map((s) => s.size);
         const removed = currentSizes.filter((s) => !keep.includes(s.size.toUpperCase()));
+        for (const variant of removed) {
+          if (variant.stock > 0) {
+            await tx.inventoryMovement.create({
+              data: {
+                productId: id,
+                variantId: variant.id,
+                size: variant.size,
+                delta: -variant.stock,
+                previousQty: variant.stock,
+                newQty: 0,
+                reason: 'MANUAL_CORRECTION',
+                referenceType: 'SIZE_DELETED',
+                referenceId: id,
+                note: 'حذف مقاس من محرر المنتج',
+                adminId: admin.id,
+              },
+            });
+          }
+        }
         if (removed.length) {
           await tx.sizeStock.deleteMany({ where: { id: { in: removed.map((r) => r.id) } } });
         }
@@ -443,7 +576,20 @@ export async function PATCH(request: Request) {
             if (s.costOverride !== undefined) {
               const before = current.costOverride != null ? moneyText(current.costOverride) : null;
               const after = s.costOverride != null ? moneyText(s.costOverride) : null;
-              if (before !== after) sizeCostChanges.push({ size: current.size, before, after });
+              if (before !== after) {
+                sizeCostChanges.push({ size: current.size, before, after });
+                await tx.productCostHistory.create({
+                  data: {
+                    productId: id,
+                    variantId: current.id,
+                    size: current.size,
+                    oldCost: current.costOverride,
+                    newCost: s.costOverride ?? null,
+                    changedById: admin.id,
+                    reason: 'PRODUCT_UPDATED',
+                  },
+                });
+              }
             }
             const updatedSize = await tx.sizeStock.update({
               where: { id: current.id },
@@ -472,7 +618,7 @@ export async function PATCH(request: Request) {
                   adminId: admin.id,
                 },
               });
-              if (nextStock <= 3) alerts.push({ productId: id, size: current.size, stock: nextStock, name: fields.name || existing.name });
+              if (nextStock <= alertThreshold) alerts.push({ productId: id, size: current.size, stock: nextStock, name: fields.name || existing.name });
             }
             void updatedSize;
           } else {
@@ -490,6 +636,17 @@ export async function PATCH(request: Request) {
             });
             if (s.costOverride != null) {
               sizeCostChanges.push({ size: s.size, before: null, after: moneyText(s.costOverride) });
+              await tx.productCostHistory.create({
+                data: {
+                  productId: id,
+                  variantId: createdSize.id,
+                  size: s.size,
+                  oldCost: null,
+                  newCost: s.costOverride,
+                  changedById: admin.id,
+                  reason: 'PRODUCT_UPDATED',
+                },
+              });
             }
             if (s.stock > 0) {
               await tx.inventoryMovement.create({
@@ -507,7 +664,7 @@ export async function PATCH(request: Request) {
                 },
               });
             }
-            if (s.stock <= 3) alerts.push({ productId: id, size: s.size, stock: s.stock, name: fields.name || existing.name });
+            if (s.stock <= alertThreshold) alerts.push({ productId: id, size: s.size, stock: s.stock, name: fields.name || existing.name });
           }
         }
       }
@@ -516,9 +673,35 @@ export async function PATCH(request: Request) {
         data,
         include: { sizes: true },
       });
+      if (fields.cost !== undefined) {
+        const beforeBase = existing.cost != null ? moneyText(existing.cost) : null;
+        const afterBase = fields.cost != null ? moneyText(fields.cost) : null;
+        if (beforeBase !== afterBase) {
+          await tx.productCostHistory.create({
+            data: {
+              productId: id,
+              oldCost: existing.cost ?? null,
+              newCost: fields.cost ?? null,
+              changedById: admin.id,
+              reason: 'PRODUCT_UPDATED',
+            },
+          });
+        }
+      }
       return { updated: updatedProduct, stockAlerts: alerts };
     });
 
+    await syncProductPublishTask(admin.id, id, updated.status, updated.scheduledFor);
+    if (updated.status === 'SCHEDULED') {
+      await logActivity({
+        adminId: admin.id,
+        action: 'PRODUCT_SCHEDULED',
+        resourceType: 'Product',
+        resourceId: id,
+        summary: `جدولة نشر المنتج ${updated.name}`,
+        metadata: { scheduledFor: updated.scheduledFor?.toISOString() || null },
+      });
+    }
     for (const alert of stockAlerts) {
       void notifyLowStock(alert.productId, alert.name, alert.size, alert.stock);
     }

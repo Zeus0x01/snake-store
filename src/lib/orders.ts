@@ -4,7 +4,7 @@ import { prisma } from './db';
 import { shippingFor } from './money';
 import { instapayEnabled } from './instapay';
 import { discountEligibility, discountValue } from './discounts';
-import { getSetting, DEFAULT_CHECKOUT } from '@/server/settings';
+import { getSetting, DEFAULT_CHECKOUT, DEFAULT_GENERAL } from '@/server/settings';
 import { notifyNewOrder, notifyStockLevelsForProducts } from '@/server/notifications';
 import { assertCheckoutAvailable, StoreUnavailableError } from '@/server/store-control';
 
@@ -127,7 +127,10 @@ export async function createOrder(rawInput: Partial<NewOrderInput> | null | unde
     return { productId, size, color, qty };
   });
 
-  const checkoutSettings = await getSetting<typeof DEFAULT_CHECKOUT>('checkout');
+  const [checkoutSettings, generalSettings] = await Promise.all([
+    getSetting<typeof DEFAULT_CHECKOUT>('checkout'),
+    getSetting<typeof DEFAULT_GENERAL>('general'),
+  ]);
   const paymentMethod: 'INSTAPAY' | 'COD' = input.paymentMethod === 'COD' ? 'COD' : 'INSTAPAY';
   if (paymentMethod === 'COD') {
     if (!checkoutSettings.codEnabled) throw new OrderError('الدفع عند الاستلام غير متاح حاليًا');
@@ -139,7 +142,7 @@ export async function createOrder(rawInput: Partial<NewOrderInput> | null | unde
 
   const ids = [...new Set(items.map((i) => i.productId))];
   const products = await prisma.product.findMany({
-    where: { id: { in: ids }, active: true },
+    where: { id: { in: ids }, active: true, status: { not: 'SCHEDULED' } },
     include: { sizes: true },
   });
 
@@ -214,7 +217,7 @@ export async function createOrder(rawInput: Partial<NewOrderInput> | null | unde
     if (discountAmount <= 0) throw new OrderError('الكوبون لا ينطبق على المنتجات المختارة', 400);
   }
 
-  const shipping = shippingFor(city, subtotal);
+  const shipping = shippingFor(city, subtotal, generalSettings);
   const total = Math.max(0, subtotal - discountAmount + shipping);
   const now = new Date();
   const accessToken = crypto.randomBytes(24).toString('hex');

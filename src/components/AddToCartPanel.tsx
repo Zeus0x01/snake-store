@@ -30,7 +30,9 @@ export default function AddToCartPanel({
   const [error, setError] = useState('');
   const [added, setAdded] = useState(false);
 
-  const priced = product.price > 0;
+  const sizePrice = size && product.sizePrices && product.sizePrices[size] !== undefined ? product.sizePrices[size] : null;
+  const selectedPrice = sizePrice ?? product.effectivePrice ?? product.price;
+  const priced = selectedPrice > 0;
   const totalStock = product.sizes.reduce((sum, s) => sum + (product.stock[s] ?? 0), 0);
   const guide = SIZE_GUIDE[product.sizeLabel] || {};
   const guideRows = Object.entries(guide);
@@ -58,6 +60,11 @@ export default function AddToCartPanel({
       return;
     }
     setError('');
+    const linePrice = size && product.sizePrices && product.sizePrices[size] !== undefined ? product.sizePrices[size] : product.price;
+    if (linePrice <= 0) {
+      setError('السعر غير محدد حاليًا — سيتم الإعلان عنه قريبًا.');
+      return;
+    }
     const colorIndex = product.variants.indexOf(color);
     const image =
       (colorIndex >= 0 && product.images[colorIndex]) || product.images[0] || product.frames[0] || FALLBACK_IMAGE;
@@ -69,7 +76,7 @@ export default function AddToCartPanel({
         nameAr: product.nameAr,
         size,
         color,
-        price: product.price,
+        price: linePrice,
         image,
       },
       qty,
@@ -78,8 +85,8 @@ export default function AddToCartPanel({
       content_type: 'product',
       content_ids: [product.id],
       content_name: product.name,
-      contents: [{ id: product.id, quantity: qty, item_price: Number(product.price.toFixed(2)) }],
-      value: Number((product.price * qty).toFixed(2)),
+      contents: [{ id: product.id, quantity: qty, item_price: Number(linePrice.toFixed(2)) }],
+      value: Number((linePrice * qty).toFixed(2)),
       currency: 'EGP',
     });
     setAdded(true);
@@ -92,7 +99,7 @@ export default function AddToCartPanel({
     <div className="pdp-panel">
       <div className="pdp-price-row">
         <div className="pdp-price">
-          {priced ? <span>{egp(product.price)}</span> : <span className="pdp-price-soon">السعر قريبًا</span>}
+          {priced ? <span>{egp(selectedPrice)}</span> : <span className="pdp-price-soon">السعر قريبًا</span>}
         </div>
         <span className="pdp-availability">
           {!priced ? 'PRICE SOON' : totalStock > 0 ? `${totalStock} PIECES AVAILABLE` : 'SOLD OUT'}

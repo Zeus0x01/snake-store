@@ -335,7 +335,15 @@ export async function notifyPaymentSubmitted(
   });
 }
 
-export async function notifyPaymentVerificationRequired(order: { id: string; number: string }) {
+export function paymentVerificationDedupeKey(orderId: string, status = 'UNDER_VERIFICATION') {
+  return `payment-verification:${orderId}:${status}`;
+}
+
+export function orderAttentionDedupeKey(orderId: string, status = 'ATTENTION') {
+  return `order-attention:${orderId}:${status}`;
+}
+
+export async function notifyPaymentVerificationRequired(order: { id: string; number: string; status?: string }) {
   return createNotification({
     type: 'PAYMENT_VERIFICATION_REQUIRED',
     category: 'payments',
@@ -343,7 +351,7 @@ export async function notifyPaymentVerificationRequired(order: { id: string; num
     body: `الطلب ${order.number} قيد مراجعة الدفع الآن.`,
     data: { orderId: order.id, number: order.number },
     relatedOrderId: order.id,
-    dedupeKey: `payment-verification:${order.id}:${Date.now()}`,
+    dedupeKey: paymentVerificationDedupeKey(order.id, order.status || 'UNDER_VERIFICATION'),
     push: orderPush(
       order.id,
       `مراجعة دفع مطلوبة — ${order.number}`,
@@ -352,7 +360,10 @@ export async function notifyPaymentVerificationRequired(order: { id: string; num
   });
 }
 
-export async function notifyOrderRequiresAttention(order: { id: string; number: string }, reason: string) {
+export async function notifyOrderRequiresAttention(
+  order: { id: string; number: string; status?: string },
+  reason: string,
+) {
   const safeReason = typeof reason === 'string' && reason.trim() ? reason.trim().slice(0, 180) : 'يتطلب الطلب متابعة.';
   return createNotification({
     type: 'ORDER_REQUIRES_ATTENTION',
@@ -361,7 +372,7 @@ export async function notifyOrderRequiresAttention(order: { id: string; number: 
     body: `الطلب ${order.number}: ${safeReason}`,
     data: { orderId: order.id, number: order.number },
     relatedOrderId: order.id,
-    dedupeKey: `order-attention:${order.id}:${Date.now()}`,
+    dedupeKey: orderAttentionDedupeKey(order.id, order.status || 'ATTENTION'),
     push: orderPush(
       order.id,
       `طلب يحتاج انتباه — ${order.number}`,
