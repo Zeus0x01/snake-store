@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/db';
+import type { PublicStoreControl } from '@/lib/store-control';
 
 export type SettingsMap = Record<string, unknown>;
 
@@ -114,11 +115,33 @@ export async function getPublicSettings() {
     getSetting<typeof DEFAULT_WEBSITE>('website'),
     getSetting<typeof DEFAULT_META>('meta'),
   ]);
+  // Store-control state (no password hash). Dynamic import avoids a static
+  // settings <-> store-control <-> scheduler cycle. Falls back to an open
+  // ONLINE store when the control row cannot be read.
+  let storeControl: PublicStoreControl = {
+    mode: 'ONLINE',
+    checkoutEnabled: true,
+    maintenanceTitle: null as string | null,
+    maintenanceMessage: null as string | null,
+    comingSoonTitle: null as string | null,
+    comingSoonMessage: null as string | null,
+    comingSoonMediaUrl: null as string | null,
+    emergencyTitle: null as string | null,
+    emergencyMessage: null as string | null,
+  };
+  try {
+    const { getPublicStoreControl } = await import('./store-control');
+    storeControl = await getPublicStoreControl();
+  } catch {
+    // keep fallback above
+  }
   return {
     storeName: general.storeName,
     announcementEnabled: Boolean(website.announcementEnabled && website.announcementText),
     announcementText: String(website.announcementText || ''),
-    maintenanceMode: Boolean(website.maintenanceMode),
+    // Legacy key preserved; also reflects the StoreControl MAINTENANCE mode.
+    maintenanceMode: Boolean(website.maintenanceMode) || storeControl.mode === 'MAINTENANCE',
+    storeControl,
     seoTitle: website.seoTitle,
     seoDescription: website.seoDescription,
     instagramUrl: website.instagramUrl,

@@ -3,6 +3,7 @@ import { createOrder, OrderError } from '@/lib/orders';
 import { metaEnv } from '@/server/meta-api';
 import { sendPurchaseConversionForOrder } from '@/server/meta-capi';
 import { rateLimit, requestIpHash, tooManyRequests } from '@/lib/rate-limit';
+import { StoreUnavailableError } from '@/server/store-control';
 
 export async function POST(request: Request) {
   try {
@@ -30,10 +31,17 @@ export async function POST(request: Request) {
       accessToken: order.accessToken,
     });
   } catch (e) {
+    if (e instanceof StoreUnavailableError) {
+      return NextResponse.json({ ok: false, error: e.message, code: e.code }, { status: 503 });
+    }
     const err = e instanceof OrderError ? e : null;
     if (!err) console.error('create order failed', e);
     return NextResponse.json(
-      { ok: false, error: err ? err.message : 'حدث خطأ غير متوقع — يرجى المحاولة مرة أخرى' },
+      {
+        ok: false,
+        error: err ? err.message : 'حدث خطأ غير متوقع — يرجى المحاولة مرة أخرى',
+        ...(err?.code ? { code: err.code } : {}),
+      },
       { status: err?.status || 500 }
     );
   }

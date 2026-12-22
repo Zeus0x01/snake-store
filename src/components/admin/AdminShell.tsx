@@ -59,6 +59,12 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { href: '/admin/settings', label: 'الإعدادات', icon: '⚙', permission: 'settings.manage' },
     ],
   },
+  {
+    label: 'التحكم',
+    items: [
+      { href: '/admin/store-control', label: 'التحكم في المتجر', icon: '⊘', permission: 'store.control' },
+    ],
+  },
 ];
 
 const MOBILE_NAV: NavItem[] = [

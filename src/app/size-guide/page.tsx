@@ -2,6 +2,9 @@ import StoreHeader from '@/components/StoreHeader';
 import SiteFooter from '@/components/SiteFooter';
 import { getProducts } from '@/lib/products';
 import { SIZE_GUIDE, SIZE_GUIDE_LABELS, SIZE_TIPS } from '@/lib/size-guide';
+import StoreStatusPage from '@/components/StoreStatusPage';
+import { toPublicStoreControlShape } from '@/lib/store-control';
+import { getStorefrontGate } from '@/server/store-control';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,6 +14,9 @@ export const metadata = {
 };
 
 export default async function SizeGuidePage() {
+  const gate = await getStorefrontGate();
+  if (!gate.allowed) return <StoreStatusPage mode={gate.mode} control={toPublicStoreControlShape(gate.control)} />;
+
   const products = await getProducts();
   const activeTypes = new Set(products.map((p) => p.sizeLabel));
   const guides = Object.entries(SIZE_GUIDE).filter(([type]) => activeTypes.has(type));

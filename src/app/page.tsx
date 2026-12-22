@@ -11,6 +11,9 @@ import {
   getPublishedLookbooks,
 } from '@/server/cms';
 import { getPreviewSettings, getPublicSettings } from '@/server/settings';
+import StoreStatusPage from '@/components/StoreStatusPage';
+import { toPublicStoreControlShape } from '@/lib/store-control';
+import { getStorefrontGate } from '@/server/store-control';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,6 +31,9 @@ export default async function HomePage({
 }: {
   searchParams?: Promise<{ preview?: string | string[] }>;
 }) {
+  const gate = await getStorefrontGate();
+  if (!gate.allowed) return <StoreStatusPage mode={gate.mode} control={toPublicStoreControlShape(gate.control)} />;
+
   const params = searchParams ? await searchParams : {};
   const previewParam = Array.isArray(params.preview) ? params.preview[0] : params.preview;
   const wantsPreview = previewParam === '1' || previewParam === 'true';

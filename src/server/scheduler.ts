@@ -578,39 +578,14 @@ async function handleStoreStatus(task: ScheduledTask) {
   const invalid = validateStoreStatusPayload(task.payload);
   if (invalid) throw new Error(invalid);
   const payload = asRecord(task.payload);
-  const mode =
-    typeof payload.mode === 'string' && payload.mode.trim()
-      ? (payload.mode.trim().toUpperCase() as StoreStatusMode)
-      : undefined;
-  const data: Prisma.StoreControlUpdateInput = {};
-  if (mode) data.mode = mode;
-  if (typeof payload.checkoutEnabled === 'boolean') data.checkoutEnabled = payload.checkoutEnabled;
-  for (const field of Object.keys(STORE_STATUS_TEXT_LIMITS) as (keyof typeof STORE_STATUS_TEXT_LIMITS)[]) {
-    if (payload[field] !== undefined) {
-      const value = payload[field] == null ? null : String(payload[field]).trim();
-      data[field as 'maintenanceTitle'] = value === '' && field === 'comingSoonMediaUrl' ? null : value;
-    }
-  }
-  if (task.createdById) data.updatedById = task.createdById;
-
-  const updated = await prisma.storeControl.upsert({
-    where: { id: 'primary' },
-    create: {
-      id: 'primary',
-      mode: mode ?? 'ONLINE',
-      checkoutEnabled: typeof payload.checkoutEnabled === 'boolean' ? payload.checkoutEnabled : true,
-      updatedById: task.createdById || null,
-    },
-    update: data,
-  });
-  await logActivity({
-    adminId: task.createdById || null,
-    action: 'STORE_STATUS_SCHEDULED_APPLIED',
-    resourceType: 'StoreControl',
-    resourceId: 'primary',
-    summary: `تطبيق حالة المتجر المجدولة (${updated.mode})`,
-    metadata: { taskId: task.id, mode: updated.mode, checkoutEnabled: updated.checkoutEnabled },
-  });
+  // Delegate to the store-control service (dynamic import avoids a static
+  // scheduler <-> store-control import cycle; store-control imports
+  // scheduler helpers). Keeps validation messages identical to before.
+  const { applyScheduledStoreStatus } = await import('./store-control');
+  await applyScheduledStoreStatus(
+    payload as Parameters<typeof applyScheduledStoreStatus>[0],
+    { createdById: task.createdById || null, taskId: task.id },
+  );
 }
 
 registerScheduledHandler('PRODUCT_PUBLISH', handleProductPublish);

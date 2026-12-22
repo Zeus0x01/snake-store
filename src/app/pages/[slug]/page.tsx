@@ -6,6 +6,9 @@ import { getCurrentAdmin } from '@/lib/auth';
 import { hasPermission } from '@/lib/permissions';
 import { getPreviewPage, getPublicPage } from '@/server/cms';
 import { getPreviewSettings } from '@/server/settings';
+import StoreStatusPage from '@/components/StoreStatusPage';
+import { toPublicStoreControlShape } from '@/lib/store-control';
+import { getStorefrontGate } from '@/server/store-control';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,6 +29,9 @@ export default async function CmsPage({
   params: Promise<{ slug: string }>;
   searchParams?: Promise<{ preview?: string | string[] }>;
 }) {
+  const gate = await getStorefrontGate();
+  if (!gate.allowed) return <StoreStatusPage mode={gate.mode} control={toPublicStoreControlShape(gate.control)} />;
+
   const { slug } = await params;
   const query = searchParams ? await searchParams : {};
   const previewParam = Array.isArray(query.preview) ? query.preview[0] : query.preview;

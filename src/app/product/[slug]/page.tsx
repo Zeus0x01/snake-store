@@ -5,6 +5,9 @@ import SiteFooter from '@/components/SiteFooter';
 import ProductExperience from '@/components/ProductExperience';
 import { getProductBySlug } from '@/lib/products';
 import { egp } from '@/lib/money';
+import StoreStatusPage from '@/components/StoreStatusPage';
+import { toPublicStoreControlShape } from '@/lib/store-control';
+import { getStorefrontGate } from '@/server/store-control';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,6 +23,9 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 }
 
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
+  const gate = await getStorefrontGate();
+  if (!gate.allowed) return <StoreStatusPage mode={gate.mode} control={toPublicStoreControlShape(gate.control)} />;
+
   const { slug } = await params;
   const p = await getProductBySlug(slug);
   if (!p) notFound();

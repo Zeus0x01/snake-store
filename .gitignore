@@ -21,8 +21,8 @@ prisma/*.db-journal
 GLTF.zip
 assets/
 
-# old static prototype
-site/
+# old static prototype (root only — do not ignore src/app/api/public/site/)
+/site/
 
 # screenshots & temp outputs
 tools/shots/

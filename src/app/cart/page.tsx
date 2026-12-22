@@ -1,10 +1,17 @@
 import StoreHeader from '@/components/StoreHeader';
 import SiteFooter from '@/components/SiteFooter';
 import CartView from '@/components/CartView';
+import StoreStatusPage from '@/components/StoreStatusPage';
+import { toPublicStoreControlShape } from '@/lib/store-control';
+import { getStorefrontGate } from '@/server/store-control';
 
+export const dynamic = 'force-dynamic';
 export const metadata = { title: 'السلة — SNAKE' };
 
-export default function CartPage() {
+export default async function CartPage() {
+  const gate = await getStorefrontGate();
+  if (!gate.allowed) return <StoreStatusPage mode={gate.mode} control={toPublicStoreControlShape(gate.control)} />;
+
   return (
     <div className="st st-dark-page">
       <StoreHeader />

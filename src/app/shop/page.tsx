@@ -4,6 +4,9 @@ import SiteFooter from '@/components/SiteFooter';
 import ShopList from '@/components/ShopList';
 import { getProducts } from '@/lib/products';
 import { getActiveCollections, getCurrentDrop } from '@/server/cms';
+import StoreStatusPage from '@/components/StoreStatusPage';
+import { toPublicStoreControlShape } from '@/lib/store-control';
+import { getStorefrontGate } from '@/server/store-control';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,6 +21,9 @@ export default async function ShopPage({
 }: {
   searchParams: Promise<{ collection?: string }>;
 }) {
+  const gate = await getStorefrontGate();
+  if (!gate.allowed) return <StoreStatusPage mode={gate.mode} control={toPublicStoreControlShape(gate.control)} />;
+
   const { collection } = await searchParams;
   const [collections, drop] = await Promise.all([getActiveCollections(), getCurrentDrop()]);
   const requested = (collection || '').trim();

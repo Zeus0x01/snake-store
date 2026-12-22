@@ -1,6 +1,9 @@
 import StoreHeader from '@/components/StoreHeader';
 import SiteFooter from '@/components/SiteFooter';
 import { instapayConfig } from '@/lib/instapay';
+import StoreStatusPage from '@/components/StoreStatusPage';
+import { toPublicStoreControlShape } from '@/lib/store-control';
+import { getStorefrontGate } from '@/server/store-control';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,7 +12,10 @@ export const metadata = {
   description: 'سياسات الشحن والاستبدال والدفع والخصوصية في SNAKE.',
 };
 
-export default function PoliciesPage() {
+export default async function PoliciesPage() {
+  const gate = await getStorefrontGate();
+  if (!gate.allowed) return <StoreStatusPage mode={gate.mode} control={toPublicStoreControlShape(gate.control)} />;
+
   const pay = instapayConfig();
   const paymentInstruction =
     pay?.kind === 'handle'

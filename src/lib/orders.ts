@@ -6,12 +6,15 @@ import { instapayEnabled } from './instapay';
 import { discountEligibility, discountValue } from './discounts';
 import { getSetting, DEFAULT_CHECKOUT } from '@/server/settings';
 import { notifyNewOrder, notifyStockLevelsForProducts } from '@/server/notifications';
+import { assertCheckoutAvailable, StoreUnavailableError } from '@/server/store-control';
 
 export class OrderError extends Error {
   status: number;
-  constructor(message: string, status = 400) {
+  code?: string;
+  constructor(message: string, status = 400, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -77,6 +80,15 @@ export function normalizePhone(phone: string) {
 }
 
 export async function createOrder(rawInput: Partial<NewOrderInput> | null | undefined) {
+  // Store-control gate first: when the store is unavailable or checkout is
+  // disabled, no order is created regardless of the submitted payload.
+  try {
+    await assertCheckoutAvailable();
+  } catch (e) {
+    if (e instanceof StoreUnavailableError) throw new OrderError(e.message, 503, e.code);
+    throw e;
+  }
+
   const input = (rawInput && typeof rawInput === 'object' ? rawInput : {}) as Partial<NewOrderInput>;
 
   const name = (typeof input.customerName === 'string' ? input.customerName : '').trim();
