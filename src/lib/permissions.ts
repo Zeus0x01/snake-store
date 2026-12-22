@@ -30,6 +30,13 @@ export const PERMISSIONS = [
   'finance.manage',
   'meta.view',
   'meta.manage',
+  'store.control',
+  'scheduler.manage',
+  'automation.view',
+  'automation.manage',
+  'integrations.view',
+  'integrations.manage',
+  'operations.manage',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -62,6 +69,13 @@ const ROLE_PERMISSIONS: Record<AdminRole, Permission[]> = {
     'finance.manage',
     'meta.view',
     'meta.manage',
+    'store.control',
+    'scheduler.manage',
+    'automation.view',
+    'automation.manage',
+    'integrations.view',
+    'integrations.manage',
+    'operations.manage',
   ],
   CONTENT_EDITOR: [
     'overview.view',
