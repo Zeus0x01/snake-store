@@ -8,16 +8,20 @@ import { logActivity } from '@/lib/audit';
 
 export const dynamic = 'force-dynamic';
 
+const discountTypeSchema = z.enum(['PERCENT', 'FIXED', 'FREE_SHIPPING', 'BXGY', 'FIRST_ORDER']);
+
+const codeSchema = z
+  .string()
+  .trim()
+  .min(2)
+  .max(40)
+  .transform((s) => s.toUpperCase().replace(/\s+/g, ''))
+  .refine((s) => /^[A-Z0-9_-]+$/.test(s), 'code');
+
 const baseSchema = z.object({
-  code: z
-    .string()
-    .trim()
-    .min(2)
-    .max(40)
-    .transform((s) => s.toUpperCase().replace(/\s+/g, ''))
-    .refine((s) => /^[A-Z0-9_-]+$/.test(s), 'code'),
-  type: z.enum(['PERCENT', 'FIXED']),
-  value: z.number().int().min(1).max(1_000_000),
+  code: codeSchema.optional(),
+  type: discountTypeSchema,
+  value: z.number().int().min(0).max(1_000_000).optional(),
   minOrderValue: z.number().int().min(0).max(10_000_000).nullable().optional(),
   maxDiscount: z.number().int().min(0).max(10_000_000).nullable().optional(),
   usageLimit: z.number().int().min(1).max(1_000_000).nullable().optional(),
@@ -25,44 +29,102 @@ const baseSchema = z.object({
   startsAt: z.string().nullable().optional(),
   expiresAt: z.string().nullable().optional(),
   active: z.boolean().optional(),
+  automatic: z.boolean().optional(),
+  buyQuantity: z.number().int().min(1).max(1000).nullable().optional(),
+  getQuantity: z.number().int().min(1).max(1000).nullable().optional(),
+  dropId: z.string().trim().min(1).nullable().optional(),
+  customerIds: z.array(z.string().trim().min(1)).max(500).optional(),
   productIds: z.array(z.string().trim().min(1)).max(200).optional(),
   collectionIds: z.array(z.string().trim().min(1)).max(100).optional(),
 });
 
 const patchSchema = baseSchema.partial().extend({ id: z.string().trim().min(1) });
 
-function parseDate(v: string | null | undefined) {
-  if (!v) return null;
+function parseDateField(v: string | null | undefined): { ok: true; value: Date | null } | { ok: false } {
+  if (v === null || v === undefined || v === '') return { ok: true, value: null };
   const d = new Date(v);
-  return Number.isNaN(d.getTime()) ? null : d;
+  if (Number.isNaN(d.getTime())) return { ok: false };
+  return { ok: true, value: d };
 }
 
-function validateDiscount(type: string, value: number, maxDiscount: number | null | undefined) {
-  if (type === 'PERCENT' && value > 100) return 'نسبة الخصم لا يمكن أن تتجاوز 100%';
-  if (type === 'FIXED' && maxDiscount && maxDiscount !== value) return null;
+function normalizeValue(type: string, value: number) {
+  if (type === 'FREE_SHIPPING' || type === 'BXGY') return 0;
+  return value;
+}
+
+function validateDiscount(input: {
+  type: string;
+  value: number;
+  buyQuantity?: number | null;
+  getQuantity?: number | null;
+}) {
+  if (input.type === 'PERCENT') {
+    if (input.value < 1 || input.value > 100) return 'نسبة الخصم يجب أن تكون بين 1 و100%';
+  } else if (input.type === 'FIXED') {
+    if (input.value <= 0) return 'قيمة الخصم يجب أن تكون أكبر من صفر';
+  } else if (input.type === 'FIRST_ORDER') {
+    if (input.value < 1 || input.value > 100) return 'نسبة خصم الطلب الأول يجب أن تكون بين 1 و100%';
+  } else if (input.type === 'BXGY') {
+    const buy = Math.floor(Number(input.buyQuantity) || 0);
+    const get = Math.floor(Number(input.getQuantity) || 0);
+    if (buy < 1 || get < 1) return 'عرض اشترِ واحصل يتطلب كميتين صحيحتين (اشترِ ≥ 1، احصل على ≥ 1)';
+  }
+  return null;
+}
+
+function describeDiscount(type: string, value: number, buy?: number | null, get?: number | null) {
+  if (type === 'PERCENT') return `${value}%`;
+  if (type === 'FIXED') return `${value} EGP`;
+  if (type === 'FREE_SHIPPING') return 'شحن مجاني';
+  if (type === 'BXGY') return `اشترِ ${buy ?? 0} واحصل على ${get ?? 0}`;
+  if (type === 'FIRST_ORDER') return `${value}% للطلب الأول`;
+  return type;
+}
+
+function uniqueIds(ids: string[] | undefined) {
+  return [...new Set(ids || [])];
+}
+
+async function validateRelations(input: {
+  dropId?: string | null;
+  customerIds?: string[];
+}): Promise<string | null> {
+  if (input.dropId) {
+    const drop = await prisma.drop.findUnique({ where: { id: input.dropId }, select: { id: true } });
+    if (!drop) return 'الدروب المحدد غير موجود';
+  }
+  const customerIds = uniqueIds(input.customerIds);
+  if (customerIds.length) {
+    const count = await prisma.customer.count({ where: { id: { in: customerIds } } });
+    if (count !== customerIds.length) return 'بعض العملاء المحددين غير موجودين';
+  }
   return null;
 }
 
 export async function GET() {
   const { admin, response } = await requireAdminApi('discounts.manage');
   if (!admin) return response;
-  const [discounts, products, collections] = await Promise.all([
+  const [discounts, products, collections, drops] = await Promise.all([
     prisma.discount.findMany({
       orderBy: [{ active: 'desc' }, { createdAt: 'desc' }],
       include: {
         products: { select: { productId: true } },
         collections: { select: { collectionId: true } },
+        customers: { select: { customerId: true } },
+        drop: { select: { id: true, name: true } },
         _count: { select: { redemptions: true } },
       },
     }),
     prisma.product.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } }),
     prisma.collection.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+    prisma.drop.findMany({ select: { id: true, name: true, status: true }, orderBy: [{ isCurrent: 'desc' }, { number: 'desc' }] }),
   ]);
   const now = new Date();
   return NextResponse.json({
     ok: true,
     products,
     collections,
+    drops,
     discounts: discounts.map((d) => {
       const status =
         !d.active
@@ -86,9 +148,15 @@ export async function GET() {
         startsAt: d.startsAt,
         expiresAt: d.expiresAt,
         active: d.active,
+        automatic: d.automatic,
+        buyQuantity: d.buyQuantity,
+        getQuantity: d.getQuantity,
+        dropId: d.dropId,
+        dropName: d.drop?.name ?? null,
         status,
         productIds: d.products.map((p) => p.productId),
         collectionIds: d.collections.map((c) => c.collectionId),
+        customerIds: d.customers.map((c) => c.customerId),
         redemptionsCount: d._count.redemptions,
         createdAt: d.createdAt,
         updatedAt: d.updatedAt,
@@ -108,29 +176,52 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: 'بيانات الكوبون غير صالحة — تحقق من الكود والقيمة والتواريخ' }, { status: 400 });
   }
   const data = parsed.data;
-  const err = validateDiscount(data.type, data.value, data.maxDiscount);
+  const automatic = data.automatic ?? false;
+  const value = normalizeValue(data.type, data.value ?? 0);
+  const err = validateDiscount({ type: data.type, value, buyQuantity: data.buyQuantity, getQuantity: data.getQuantity });
   if (err) return NextResponse.json({ ok: false, error: err }, { status: 400 });
-  if (data.startsAt && data.expiresAt && parseDate(data.expiresAt)! <= parseDate(data.startsAt)!) {
+
+  let code = data.code;
+  if (!code) {
+    if (!automatic) return NextResponse.json({ ok: false, error: 'كود الكوبون مطلوب' }, { status: 400 });
+    code = `AUTO-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+  }
+
+  const startsAtParsed = parseDateField(data.startsAt);
+  const expiresAtParsed = parseDateField(data.expiresAt);
+  if (!startsAtParsed.ok || !expiresAtParsed.ok) {
+    return NextResponse.json({ ok: false, error: 'أحد التواريخ غير صالح' }, { status: 400 });
+  }
+  if (startsAtParsed.value && expiresAtParsed.value && expiresAtParsed.value <= startsAtParsed.value) {
     return NextResponse.json({ ok: false, error: 'تاريخ الانتهاء يجب أن يكون بعد تاريخ البداية' }, { status: 400 });
   }
+  const relationErr = await validateRelations({ dropId: data.dropId, customerIds: data.customerIds });
+  if (relationErr) return NextResponse.json({ ok: false, error: relationErr }, { status: 400 });
+
   try {
+    const customerIds = uniqueIds(data.customerIds);
     const discount = await prisma.discount.create({
       data: {
-        code: data.code,
+        code,
         type: data.type,
-        value: data.value,
+        value,
         minOrderValue: data.minOrderValue ?? null,
         maxDiscount: data.maxDiscount ?? null,
         usageLimit: data.usageLimit ?? null,
         perCustomerLimit: data.perCustomerLimit ?? null,
-        startsAt: parseDate(data.startsAt),
-        expiresAt: parseDate(data.expiresAt),
+        startsAt: startsAtParsed.value,
+        expiresAt: expiresAtParsed.value,
         active: data.active ?? true,
+        automatic,
+        buyQuantity: data.type === 'BXGY' ? data.buyQuantity ?? null : null,
+        getQuantity: data.type === 'BXGY' ? data.getQuantity ?? null : null,
         createdById: admin.id,
-        products: data.productIds?.length ? { create: data.productIds.map((productId) => ({ productId })) } : undefined,
+        dropId: data.dropId ?? null,
+        products: data.productIds?.length ? { create: uniqueIds(data.productIds).map((productId) => ({ productId })) } : undefined,
         collections: data.collectionIds?.length
-          ? { create: data.collectionIds.map((collectionId) => ({ collectionId })) }
+          ? { create: uniqueIds(data.collectionIds).map((collectionId) => ({ collectionId })) }
           : undefined,
+        customers: customerIds.length ? { create: customerIds.map((customerId) => ({ customerId })) } : undefined,
       },
     });
     await logActivity({
@@ -138,7 +229,7 @@ export async function POST(request: Request) {
       action: 'DISCOUNT_CREATED',
       resourceType: 'Discount',
       resourceId: discount.id,
-      summary: `إنشاء كوبون ${discount.code} (${discount.type === 'PERCENT' ? `${discount.value}%` : `${discount.value} EGP`})`,
+      summary: `إنشاء ${automatic ? 'خصم تلقائي' : 'كوبون'} ${discount.code} (${describeDiscount(discount.type, discount.value, discount.buyQuantity, discount.getQuantity)})`,
     });
     return NextResponse.json({ ok: true, discount }, { status: 201 });
   } catch (e) {
@@ -158,26 +249,57 @@ export async function PATCH(request: Request) {
   const raw = await request.json().catch(() => null);
   const parsed = patchSchema.safeParse(raw);
   if (!parsed.success) return NextResponse.json({ ok: false, error: 'بيانات الكوبون غير صالحة' }, { status: 400 });
-  const { id, productIds, collectionIds, ...fields } = parsed.data;
+  const { id, productIds, collectionIds, customerIds, dropId, ...fields } = parsed.data;
   const existing = await prisma.discount.findUnique({ where: { id } });
   if (!existing) return NextResponse.json({ ok: false, error: 'الكوبون غير موجود' }, { status: 404 });
+
   const nextType = fields.type ?? existing.type;
-  const nextValue = fields.value ?? existing.value;
-  const err = validateDiscount(nextType, nextValue, fields.maxDiscount === undefined ? existing.maxDiscount : fields.maxDiscount);
+  const nextValue = normalizeValue(nextType, fields.value ?? existing.value);
+  const nextBuy = fields.buyQuantity !== undefined ? fields.buyQuantity : existing.buyQuantity;
+  const nextGet = fields.getQuantity !== undefined ? fields.getQuantity : existing.getQuantity;
+  const err = validateDiscount({ type: nextType, value: nextValue, buyQuantity: nextBuy, getQuantity: nextGet });
   if (err) return NextResponse.json({ ok: false, error: err }, { status: 400 });
+
+  const startsAtParsed = fields.startsAt !== undefined ? parseDateField(fields.startsAt) : { ok: true as const, value: existing.startsAt };
+  const expiresAtParsed = fields.expiresAt !== undefined ? parseDateField(fields.expiresAt) : { ok: true as const, value: existing.expiresAt };
+  if (!startsAtParsed.ok || !expiresAtParsed.ok) {
+    return NextResponse.json({ ok: false, error: 'أحد التواريخ غير صالح' }, { status: 400 });
+  }
+  if (startsAtParsed.value && expiresAtParsed.value && expiresAtParsed.value <= startsAtParsed.value) {
+    return NextResponse.json({ ok: false, error: 'تاريخ الانتهاء يجب أن يكون بعد تاريخ البداية' }, { status: 400 });
+  }
+  if (dropId !== undefined || customerIds !== undefined) {
+    const relationErr = await validateRelations({ dropId: dropId ?? null, customerIds });
+    if (relationErr) return NextResponse.json({ ok: false, error: relationErr }, { status: 400 });
+  }
+
   const data: Prisma.DiscountUpdateInput = {};
   if (fields.code !== undefined) data.code = fields.code;
   if (fields.type !== undefined) data.type = fields.type;
-  if (fields.value !== undefined) data.value = fields.value;
+  data.value = nextValue;
   if (fields.minOrderValue !== undefined) data.minOrderValue = fields.minOrderValue;
   if (fields.maxDiscount !== undefined) data.maxDiscount = fields.maxDiscount;
   if (fields.usageLimit !== undefined) data.usageLimit = fields.usageLimit;
   if (fields.perCustomerLimit !== undefined) data.perCustomerLimit = fields.perCustomerLimit;
-  if (fields.startsAt !== undefined) data.startsAt = parseDate(fields.startsAt);
-  if (fields.expiresAt !== undefined) data.expiresAt = parseDate(fields.expiresAt);
+  data.startsAt = startsAtParsed.value;
+  data.expiresAt = expiresAtParsed.value;
   if (fields.active !== undefined) data.active = fields.active;
-  if (productIds !== undefined) data.products = { deleteMany: {}, create: productIds.map((productId) => ({ productId })) };
-  if (collectionIds !== undefined) data.collections = { deleteMany: {}, create: collectionIds.map((collectionId) => ({ collectionId })) };
+  if (fields.automatic !== undefined) data.automatic = fields.automatic;
+  data.buyQuantity = nextType === 'BXGY' ? nextBuy ?? null : null;
+  data.getQuantity = nextType === 'BXGY' ? nextGet ?? null : null;
+  if (dropId !== undefined) {
+    data.drop = dropId ? { connect: { id: dropId } } : { disconnect: true };
+  }
+  if (productIds !== undefined) {
+    data.products = { deleteMany: {}, create: uniqueIds(productIds).map((productId) => ({ productId })) };
+  }
+  if (collectionIds !== undefined) {
+    data.collections = { deleteMany: {}, create: uniqueIds(collectionIds).map((collectionId) => ({ collectionId })) };
+  }
+  if (customerIds !== undefined) {
+    data.customers = { deleteMany: {}, create: uniqueIds(customerIds).map((customerId) => ({ customerId })) };
+  }
+
   try {
     const discount = await prisma.discount.update({ where: { id }, data });
     await logActivity({
@@ -185,14 +307,23 @@ export async function PATCH(request: Request) {
       action: 'DISCOUNT_UPDATED',
       resourceType: 'Discount',
       resourceId: id,
-      summary: `تعديل كوبون ${discount.code}`,
-      metadata: { changed: Object.keys(fields) },
+      summary: `تعديل ${discount.automatic ? 'خصم تلقائي' : 'كوبون'} ${discount.code}`,
+      metadata: {
+        changed: [
+          ...Object.keys(fields),
+          ...(dropId !== undefined ? ['dropId'] : []),
+          ...(customerIds !== undefined ? ['customerIds'] : []),
+          ...(productIds !== undefined ? ['productIds'] : []),
+          ...(collectionIds !== undefined ? ['collectionIds'] : []),
+        ],
+      },
     });
     return NextResponse.json({ ok: true, discount });
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
       return NextResponse.json({ ok: false, error: 'كود الكوبون مستخدم بالفعل' }, { status: 409 });
     }
+    console.error('discount update failed', e);
     return NextResponse.json({ ok: false, error: 'تعذّر تعديل الكوبون' }, { status: 500 });
   }
 }

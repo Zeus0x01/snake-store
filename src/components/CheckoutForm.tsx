@@ -44,7 +44,12 @@ function shippingForCfg(city: string, subtotal: number, cfg: ShippingConfig) {
   return shippingFor(city, subtotal, cfg);
 }
 
-type AppliedCoupon = { code: string; amount: number };
+type AppliedCoupon = {
+  code: string;
+  automatic: boolean;
+  discountAmount: number;
+  shippingDiscount: number;
+};
 
 export default function CheckoutForm({
   instapayEnabled,
@@ -74,6 +79,7 @@ export default function CheckoutForm({
   const [paymentMethod, setPaymentMethod] = useState<'INSTAPAY' | 'COD'>('INSTAPAY');
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null);
+  const [autoCoupon, setAutoCoupon] = useState<AppliedCoupon | null>(null);
   const [couponBusy, setCouponBusy] = useState(false);
   const [couponMsg, setCouponMsg] = useState('');
   const [couponError, setCouponError] = useState('');
@@ -104,6 +110,7 @@ export default function CheckoutForm({
 
   useEffect(() => {
     setAppliedCoupon(null);
+    setAutoCoupon(null);
     setCouponMsg('');
   }, [cartKey]);
 
@@ -112,14 +119,71 @@ export default function CheckoutForm({
     () => (lines?.length ? shippingForCfg(city, subtotal, shippingCfg) : 0),
     [city, subtotal, lines, shippingCfg],
   );
-  const discountAmount = appliedCoupon?.amount || 0;
-  const total = Math.max(0, subtotal - discountAmount + shipping);
+  const activeCoupon = appliedCoupon ?? autoCoupon;
+  const discountAmount = activeCoupon?.discountAmount || 0;
+  const shippingDiscount = activeCoupon?.shippingDiscount || 0;
+  const total = Math.max(0, subtotal - discountAmount + shipping - shippingDiscount);
   const whatsapp = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '').replace(/\D/g, '');
   const waHref =
     whatsapp.length >= 10
       ? `https://wa.me/${whatsapp}?text=${encodeURIComponent('مرحبًا SNAKE، لدي استفسار بخصوص الدفع عبر InstaPay')}`
       : null;
   const methodAvailable = paymentMethod === 'COD' ? codEnabled : instapayEnabled;
+
+  useEffect(() => {
+    if (!lines?.length) {
+      setAutoCoupon(null);
+      return;
+    }
+    if (appliedCoupon) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetch('/api/discounts/validate', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            items: lines.map((l) => ({ productId: l.productId, size: l.size, qty: l.qty })),
+            phone: phone.trim(),
+            city,
+            shipping,
+          }),
+        });
+        const data = await res.json();
+        if (cancelled) return;
+        if (
+          res.ok &&
+          data.ok &&
+          data.automatic &&
+          (Number(data.discountAmount) > 0 || Number(data.shippingDiscount) > 0)
+        ) {
+          setAutoCoupon({
+            code: String(data.discountCode || data.code || ''),
+            automatic: true,
+            discountAmount: Number(data.discountAmount) || 0,
+            shippingDiscount: Number(data.shippingDiscount) || 0,
+          });
+        } else {
+          setAutoCoupon(null);
+        }
+      } catch {
+        if (!cancelled) setAutoCoupon(null);
+      }
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [lines, phone, city, shipping, appliedCoupon]);
+
+  useEffect(() => {
+    if (!appliedCoupon) return;
+    setAppliedCoupon(null);
+    setCouponMsg('');
+    setCouponError('');
+    // Re-validate explicitly after phone/city changes; server totals are authoritative.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [city, phone]);
 
   async function applyCoupon() {
     const code = couponCode.trim().toUpperCase();
@@ -134,6 +198,9 @@ export default function CheckoutForm({
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           code,
+          phone: phone.trim(),
+          city,
+          shipping,
           items: lines.map((l) => ({ productId: l.productId, size: l.size, qty: l.qty })),
         }),
       });
@@ -142,9 +209,18 @@ export default function CheckoutForm({
         setAppliedCoupon(null);
         setCouponError(data.error || 'كود الخصم غير صالح');
       } else {
-        setAppliedCoupon({ code: data.code, amount: Number(data.discountAmount) || 0 });
-        setCouponCode(data.code);
-        setCouponMsg(`تم تطبيق الكوبون ${data.code} — خصم ${egp(data.discountAmount)}`);
+        const discountAmount = Number(data.discountAmount) || 0;
+        const shippingDiscount = Number(data.shippingDiscount) || 0;
+        const label = String(data.discountCode || data.code || code);
+        setAppliedCoupon({
+          code: label,
+          automatic: Boolean(data.automatic),
+          discountAmount,
+          shippingDiscount,
+        });
+        setCouponCode(label);
+        const shippingPart = shippingDiscount > 0 ? ` + خصم شحن ${egp(shippingDiscount)}` : '';
+        setCouponMsg(`تم تطبيق الكوبون ${label} — خصم ${egp(discountAmount)}${shippingPart}`);
       }
     } catch {
       setCouponError('تعذّر التحقق من الكوبون — يرجى المحاولة مرة أخرى.');
@@ -410,25 +486,36 @@ export default function CheckoutForm({
           <div className="st-sum-row" style={{ alignItems: 'center' }}>
             <span>
               الكوبون المطبق: <b dir="ltr">{appliedCoupon.code}</b>
+              {appliedCoupon.shippingDiscount > 0 ? ` + خصم شحن ${egp(appliedCoupon.shippingDiscount)}` : ''}
             </span>
             <button type="button" className="st-btn st-btn--ghost" style={{ padding: '6px 12px', fontSize: 10 }} onClick={removeCoupon}>
               إزالة
             </button>
           </div>
         ) : (
-          <div style={{ display: 'flex', gap: 8, alignItems: 'stretch' }}>
-            <input
-              className="st-input"
-              style={{ flex: 1, direction: 'ltr', textTransform: 'uppercase' }}
-              value={couponCode}
-              onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-              placeholder="SNAKE10"
-              aria-label="كود الخصم"
-            />
-            <button type="button" className="st-btn st-btn--ghost" style={{ paddingInline: 18 }} onClick={applyCoupon} disabled={couponBusy || !couponCode.trim()}>
-              {couponBusy ? 'جاري التحقق…' : 'تطبيق'}
-            </button>
-          </div>
+          <>
+            {autoCoupon && (
+              <div className="st-sum-row" style={{ alignItems: 'center' }}>
+                <span>
+                  خصم تلقائي مطبق: <b dir="ltr">{autoCoupon.code || 'عرض تلقائي'}</b>
+                  {autoCoupon.shippingDiscount > 0 ? ` + خصم شحن ${egp(autoCoupon.shippingDiscount)}` : ''}
+                </span>
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: 8, alignItems: 'stretch' }}>
+              <input
+                className="st-input"
+                style={{ flex: 1, direction: 'ltr', textTransform: 'uppercase' }}
+                value={couponCode}
+                onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                placeholder="SNAKE10"
+                aria-label="كود الخصم"
+              />
+              <button type="button" className="st-btn st-btn--ghost" style={{ paddingInline: 18 }} onClick={applyCoupon} disabled={couponBusy || !couponCode.trim()}>
+                {couponBusy ? 'جاري التحقق…' : 'تطبيق'}
+              </button>
+            </div>
+          </>
         )}
         {couponError && <div className="st-error">{couponError}</div>}
         {couponMsg && !couponError && <p className="st-note" style={{ color: 'var(--paid, #1f7a4d)' }}>{couponMsg}</p>}
@@ -483,7 +570,9 @@ export default function CheckoutForm({
         </div>
         {discountAmount > 0 && (
           <div className="st-sum-row">
-            <span>الخصم ({appliedCoupon?.code})</span>
+            <span>
+              الخصم {activeCoupon ? `(${activeCoupon.automatic ? 'تلقائي' : activeCoupon.code})` : ''}
+            </span>
             <b>− {egp(discountAmount)}</b>
           </div>
         )}
@@ -491,6 +580,14 @@ export default function CheckoutForm({
           <span>الشحن — {city}</span>
           <b>{shipping === 0 ? 'FREE' : egp(shipping)}</b>
         </div>
+        {shippingDiscount > 0 && (
+          <div className="st-sum-row">
+            <span>
+              خصم الشحن {activeCoupon ? `(${activeCoupon.automatic ? 'تلقائي' : activeCoupon.code})` : ''}
+            </span>
+            <b>− {egp(shippingDiscount)}</b>
+          </div>
+        )}
         <div className="st-sum-total">
           <span>{EGP.format(total)}</span>
           <small>EGP</small>

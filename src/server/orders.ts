@@ -16,6 +16,7 @@ import {
   notifyPaymentVerificationRequired,
 } from '@/server/notifications';
 import { dec, roundMoney } from '@/lib/decimal';
+import { releaseDiscountRedemption } from '@/lib/discounts';
 
 export class OrderServiceError extends Error {
   status: number;
@@ -249,6 +250,9 @@ export async function updateOrder(input: OrderUpdateInput) {
     Boolean(input.restock) && (effectiveStatus === 'RETURNED' || effectiveStatus === 'REFUNDED') && !order.restockedAt && !shouldRestore;
 
   const updated = await prisma.$transaction(async (tx) => {
+    if (effectiveStatus === 'CANCELLED') {
+      await releaseDiscountRedemption(tx, order.id);
+    }
     if (shouldRestore || shouldRestockReturn) {
       await restoreStockForOrder(
         tx,

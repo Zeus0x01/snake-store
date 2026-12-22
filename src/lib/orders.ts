@@ -3,7 +3,7 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from './db';
 import { shippingFor } from './money';
 import { instapayEnabled } from './instapay';
-import { discountEligibility, discountValue } from './discounts';
+import { calculateDiscount, hydrateDiscountScopes, resolveBestAutomaticDiscount, type DiscountContext, type DiscountWithRelations } from './discounts';
 import { getSetting, DEFAULT_CHECKOUT, DEFAULT_GENERAL } from '@/server/settings';
 import { notifyNewOrder, notifyStockLevelsForProducts } from '@/server/notifications';
 import { assertCheckoutAvailable, StoreUnavailableError } from '@/server/store-control';
@@ -40,6 +40,7 @@ export type NewOrderInput = {
   notes?: string | null;
   paymentMethod: 'INSTAPAY' | 'COD';
   discountCode?: string | null;
+  couponCode?: string | null;
   items: { productId: string; size: string; color?: string; qty: number }[];
   attribution?: OrderAttributionInput | null;
 };
@@ -98,7 +99,14 @@ export async function createOrder(rawInput: Partial<NewOrderInput> | null | unde
   const city = (typeof input.city === 'string' ? input.city : '').trim();
   const address = (typeof input.address === 'string' ? input.address : '').trim();
   const notes = (typeof input.notes === 'string' ? input.notes : '').trim();
-  const discountCodeRaw = (typeof input.discountCode === 'string' ? input.discountCode : '').trim().toUpperCase();
+  const discountCodeRaw = (typeof input.discountCode === 'string'
+    ? input.discountCode
+    : typeof input.couponCode === 'string'
+      ? input.couponCode
+      : ''
+  )
+    .trim()
+    .toUpperCase();
 
   if (name.length < 2) throw new OrderError('يرجى كتابة الاسم بالكامل');
   if (name.length > 80) throw new OrderError('الاسم طويل جدًا');
@@ -186,40 +194,61 @@ export async function createOrder(rawInput: Partial<NewOrderInput> | null | unde
   });
 
   const subtotal = lines.reduce((n, l) => n + l.price * l.qty, 0);
+  const shipping = shippingFor(city, subtotal, generalSettings);
+  const now = new Date();
 
-  let discount: Prisma.DiscountGetPayload<{ include: { products: true; collections: true } }> | null = null;
-  let discountAmount = 0;
+  const existingCustomer = await prisma.customer.findUnique({
+    where: { phone: phoneKey },
+    select: { id: true, firstOrderAt: true },
+  });
+  const priorOrders = await prisma.order.count({
+    where: { phone, status: { not: 'CANCELLED' } },
+  });
+  const discountContext: DiscountContext = {
+    items: lines.map((l) => ({ productId: l.productId, size: l.size, qty: l.qty, price: l.price })),
+    subtotal,
+    shipping,
+    customerId: existingCustomer?.id ?? null,
+    phone: phoneKey,
+    isFirstOrder: priorOrders === 0,
+    now,
+  };
+  const discountInclude = {
+    products: { select: { productId: true } },
+    collections: { select: { collectionId: true } },
+    customers: { select: { customerId: true } },
+    drop: { include: { products: { select: { productId: true } } } },
+  } as const;
+
+  let discount: DiscountWithRelations | null = null;
   if (discountCodeRaw) {
-    discount = await prisma.discount.findUnique({
+    const discountRow = await prisma.discount.findUnique({
       where: { code: discountCodeRaw },
-      include: { products: true, collections: true },
+      include: discountInclude,
     });
-    if (!discount) throw new OrderError('كود الخصم غير صحيح', 400);
-    const eligibility = discountEligibility(discount, subtotal);
-    if (!eligibility.ok) throw new OrderError(eligibility.reason || 'الكوبون غير متاح', 400);
-    const hasScope = discount.products.length > 0 || discount.collections.length > 0;
-    let eligibleSubtotal = subtotal;
-    if (hasScope) {
-      const productIds = new Set(discount.products.map((x) => x.productId));
-      const collectionIds = discount.collections.map((x) => x.collectionId);
-      const collectionProducts = collectionIds.length
-        ? await prisma.collectionProduct.findMany({
-            where: { collectionId: { in: collectionIds } },
-            select: { productId: true },
-          })
-        : [];
-      for (const cp of collectionProducts) productIds.add(cp.productId);
-      eligibleSubtotal = lines
-        .filter((l) => productIds.has(l.productId))
-        .reduce((sum, l) => sum + l.price * l.qty, 0);
-    }
-    discountAmount = discountValue(discount, eligibleSubtotal);
-    if (discountAmount <= 0) throw new OrderError('الكوبون لا ينطبق على المنتجات المختارة', 400);
+    if (!discountRow) throw new OrderError('كود الخصم غير صحيح', 400, 'DISCOUNT_NOT_FOUND');
+    const hydrated = await hydrateDiscountScopes([discountRow], prisma);
+    discount = hydrated[0] ?? null;
+  } else {
+    discount = await resolveBestAutomaticDiscount(discountContext, prisma);
   }
 
-  const shipping = shippingFor(city, subtotal, generalSettings);
-  const total = Math.max(0, subtotal - discountAmount + shipping);
-  const now = new Date();
+  let discountAmount = 0;
+  let shippingDiscount = 0;
+  if (discount) {
+    const calc = calculateDiscount({ discount, context: discountContext });
+    if (!calc.applicable) {
+      if (discountCodeRaw) {
+        throw new OrderError(calc.reason || 'الكوبون غير متاح', 400, 'DISCOUNT_INELIGIBLE');
+      }
+      discount = null;
+    } else {
+      discountAmount = calc.discountAmount;
+      shippingDiscount = calc.shippingDiscount;
+    }
+  }
+
+  const total = Math.max(0, subtotal - discountAmount + shipping - shippingDiscount);
   const accessToken = crypto.randomBytes(24).toString('hex');
   const attribution = normalizeAttribution(input.attribution);
 
@@ -233,18 +262,24 @@ export async function createOrder(rawInput: Partial<NewOrderInput> | null | unde
   });
 
   const order = await prisma.$transaction(async (tx) => {
-    const existingCustomer = await tx.customer.findUnique({ where: { phone: phoneKey } });
-
     if (discount) {
+      // Serialize discount usage checks per discount row to prevent concurrent overuse.
+      await tx.$queryRaw`SELECT id FROM "Discount" WHERE id = ${discount.id} FOR UPDATE`;
       if (discount.usageLimit) {
-        const used = await tx.discountRedemption.count({ where: { discountId: discount.id } });
-        if (used >= discount.usageLimit) throw new OrderError('انتهت مرات استخدام الكوبون', 400);
+        const used = await tx.discountRedemption.count({
+          where: { discountId: discount.id, order: { status: { not: 'CANCELLED' } } },
+        });
+        if (used >= discount.usageLimit) {
+          throw new OrderError('انتهت مرات استخدام الكوبون', 400, 'DISCOUNT_USAGE_LIMIT');
+        }
       }
       if (discount.perCustomerLimit) {
         const phoneOrders = await tx.order.count({
           where: { phone, discountId: discount.id, status: { not: 'CANCELLED' } },
         });
-        if (phoneOrders >= discount.perCustomerLimit) throw new OrderError('لقد استخدمت هذا الكوبون بالحد المسموح', 400);
+        if (phoneOrders >= discount.perCustomerLimit) {
+          throw new OrderError('لقد استخدمت هذا الكوبون بالحد المسموح', 400, 'DISCOUNT_CUSTOMER_LIMIT');
+        }
       }
     }
 
@@ -278,7 +313,8 @@ export async function createOrder(rawInput: Partial<NewOrderInput> | null | unde
         shipping,
         total,
         discountAmount,
-        couponCode: discount ? discount.code : null,
+        shippingDiscount,
+        couponCode: discount && !discount.automatic ? discount.code ?? null : null,
         discountId: discount ? discount.id : null,
         customerName: name,
         phone,
@@ -343,13 +379,13 @@ export async function createOrder(rawInput: Partial<NewOrderInput> | null | unde
       }
     }
 
-    if (discount && discountAmount > 0) {
+    if (discount && (discountAmount > 0 || shippingDiscount > 0)) {
       await tx.discountRedemption.create({
         data: {
           discountId: discount.id,
           orderId: created.id,
           customerId: customer.id,
-          amount: discountAmount,
+          amount: discountAmount + shippingDiscount,
         },
       });
     }

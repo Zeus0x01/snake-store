@@ -53,6 +53,7 @@ type PnlRefund = Refund & {
         | 'status'
         | 'subtotal'
         | 'discountAmount'
+        | 'shippingDiscount'
         | 'shipping'
         | 'total'
         | 'paymentMethod'
@@ -93,6 +94,7 @@ async function loadPnlData(range: DateRange): Promise<PnlData> {
             status: true,
             subtotal: true,
             discountAmount: true,
+            shippingDiscount: true,
             shipping: true,
             total: true,
             paymentMethod: true,
@@ -178,7 +180,7 @@ function computePnl(data: PnlData) {
     recognizedOrders += 1;
     grossProductSales = grossProductSales.add(order.subtotal);
     shippingRevenue = shippingRevenue.add(order.shipping);
-    discounts = discounts.add(order.discountAmount);
+    discounts = discounts.add(order.discountAmount).add(order.shippingDiscount ?? 0);
     let lineCost = ZERO;
     for (const item of order.items) {
       if (item.unitCost === null) {

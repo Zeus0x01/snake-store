@@ -54,6 +54,7 @@ type OrderFull = {
   shipping: number;
   total: number;
   discountAmount: number;
+  shippingDiscount?: number;
   couponCode: string | null;
   customerName: string;
   phone: string;
@@ -440,6 +441,12 @@ export default function OrderDetailClient({
                   )}
                   <dt>الشحن</dt>
                   <dd className="ad-num">{egp(order.shipping)}</dd>
+                  {(order.shippingDiscount ?? 0) > 0 && (
+                    <>
+                      <dt>خصم الشحن</dt>
+                      <dd className="ad-num" style={{ color: 'var(--ad-green)' }}>− {egp(order.shippingDiscount ?? 0)}</dd>
+                    </>
+                  )}
                   <dt style={{ fontSize: 13.5, color: 'var(--ad-ink)', fontWeight: 700 }}>الإجمالي</dt>
                   <dd className="ad-num" style={{ fontSize: 17, fontWeight: 800 }}>{egp(order.total)}</dd>
                 </dl>
