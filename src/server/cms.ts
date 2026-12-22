@@ -275,11 +275,43 @@ export async function getActiveCollections() {
 
 export async function getCurrentDrop() {
   try {
+    const { refreshDropLifecycle } = await import('@/server/drops');
+    await refreshDropLifecycle().catch(() => undefined);
+    const include = { products: { orderBy: { position: 'asc' as const }, include: { product: true } } };
+    const live = await prisma.drop.findFirst({
+      where: { status: { in: ['LIVE', 'SOLD_OUT'] } },
+      orderBy: [{ isCurrent: 'desc' }, { number: 'desc' }],
+      include,
+    });
+    if (live) return live;
     return await prisma.drop.findFirst({
-      where: { status: 'PUBLISHED' },
+      where: { status: 'SCHEDULED' },
+      orderBy: [{ isCurrent: 'desc' }, { number: 'desc' }],
+      include,
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function getPublishedDrops() {
+  try {
+    const { refreshDropLifecycle } = await import('@/server/drops');
+    await refreshDropLifecycle().catch(() => undefined);
+    return await prisma.drop.findMany({
+      where: { status: { in: ['LIVE', 'SOLD_OUT'] } },
       orderBy: [{ isCurrent: 'desc' }, { number: 'desc' }],
       include: { products: { orderBy: { position: 'asc' }, include: { product: true } } },
     });
+  } catch {
+    return [];
+  }
+}
+
+export async function getPublicDropBySlug(slug: string, hasAccess?: boolean) {
+  try {
+    const { getPublicDrop } = await import('@/server/drops');
+    return await getPublicDrop(slug, hasAccess);
   } catch {
     return null;
   }

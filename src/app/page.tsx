@@ -68,6 +68,8 @@ export default async function HomePage({
 
   const drop: HomeDrop | null = rawDrop
     ? {
+        slug: rawDrop.slug,
+        status: rawDrop.status,
         name: rawDrop.name,
         number: rawDrop.number,
         description: rawDrop.description,

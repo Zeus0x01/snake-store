@@ -485,93 +485,25 @@ async function handleDiscountToggle(task: ScheduledTask, active: boolean) {
 
 async function handleDropLaunch(task: ScheduledTask) {
   const id = requireTarget(task, 'Drop');
-  const existing = await prisma.drop.findUnique({ where: { id } });
-  if (!existing) throw new Error('Drop not found');
-  if (existing.status === 'LIVE') return;
-  if (existing.status === 'PUBLISHED') {
-    await prisma.drop.update({
-      where: { id },
-      data: { status: 'LIVE', publishedAt: existing.publishedAt ?? new Date() },
-    });
-    await logActivity({
-      adminId: task.createdById || null,
-      action: 'DROP_LAUNCHED',
-      resourceType: 'Drop',
-      resourceId: id,
-      summary: `إطلاق دروب ${existing.name} عبر جدولة الإطلاق`,
-      metadata: { taskId: task.id },
-    });
-    return;
-  }
-  if (!['DRAFT', 'SCHEDULED'].includes(existing.status)) {
-    throw new Error(`Cannot launch drop from status ${existing.status}`);
-  }
-  const now = new Date();
-  const result = await prisma.drop.updateMany({
-    where: { id, status: { in: ['DRAFT', 'SCHEDULED'] } },
-    data: { status: 'LIVE', publishedAt: now },
-  });
-  if (result.count === 0) {
-    const current = await prisma.drop.findUnique({ where: { id } });
-    if (!current) throw new Error('Drop not found');
-    if (current.status === 'LIVE' || current.status === 'PUBLISHED') return;
-    throw new Error(`Cannot launch drop from status ${current.status}`);
-  }
-  await logActivity({
-    adminId: task.createdById || null,
-    action: 'DROP_LAUNCHED',
-    resourceType: 'Drop',
-    resourceId: id,
-    summary: `إطلاق دروب ${existing.name} عبر جدولة الإطلاق`,
-    metadata: { taskId: task.id },
-  });
+  const { launchDropNow } = await import('./drops');
+  const payload =
+    task.payload && typeof task.payload === 'object' && !Array.isArray(task.payload)
+      ? (task.payload as Record<string, unknown>)
+      : {};
+  const archivePrevious = typeof payload.archivePrevious === 'boolean' ? payload.archivePrevious : undefined;
+  await launchDropNow(id, task.createdById || null, archivePrevious === undefined ? undefined : { archivePrevious });
 }
 
 async function handleDropClose(task: ScheduledTask) {
   const id = requireTarget(task, 'Drop');
-  const result = await prisma.drop.updateMany({
-    where: { id, status: { in: ['LIVE', 'PUBLISHED'] } },
-    data: { status: 'CLOSED' },
-  });
-  if (result.count === 0) {
-    const current = await prisma.drop.findUnique({ where: { id } });
-    if (!current) throw new Error('Drop not found');
-    if (current.status === 'CLOSED') return;
-    throw new Error(`Cannot close drop from status ${current.status}`);
-  }
-  const drop = await prisma.drop.findUnique({ where: { id }, select: { name: true } });
-  await logActivity({
-    adminId: task.createdById || null,
-    action: 'DROP_CLOSED',
-    resourceType: 'Drop',
-    resourceId: id,
-    summary: `إغلاق دروب ${drop?.name || id} عبر جدولة الإطلاق`,
-    metadata: { taskId: task.id },
-  });
+  const { closeDropNow } = await import('./drops');
+  await closeDropNow(id, task.createdById || null);
 }
 
 async function handleDropArchive(task: ScheduledTask) {
   const id = requireTarget(task, 'Drop');
-  const now = new Date();
-  const result = await prisma.drop.updateMany({
-    where: { id, status: { not: 'ARCHIVED' } },
-    data: { status: 'ARCHIVED', archivedAt: now },
-  });
-  if (result.count === 0) {
-    const current = await prisma.drop.findUnique({ where: { id } });
-    if (!current) throw new Error('Drop not found');
-    if (current.status === 'ARCHIVED') return;
-    throw new Error(`Cannot archive drop from status ${current.status}`);
-  }
-  const drop = await prisma.drop.findUnique({ where: { id }, select: { name: true } });
-  await logActivity({
-    adminId: task.createdById || null,
-    action: 'DROP_ARCHIVED',
-    resourceType: 'Drop',
-    resourceId: id,
-    summary: `أرشفة دروب ${drop?.name || id} عبر جدولة الإطلاق`,
-    metadata: { taskId: task.id },
-  });
+  const { archiveDropNow } = await import('./drops');
+  await archiveDropNow(id, task.createdById || null);
 }
 
 async function handleStoreStatus(task: ScheduledTask) {

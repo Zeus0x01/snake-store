@@ -19,4 +19,8 @@ export type PublicProduct = {
   variants: string[];
   sizes: string[];
   stock: Record<string, number>;
+  sizePrices?: Record<string, number>;
+  priceOverrides?: Record<string, number | null>;
+  dropIds?: string[];
+  soldOut?: boolean;
 };

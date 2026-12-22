@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import StoreHeader, { type HeaderNavItem, type HeaderSettings } from '@/components/StoreHeader';
+import CountdownTimer from '@/components/CountdownTimer';
 import { egp } from '@/lib/money';
 import { imageSrcSet, sizedImage } from '@/lib/images';
 import type { PublicProduct } from '@/lib/product-types';
@@ -16,6 +17,8 @@ export type HomeCollection = {
 };
 
 export type HomeDrop = {
+  slug: string;
+  status: string;
   name: string;
   number: number;
   description: string | null;
@@ -406,12 +409,14 @@ export default function Home({
         {drop && (
           <section className="home-ribbon" aria-label="الإصدار الحالي">
             <span>CURRENT DROP</span>
-            <b>{drop.name}</b>
-            {drop.releaseDate && (
+            <b><Link href={`/drops/${drop.slug}`}>{drop.name} ↗</Link></b>
+            {drop.status === 'SCHEDULED' && drop.releaseDate ? (
+              <CountdownTimer target={drop.releaseDate} label="RELEASE" />
+            ) : drop.releaseDate ? (
               <span dir="ltr">
                 RELEASE {new Date(drop.releaseDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}
               </span>
-            )}
+            ) : null}
             {drop.description && <p lang="ar" dir="rtl">{drop.description}</p>}
           </section>
         )}

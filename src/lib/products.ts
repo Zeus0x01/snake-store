@@ -12,7 +12,9 @@ function parse<T>(raw: string, fallback: T): T {
 
 type DbProduct = Awaited<ReturnType<typeof prisma.product.findFirst>>;
 
-export function toPublic(p: NonNullable<DbProduct> & { sizes?: { size: string; stock: number }[] }): PublicProduct {
+export function toPublic(
+  p: NonNullable<DbProduct> & { sizes?: { size: string; stock: number; priceOverride?: number | null }[] },
+): PublicProduct {
   const sizes = (p.sizes || []).slice().sort((a, b) => {
     const order = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
     return order.indexOf(a.size) - order.indexOf(b.size);
@@ -38,6 +40,9 @@ export function toPublic(p: NonNullable<DbProduct> & { sizes?: { size: string; s
     variants: parse<string[]>(p.variants, []),
     sizes: sizes.map((s) => s.size),
     stock: Object.fromEntries(sizes.map((s) => [s.size, s.stock])),
+    sizePrices: Object.fromEntries(sizes.map((s) => [s.size, s.priceOverride ?? p.price])),
+    priceOverrides: Object.fromEntries(sizes.map((s) => [s.size, s.priceOverride ?? null])),
+    soldOut: sizes.length > 0 && sizes.every((s) => s.stock <= 0),
   };
 }
 
@@ -52,7 +57,14 @@ export async function getProducts(collectionSlug?: string): Promise<PublicProduc
     orderBy: [{ hot: 'desc' }, { createdAt: 'asc' }],
     include: { sizes: true },
   });
-  return rows.map(toPublic);
+  const { getDropAccessStateForProducts } = await import('@/server/drops');
+  const states = await getDropAccessStateForProducts(rows.map((row) => row.id));
+  return rows
+    .filter((row) => states[row.id]?.accessible !== false)
+    .map((row) => ({
+      ...toPublic(row),
+      ...(states[row.id]?.dropIds?.length ? { dropIds: states[row.id].dropIds } : {}),
+    }));
 }
 
 export async function getProductBySlug(slug: string): Promise<PublicProduct | null> {
@@ -60,5 +72,12 @@ export async function getProductBySlug(slug: string): Promise<PublicProduct | nu
     where: { slug, active: true },
     include: { sizes: true },
   });
-  return row ? toPublic(row) : null;
+  if (!row) return null;
+  const { getDropAccessStateForProducts } = await import('@/server/drops');
+  const states = await getDropAccessStateForProducts([row.id]);
+  if (states[row.id]?.accessible === false) return null;
+  return {
+    ...toPublic(row),
+    ...(states[row.id]?.dropIds?.length ? { dropIds: states[row.id].dropIds } : {}),
+  };
 }

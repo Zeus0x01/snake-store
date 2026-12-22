@@ -143,6 +143,18 @@ export async function createOrder(rawInput: Partial<NewOrderInput> | null | unde
     include: { sizes: true },
   });
 
+  // Drop lifecycle gate: a product linked to one or more drops is only
+  // purchasable when at least one linked drop is live/purchasable for this
+  // request (including valid access-code / early-access grants).
+  const { getDropAccessStateForProducts } = await import('@/server/drops');
+  const dropStates = await getDropAccessStateForProducts(ids);
+  for (const it of items) {
+    const product = products.find((p) => p.id === it.productId);
+    if (product && dropStates[it.productId]?.purchasable === false) {
+      throw new OrderError(`${product.name} غير متاح للشراء حاليًا`, 409, 'DROP_NOT_AVAILABLE');
+    }
+  }
+
   const lines = items.map((it) => {
     const p = products.find((x) => x.id === it.productId);
     if (!p) throw new OrderError('المنتج غير متاح حاليًا', 409);
