@@ -64,11 +64,14 @@ type CreateForm = {
   targetType: string;
   targetId: string;
   runAt: string;
+  payloadText: string;
 };
 
 function defaultForm(): CreateForm {
-  return { type: 'DROP_LAUNCH', targetType: 'Drop', targetId: '', runAt: '' };
+  return { type: 'DROP_LAUNCH', targetType: 'Drop', targetId: '', runAt: '', payloadText: '' };
 }
+
+const STORE_STATUS_MODES = ['ONLINE', 'OFFLINE', 'MAINTENANCE', 'COMING_SOON', 'PASSWORD_PROTECTED', 'EMERGENCY'];
 
 function dayKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -123,6 +126,29 @@ export default function SchedulerClient() {
     if (Number.isNaN(runAt.getTime())) return setFormError('تاريخ التنفيذ غير صالح');
     if (runAt.getTime() <= Date.now()) return setFormError('تاريخ التنفيذ يجب أن يكون في المستقبل');
 
+    let payload: Record<string, unknown> | undefined;
+    if (form.payloadText.trim()) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(form.payloadText);
+      } catch {
+        return setFormError('بيانات المهمة (JSON) غير صالحة — تحقق من الصياغة');
+      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return setFormError('بيانات المهمة يجب أن تكون كائن JSON');
+      }
+      payload = parsed as Record<string, unknown>;
+    }
+    if (form.type === 'STORE_STATUS') {
+      if (!payload) return setFormError('تغيير حالة المتجر يتطلب بيانات JSON تحتوي على mode صالح');
+      if (payload.mode !== undefined) {
+        const mode = typeof payload.mode === 'string' ? payload.mode.trim().toUpperCase() : '';
+        if (!STORE_STATUS_MODES.includes(mode)) {
+          return setFormError(`mode غير صالح — القيم المسموحة: ${STORE_STATUS_MODES.join('، ')}`);
+        }
+      }
+    }
+
     setCreating(true);
     const res = await adminFetch('/api/admin/scheduler', {
       method: 'POST',
@@ -131,6 +157,7 @@ export default function SchedulerClient() {
         type: form.type,
         targetType: form.targetType.trim(),
         targetId: form.targetId.trim() || null,
+        ...(payload ? { payload } : {}),
         runAt: runAt.toISOString(),
       },
     });
@@ -237,6 +264,21 @@ export default function SchedulerClient() {
                 value={form.runAt}
                 onChange={(e) => setForm((prev) => ({ ...prev, runAt: e.target.value }))}
               />
+            </label>
+            <label className="ad-field ad-span-2">
+              <span>بيانات المهمة (JSON — اختياري غالبًا، إلزامي لتغيير حالة المتجر)</span>
+              <textarea
+                className="ad-textarea ad-input-ltr"
+                value={form.payloadText}
+                onChange={(e) => setForm((prev) => ({ ...prev, payloadText: e.target.value }))}
+                placeholder='{"mode":"MAINTENANCE","maintenanceMessage":"سنعود قريبًا"}'
+                rows={3}
+              />
+              <small style={{ color: 'var(--ad-muted)' }}>
+                لتغيير حالة المتجر: أدخل JSON مثل <span className="ad-input-ltr">{`{"mode":"MAINTENANCE"}`}</span> —
+                القيم المسموحة لـ mode: ONLINE، OFFLINE، MAINTENANCE، COMING_SOON، PASSWORD_PROTECTED، EMERGENCY.
+                يمكن إضافة checkoutEnabled ونصوص الصيانة/القدوم/الطوارئ. بدون بيانات لن يكون لتغيير حالة المتجر أي أثر.
+              </small>
             </label>
           </div>
           <div className="ad-row" style={{ marginTop: 12 }}>

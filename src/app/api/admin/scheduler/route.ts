@@ -9,6 +9,7 @@ import {
   SCHEDULED_TASK_TYPES,
   cancelTask,
   scheduleTask,
+  validateStoreStatusPayload,
   type ScheduledTaskType,
 } from '@/server/scheduler';
 
@@ -72,6 +73,18 @@ export async function POST(request: Request) {
         payload = body.payload as Record<string, unknown>;
         if (JSON.stringify(payload).length > 20_000) {
           return NextResponse.json({ ok: false, error: 'بيانات المهمة طويلة جدًا' }, { status: 400 });
+        }
+      }
+      if (body.type === 'STORE_STATUS') {
+        if (!payload) {
+          return NextResponse.json(
+            { ok: false, error: 'حالة المتجر المجدولة تتطلب بيانات (mode) — مثال: {"mode":"MAINTENANCE"}' },
+            { status: 400 },
+          );
+        }
+        const storeStatusError = validateStoreStatusPayload(payload);
+        if (storeStatusError) {
+          return NextResponse.json({ ok: false, error: storeStatusError }, { status: 400 });
         }
       }
       if (typeof body.runAt !== 'string' || !body.runAt.trim()) {

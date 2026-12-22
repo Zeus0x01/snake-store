@@ -34,6 +34,81 @@ export type ScheduledTaskStatus = (typeof SCHEDULED_TASK_STATUSES)[number];
 
 export type ScheduledHandler = (task: ScheduledTask) => Promise<void>;
 
+export const STORE_STATUS_MODES = [
+  'ONLINE',
+  'OFFLINE',
+  'MAINTENANCE',
+  'COMING_SOON',
+  'PASSWORD_PROTECTED',
+  'EMERGENCY',
+] as const;
+export type StoreStatusMode = (typeof STORE_STATUS_MODES)[number];
+
+const STORE_STATUS_TEXT_LIMITS: Record<string, number> = {
+  maintenanceTitle: 200,
+  maintenanceMessage: 5000,
+  comingSoonTitle: 200,
+  comingSoonMessage: 5000,
+  comingSoonMediaUrl: 500,
+  emergencyTitle: 200,
+  emergencyMessage: 5000,
+};
+
+const STORE_STATUS_FIELDS = new Set<string>([
+  'mode',
+  'checkoutEnabled',
+  ...Object.keys(STORE_STATUS_TEXT_LIMITS),
+]);
+
+/**
+ * Validate a STORE_STATUS task payload. Returns an error message when the
+ * payload is invalid (unknown fields, unknown mode, wrong types, oversized
+ * text/media fields) or `null` when it is safe to persist.
+ */
+export function validateStoreStatusPayload(payload: unknown): string | null {
+  if (payload === undefined || payload === null) {
+    return 'STORE_STATUS payload is required (provide at least mode)';
+  }
+  if (typeof payload !== 'object' || Array.isArray(payload)) {
+    return 'STORE_STATUS payload must be a JSON object';
+  }
+  const record = payload as Record<string, unknown>;
+  const keys = Object.keys(record);
+  if (keys.length === 0) {
+    return 'STORE_STATUS payload is required (provide at least mode)';
+  }
+  const unknown = keys.filter((key) => !STORE_STATUS_FIELDS.has(key));
+  if (unknown.length) {
+    return `Unknown STORE_STATUS payload field(s): ${unknown.join(', ')}`;
+  }
+  if (record.mode !== undefined) {
+    if (typeof record.mode !== 'string' || !(STORE_STATUS_MODES as readonly string[]).includes(record.mode.trim().toUpperCase())) {
+      return `Invalid STORE_STATUS mode: ${String(record.mode)} (allowed: ${STORE_STATUS_MODES.join('|')})`;
+    }
+  }
+  if (record.checkoutEnabled !== undefined && typeof record.checkoutEnabled !== 'boolean') {
+    return 'STORE_STATUS checkoutEnabled must be a boolean';
+  }
+  for (const [field, limit] of Object.entries(STORE_STATUS_TEXT_LIMITS)) {
+    const value = record[field];
+    if (value === undefined || value === null) continue;
+    if (typeof value !== 'string') return `STORE_STATUS ${field} must be a string`;
+    if (value.trim().length > limit) return `STORE_STATUS ${field} exceeds ${limit} characters`;
+    if (field === 'comingSoonMediaUrl' && value.trim()) {
+      let url: URL;
+      try {
+        url = new URL(value.trim());
+      } catch {
+        return 'STORE_STATUS comingSoonMediaUrl must be a valid http(s) URL';
+      }
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+        return 'STORE_STATUS comingSoonMediaUrl must be a valid http(s) URL';
+      }
+    }
+  }
+  return null;
+}
+
 const handlers = new Map<ScheduledTaskType, ScheduledHandler>();
 const RETRY_DELAY_MS = 5 * 60 * 1000;
 const OPPORTUNISTIC_KEY = 'scheduler:last-opportunistic';
@@ -42,6 +117,24 @@ const OPPORTUNISTIC_THROTTLE_MS = 20_000;
 /** Register (or override) the handler for a scheduled task type. */
 export function registerScheduledHandler(type: ScheduledTaskType, handler: ScheduledHandler): void {
   handlers.set(type, handler);
+}
+
+/**
+ * Lazily import `scheduler-overrides` and apply any overrides it registers,
+ * so the cron/admin function graphs (which only import this module) honor
+ * overrides maintained by Tasks 3/4. Called before dispatch on every run;
+ * the dynamic import is cached by the runtime after the first load and
+ * applying the override map is idempotent.
+ */
+async function ensureSchedulerOverridesLoaded(): Promise<void> {
+  try {
+    const mod = await import('./scheduler-overrides');
+    for (const [type, handler] of mod.registerSchedulerOverrides()) {
+      handlers.set(type, handler);
+    }
+  } catch (error) {
+    console.error('failed to load scheduler overrides, using default handlers', error);
+  }
 }
 
 function asRecord(raw: unknown): Record<string, unknown> {
@@ -123,7 +216,7 @@ export async function cancelTask(id: string, _adminId?: string | null): Promise<
   return result.count === 1;
 }
 
-export async function runDueScheduledTasks(opts?: { limit?: number; now?: Date }): Promise<{
+export async function runDueScheduledTasks(opts?: { limit?: number; now?: Date; ids?: string[] }): Promise<{
   processed: number;
   published: number;
   failed: number;
@@ -133,8 +226,18 @@ export async function runDueScheduledTasks(opts?: { limit?: number; now?: Date }
   const rawLimit = Number(opts?.limit ?? 50);
   const limit = Math.min(200, Math.max(1, Number.isFinite(rawLimit) ? Math.floor(rawLimit) : 50));
 
+  await ensureSchedulerOverridesLoaded();
+
+  // Optional id scoping isolates callers (tests) to their own tasks so a
+  // logical `now` can never claim unrelated SCHEDULED rows in a shared DB.
+  const ids = opts?.ids ? [...new Set(opts.ids.map((id) => String(id).trim()).filter(Boolean))] : undefined;
+
   const due = await prisma.scheduledTask.findMany({
-    where: { status: 'SCHEDULED', runAt: { lte: now } },
+    where: {
+      status: 'SCHEDULED',
+      runAt: { lte: now },
+      ...(ids ? { id: { in: ids } } : {}),
+    },
     orderBy: { runAt: 'asc' },
     take: limit,
   });
@@ -216,7 +319,7 @@ function lastOpportunisticMs(value: unknown): number {
 }
 
 /** Best-effort opportunistic processing used by public storefront requests. */
-export async function processScheduledTasksThrottled(now: Date = new Date()): Promise<void> {
+export async function processScheduledTasksThrottled(now: Date = new Date(), opts?: { ids?: string[] }): Promise<void> {
   try {
     const current = new Date(now);
     const row = await prisma.storeSetting.findUnique({ where: { key: OPPORTUNISTIC_KEY } });
@@ -229,7 +332,7 @@ export async function processScheduledTasksThrottled(now: Date = new Date()): Pr
       create: { key: OPPORTUNISTIC_KEY, group: 'scheduler', value: { at: current.toISOString() } as never },
       update: { value: { at: current.toISOString() } as never },
     });
-    await runDueScheduledTasks({ now: current });
+    await runDueScheduledTasks({ now: current, ids: opts?.ids });
   } catch (error) {
     console.error('scheduled tasks opportunistic run failed', error);
   }
@@ -472,21 +575,20 @@ async function handleDropArchive(task: ScheduledTask) {
 }
 
 async function handleStoreStatus(task: ScheduledTask) {
+  const invalid = validateStoreStatusPayload(task.payload);
+  if (invalid) throw new Error(invalid);
   const payload = asRecord(task.payload);
+  const mode =
+    typeof payload.mode === 'string' && payload.mode.trim()
+      ? (payload.mode.trim().toUpperCase() as StoreStatusMode)
+      : undefined;
   const data: Prisma.StoreControlUpdateInput = {};
-  if (typeof payload.mode === 'string' && payload.mode.trim()) data.mode = payload.mode.trim();
+  if (mode) data.mode = mode;
   if (typeof payload.checkoutEnabled === 'boolean') data.checkoutEnabled = payload.checkoutEnabled;
-  for (const field of [
-    'maintenanceTitle',
-    'maintenanceMessage',
-    'comingSoonTitle',
-    'comingSoonMessage',
-    'comingSoonMediaUrl',
-    'emergencyTitle',
-    'emergencyMessage',
-  ] as const) {
+  for (const field of Object.keys(STORE_STATUS_TEXT_LIMITS) as (keyof typeof STORE_STATUS_TEXT_LIMITS)[]) {
     if (payload[field] !== undefined) {
-      data[field] = payload[field] == null ? null : String(payload[field]);
+      const value = payload[field] == null ? null : String(payload[field]).trim();
+      data[field as 'maintenanceTitle'] = value === '' && field === 'comingSoonMediaUrl' ? null : value;
     }
   }
   if (task.createdById) data.updatedById = task.createdById;
@@ -495,7 +597,7 @@ async function handleStoreStatus(task: ScheduledTask) {
     where: { id: 'primary' },
     create: {
       id: 'primary',
-      mode: typeof payload.mode === 'string' && payload.mode.trim() ? payload.mode.trim() : 'ONLINE',
+      mode: mode ?? 'ONLINE',
       checkoutEnabled: typeof payload.checkoutEnabled === 'boolean' ? payload.checkoutEnabled : true,
       updatedById: task.createdById || null,
     },
