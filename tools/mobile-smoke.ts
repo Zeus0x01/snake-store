@@ -416,6 +416,80 @@ async function main() {
     ok(viewportInfo.sidebarLeft >= viewportInfo.innerWidth - 1 || viewportInfo.sidebarRight <= 1, 'Desktop sidebar is off-canvas on mobile', JSON.stringify(viewportInfo));
     ok(viewportInfo.scrollWidth <= viewportInfo.innerWidth + 1, 'Mobile dashboard does not overflow horizontally', JSON.stringify(viewportInfo));
 
+    // ----- Admin mobile route audit: no page overflow, 5-tab nav, touch targets, no runtime errors -----
+    const mobileAdminRoutes = [
+      '/admin',
+      '/admin/analytics',
+      '/admin/orders',
+      '/admin/products',
+      '/admin/collections',
+      '/admin/inventory',
+      '/admin/customers',
+      '/admin/abandoned-carts',
+      '/admin/discounts',
+      '/admin/newsletter',
+      '/admin/drops',
+      '/admin/scheduler',
+      '/admin/content',
+      '/admin/media',
+      '/admin/lookbooks',
+      '/admin/finance',
+      '/admin/finance?tab=reports',
+      '/admin/marketing',
+      '/admin/automations',
+      '/admin/store-control',
+      '/admin/notifications',
+      '/admin/integrations',
+      '/admin/settings',
+      '/admin/activity',
+    ];
+    const routePageErrors: string[] = [];
+    const onRoutePageError = (err: Error) => routePageErrors.push(err.message);
+    page.on('pageerror', onRoutePageError);
+    for (const route of mobileAdminRoutes) {
+      routePageErrors.length = 0;
+      await page.goto(`${BASE}${route}`, { waitUntil: 'networkidle', timeout: 30000 }).catch(() => undefined);
+      await page.locator('.ad-top').first().waitFor({ state: 'visible', timeout: 10000 }).catch(() => undefined);
+      const expected = new URL(`${BASE}${route}`);
+      const audit = await page.evaluate(() => {
+        const nav = document.querySelector('.ad-mobile-nav') as HTMLElement | null;
+        const navVisible = Boolean(nav && getComputedStyle(nav).display !== 'none');
+        const navLinks = Array.from(document.querySelectorAll('.ad-mobile-nav .ad-mobile-link')) as HTMLElement[];
+        const minNavHeight = navLinks.length ? Math.min(...navLinks.map((el) => el.getBoundingClientRect().height)) : 0;
+        const topButtons = Array.from(document.querySelectorAll('.ad-top-btn, .ad-menu-btn, .ad-top-back')) as HTMLElement[];
+        const minTopHeight = topButtons.length ? Math.min(...topButtons.map((el) => el.getBoundingClientRect().height)) : 44;
+        const overflowingTables = Array.from(document.querySelectorAll('.ad-table-wrap')).filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.right > window.innerWidth + 1 || r.left < -1;
+        }).length;
+        return {
+          pathname: window.location.pathname,
+          search: window.location.search,
+          innerWidth: window.innerWidth,
+          scrollWidth: document.documentElement.scrollWidth,
+          navVisible,
+          navCount: navLinks.length,
+          minNavHeight,
+          minTopHeight,
+          overflowingTables,
+          hasTop: Boolean(document.querySelector('.ad-top')),
+        };
+      });
+      const label = `Mobile route ${route}`;
+      ok(
+        audit.pathname === expected.pathname && (expected.search ? audit.search.includes(expected.search.slice(1)) : true),
+        `${label} loads`,
+        `${audit.pathname}${audit.search}`,
+      );
+      ok(audit.hasTop && audit.scrollWidth <= audit.innerWidth + 1, `${label} has no horizontal page overflow`, JSON.stringify(audit));
+      ok(audit.navVisible && audit.navCount === 5, `${label} shows 5-tab mobile nav`, JSON.stringify(audit));
+      ok(audit.minNavHeight >= 44 && audit.minTopHeight >= 44, `${label} has 44px touch targets`, JSON.stringify(audit));
+      ok(audit.overflowingTables === 0, `${label} keeps tables within the viewport`, `overflowing=${audit.overflowingTables}`);
+      ok(routePageErrors.length === 0, `${label} has no page errors`, routePageErrors.join(' | '));
+    }
+    page.off('pageerror', onRoutePageError);
+    await page.goto(`${BASE}/admin`, { waitUntil: 'networkidle' }).catch(() => undefined);
+
     // ----- PWA manifest / icons / service worker / installability / offline fallback -----
     const manifestRes = await fetch(`${BASE}/admin.webmanifest`);
     const manifestText = await manifestRes.text();

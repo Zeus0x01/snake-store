@@ -117,19 +117,19 @@ export default function ActivityClient() {
             <div className="ad-empty"><b>لا توجد سجلات مطابقة</b>ستظهر كل الإجراءات هنا تلقائيًا.</div>
           ) : (
             <div className="ad-table-wrap">
-              <table className="ad-table">
+              <table className="ad-table ad-table--cards">
                 <thead><tr><th>الوقت</th><th>المستخدم</th><th>الإجراء</th><th>النوع</th><th>التفاصيل</th><th>المورد</th></tr></thead>
                 <tbody>
                   {logs.map((l) => (
                     <tr key={l.id}>
-                      <td className="ad-muted" style={{ whiteSpace: 'nowrap' }}>{fmtDateTime(l.createdAt)}</td>
-                      <td>
+                      <td className="ad-muted" style={{ whiteSpace: 'nowrap' }} data-label="الوقت">{fmtDateTime(l.createdAt)}</td>
+                      <td data-label="المستخدم">
                         <span className="ad-strong">{l.admin?.name || 'النظام'}</span>
                         {l.admin && <div className="ad-small ad-muted">{l.admin.email}</div>}
                       </td>
-                      <td><span className="ad-badge ad-badge--dark">{actionKind(l.action)}</span><div className="ad-small ad-code" style={{ marginTop: 3 }}>{l.action}</div></td>
-                      <td>{l.resourceType ? RESOURCE_LABELS[l.resourceType] || l.resourceType : '—'}</td>
-                      <td>
+                      <td data-label="الإجراء"><span className="ad-badge ad-badge--dark">{actionKind(l.action)}</span><div className="ad-small ad-code" style={{ marginTop: 3 }}>{l.action}</div></td>
+                      <td data-label="النوع">{l.resourceType ? RESOURCE_LABELS[l.resourceType] || l.resourceType : '—'}</td>
+                      <td data-label="التفاصيل">
                         {l.summary || '—'}
                         {l.metadata && Object.keys(l.metadata).length > 0 && (
                           <>
@@ -141,7 +141,7 @@ export default function ActivityClient() {
                           </>
                         )}
                       </td>
-                      <td className="ad-small ad-muted" style={{ direction: 'ltr', textAlign: 'right' }}>{l.resourceId || '—'}</td>
+                      <td className="ad-small ad-muted" style={{ direction: 'ltr', textAlign: 'right' }} data-label="المورد">{l.resourceId || '—'}</td>
                     </tr>
                   ))}
                 </tbody>

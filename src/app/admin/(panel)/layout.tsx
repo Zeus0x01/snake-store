@@ -4,6 +4,7 @@ import AdminShell from '@/components/admin/AdminShell';
 import { getCurrentAdmin } from '@/lib/auth';
 import { permissionsFor, roleLabel } from '@/lib/permissions';
 import '../admin.css';
+import '../admin-mobile.css';
 
 export const dynamic = 'force-dynamic';
 

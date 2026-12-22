@@ -279,7 +279,7 @@ export default function DiscountsClient() {
             <div className="ad-empty"><b>لا توجد كوبونات</b>أنشئ أول كوبون ليظهر للعملاء في السلة.</div>
           ) : (
             <div className="ad-table-wrap">
-              <table className="ad-table">
+              <table className="ad-table ad-table--cards">
                 <thead>
                   <tr>
                     <th>الكود</th>
@@ -295,29 +295,29 @@ export default function DiscountsClient() {
                 <tbody>
                   {discounts.map((d) => (
                     <tr key={d.id}>
-                      <td>
+                      <td data-label="الكود">
                         <span className="ad-code ad-strong">{d.code}</span>
                         {d.automatic && <span className="ad-badge ad-badge--blue" style={{ marginRight: 6 }}>تلقائي</span>}
                         {d.perCustomerLimit && <div className="ad-small ad-muted">حد لكل عميل: {d.perCustomerLimit}</div>}
                       </td>
-                      <td className="ad-num ad-strong">
+                      <td className="ad-num ad-strong" data-label="الخصم">
                         {discountSummary(d)}
                         {(d.type === 'PERCENT' || d.type === 'FIRST_ORDER' || d.type === 'BXGY' || d.type === 'FREE_SHIPPING') && d.maxDiscount ? (
                           <div className="ad-small ad-muted">حتى {egp(d.maxDiscount)}</div>
                         ) : null}
                         <div className="ad-small ad-muted">{TYPE_LABELS[d.type] || d.type}</div>
                       </td>
-                      <td className="ad-num">{d.minOrderValue ? egp(d.minOrderValue) : '—'}</td>
-                      <td className="ad-num">
+                      <td className="ad-num" data-label="الحد الأدنى">{d.minOrderValue ? egp(d.minOrderValue) : '—'}</td>
+                      <td className="ad-num" data-label="الاستخدام">
                         {d.redemptionsCount}{d.usageLimit ? ` / ${d.usageLimit}` : ''}
                         <div className="ad-small ad-muted">مرة استخدام</div>
                       </td>
-                      <td className="ad-small ad-muted" style={{ whiteSpace: 'nowrap' }}>
+                      <td className="ad-small ad-muted" style={{ whiteSpace: 'nowrap' }} data-label="الصلاحية">
                         {d.startsAt ? `من ${fmtDateTime(d.startsAt)}` : 'فورًا'}
                         <br />
                         {d.expiresAt ? `حتى ${fmtDateTime(d.expiresAt)}` : 'بدون انتهاء'}
                       </td>
-                      <td className="ad-small">
+                      <td className="ad-small" data-label="النطاق">
                         {d.productIds.length === 0 &&
                         d.collectionIds.length === 0 &&
                         !d.dropId &&
@@ -332,12 +332,12 @@ export default function DiscountsClient() {
                           </>
                         )}
                       </td>
-                      <td>
+                      <td data-label="الحالة">
                         <span className={`ad-badge ${d.status === 'ACTIVE' ? 'ad-badge--green' : d.status === 'SCHEDULED' ? 'ad-badge--blue' : d.status === 'DISABLED' ? 'ad-badge--muted' : 'ad-badge--red'}`}>
                           {STATUS_LABELS[d.status] || d.status}
                         </span>
                       </td>
-                      <td>
+                      <td data-label="">
                         <div className="ad-row" style={{ gap: 5, flexWrap: 'nowrap' }}>
                           <button type="button" className="ad-btn ad-btn--sm" onClick={() => openEdit(d)}>تعديل</button>
                           <button type="button" className="ad-btn ad-btn--sm" onClick={() => toggleActive(d)}>{d.active ? 'تعطيل' : 'تفعيل'}</button>

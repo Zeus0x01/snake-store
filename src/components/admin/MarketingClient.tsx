@@ -518,19 +518,19 @@ export default function MarketingClient({
                 </div>
                 <div className="ad-card-body ad-card-body--flush">
                   <div className="ad-table-wrap">
-                    <table className="ad-table">
+                    <table className="ad-table ad-table--cards">
                       <thead>
                         <tr><th>المؤشر</th><th>Meta المعلن</th><th>SNAKE — طلبات منسوبة</th><th>ملاحظة</th></tr>
                       </thead>
                       <tbody>
-                        <tr><td className="ad-strong">الإنفاق الإعلاني</td><td className="ad-num">{money(finance.marketing.metaSpend, currency)}</td><td className="ad-num">{money(finance.marketing.adSpend, 'EGP')}</td><td>إجمالي SNAKE يشمل Meta + حملات يدوية + مصروفات تسويق (EGP فقط)</td></tr>
-                        <tr><td className="ad-strong">الإيراد / قيمة الشراء</td><td className="ad-num">{money(summary?.purchaseValue || '0', currency)}</td><td className="ad-num">{money(finance.marketing.trackedRevenue, 'EGP')}</td><td>ليست نفس المقاييس ولا يُفترض تطابقها</td></tr>
-                        <tr><td className="ad-strong">ROAS</td><td className="ad-num">{ratio(summary?.metaRoas)}</td><td className="ad-num">{ratio(finance.marketing.roas)}</td><td>ROAS التعادل العام {ratio(finance.marketing.breakEvenRoas)}</td></tr>
-                        <tr><td className="ad-strong">الطلبات</td><td className="ad-num">{numText(summary?.purchases)} (مشتريات Meta)</td><td className="ad-num">{finance.marketing.trackedOrders} طلب منسوب</td><td>طلبات SNAKE تُربط بالحملة عبر utm_campaign</td></tr>
-                        <tr><td className="ad-strong">مؤكدة / مسلّمة</td><td className="ad-num">—</td><td className="ad-num">{numText(summary?.confirmedOrders)} مؤكدة · {numText(summary?.deliveredOrders)} مسلّمة</td><td>حالات الطلب الفعلية في SNAKE</td></tr>
-                        <tr><td className="ad-strong">مُحصّل نقديًا</td><td className="ad-num">—</td><td className="ad-num">{money(finance.marketing.trackedCollectedRevenue, 'EGP')}</td><td>الطلبات المنسوبة التي لها collectedAt فعلي</td></tr>
-                        <tr><td className="ad-strong">الطلبات المنسوبة بلا مطابقة حملة</td><td className="ad-num">—</td><td className="ad-num">{numText(summary?.unattributedTrackedOrders)}</td><td>مصدر/كليك Meta موجود لكن utm_campaign لا يطابق حملة متزامنة</td></tr>
-                        <tr><td className="ad-strong">عملاء جدد منسوبون</td><td className="ad-num">—</td><td className="ad-num">{finance.marketing.acquiredCustomers} من {finance.marketing.newCustomers}</td><td>الإجمالي الكلي من SNAKE</td></tr>
+                        <tr><td className="ad-strong" data-label="المؤشر">الإنفاق الإعلاني</td><td className="ad-num" data-label="Meta المعلن">{money(finance.marketing.metaSpend, currency)}</td><td className="ad-num" data-label="SNAKE — طلبات منسوبة">{money(finance.marketing.adSpend, 'EGP')}</td><td data-label="ملاحظة">إجمالي SNAKE يشمل Meta + حملات يدوية + مصروفات تسويق (EGP فقط)</td></tr>
+                        <tr><td className="ad-strong" data-label="المؤشر">الإيراد / قيمة الشراء</td><td className="ad-num" data-label="Meta المعلن">{money(summary?.purchaseValue || '0', currency)}</td><td className="ad-num" data-label="SNAKE — طلبات منسوبة">{money(finance.marketing.trackedRevenue, 'EGP')}</td><td data-label="ملاحظة">ليست نفس المقاييس ولا يُفترض تطابقها</td></tr>
+                        <tr><td className="ad-strong" data-label="المؤشر">ROAS</td><td className="ad-num" data-label="Meta المعلن">{ratio(summary?.metaRoas)}</td><td className="ad-num" data-label="SNAKE — طلبات منسوبة">{ratio(finance.marketing.roas)}</td><td data-label="ملاحظة">ROAS التعادل العام {ratio(finance.marketing.breakEvenRoas)}</td></tr>
+                        <tr><td className="ad-strong" data-label="المؤشر">الطلبات</td><td className="ad-num" data-label="Meta المعلن">{numText(summary?.purchases)} (مشتريات Meta)</td><td className="ad-num" data-label="SNAKE — طلبات منسوبة">{finance.marketing.trackedOrders} طلب منسوب</td><td data-label="ملاحظة">طلبات SNAKE تُربط بالحملة عبر utm_campaign</td></tr>
+                        <tr><td className="ad-strong" data-label="المؤشر">مؤكدة / مسلّمة</td><td className="ad-num" data-label="Meta المعلن">—</td><td className="ad-num" data-label="SNAKE — طلبات منسوبة">{numText(summary?.confirmedOrders)} مؤكدة · {numText(summary?.deliveredOrders)} مسلّمة</td><td data-label="ملاحظة">حالات الطلب الفعلية في SNAKE</td></tr>
+                        <tr><td className="ad-strong" data-label="المؤشر">مُحصّل نقديًا</td><td className="ad-num" data-label="Meta المعلن">—</td><td className="ad-num" data-label="SNAKE — طلبات منسوبة">{money(finance.marketing.trackedCollectedRevenue, 'EGP')}</td><td data-label="ملاحظة">الطلبات المنسوبة التي لها collectedAt فعلي</td></tr>
+                        <tr><td className="ad-strong" data-label="المؤشر">الطلبات المنسوبة بلا مطابقة حملة</td><td className="ad-num" data-label="Meta المعلن">—</td><td className="ad-num" data-label="SNAKE — طلبات منسوبة">{numText(summary?.unattributedTrackedOrders)}</td><td data-label="ملاحظة">مصدر/كليك Meta موجود لكن utm_campaign لا يطابق حملة متزامنة</td></tr>
+                        <tr><td className="ad-strong" data-label="المؤشر">عملاء جدد منسوبون</td><td className="ad-num" data-label="Meta المعلن">—</td><td className="ad-num" data-label="SNAKE — طلبات منسوبة">{finance.marketing.acquiredCustomers} من {finance.marketing.newCustomers}</td><td data-label="ملاحظة">الإجمالي الكلي من SNAKE</td></tr>
                       </tbody>
                     </table>
                   </div>
@@ -553,23 +553,23 @@ export default function MarketingClient({
                 <div className="ad-card-body ad-card-body--flush">
                   {meta.campaigns.length === 0 ? <div className="ad-empty">لا توجد حملات متزامنة بعد. اضغط «مزامنة» لجلب البيانات.</div> : (
                     <div className="ad-table-wrap">
-                      <table className="ad-table">
+                      <table className="ad-table ad-table--cards">
                         <thead><tr><th>الحملة</th><th>الحالة</th><th>الإنفاق</th><th>قيمة الشراء</th><th>ROAS</th><th>ظهورات</th><th>نقرات</th><th>CTR</th><th>مشتريات</th><th>طلبات SNAKE</th><th>إيراد SNAKE</th><th>مُحصّل</th></tr></thead>
                         <tbody>
                           {meta.campaigns.map((c) => (
                             <tr key={c.id}>
-                              <td className="ad-strong">{c.name}<div className="ad-muted" style={{ fontSize: 11 }}>{c.id}{c.objective ? ` · ${c.objective}` : ''}</div></td>
-                              <td>{c.status || '—'}</td>
-                              <td className="ad-num">{money(c.spend, c.currency || currency)}</td>
-                              <td className="ad-num">{money(c.purchaseValue, c.currency || currency)}</td>
-                              <td className="ad-num">{ratio(c.metaRoas)}</td>
-                              <td className="ad-num">{numText(c.impressions)}</td>
-                              <td className="ad-num">{numText(c.clicks)} <span className="ad-muted">({numText(c.linkClicks)} رابط)</span></td>
-                              <td className="ad-num">{ratio(c.ctr)}%</td>
-                              <td className="ad-num">{numText(c.purchases)}</td>
-                              <td className="ad-num">{numText(c.trackedOrders)}</td>
-                              <td className="ad-num">{money(c.trackedRevenue, 'EGP')}</td>
-                              <td className="ad-num">{money(c.collectedRevenue, 'EGP')}</td>
+                              <td className="ad-strong" data-label="الحملة">{c.name}<div className="ad-muted" style={{ fontSize: 11 }}>{c.id}{c.objective ? ` · ${c.objective}` : ''}</div></td>
+                              <td data-label="الحالة">{c.status || '—'}</td>
+                              <td className="ad-num" data-label="الإنفاق">{money(c.spend, c.currency || currency)}</td>
+                              <td className="ad-num" data-label="قيمة الشراء">{money(c.purchaseValue, c.currency || currency)}</td>
+                              <td className="ad-num" data-label="ROAS">{ratio(c.metaRoas)}</td>
+                              <td className="ad-num" data-label="ظهورات">{numText(c.impressions)}</td>
+                              <td className="ad-num" data-label="نقرات">{numText(c.clicks)} <span className="ad-muted">({numText(c.linkClicks)} رابط)</span></td>
+                              <td className="ad-num" data-label="CTR">{ratio(c.ctr)}%</td>
+                              <td className="ad-num" data-label="مشتريات">{numText(c.purchases)}</td>
+                              <td className="ad-num" data-label="طلبات SNAKE">{numText(c.trackedOrders)}</td>
+                              <td className="ad-num" data-label="إيراد SNAKE">{money(c.trackedRevenue, 'EGP')}</td>
+                              <td className="ad-num" data-label="مُحصّل">{money(c.collectedRevenue, 'EGP')}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -584,20 +584,20 @@ export default function MarketingClient({
                 <div className="ad-card-body ad-card-body--flush">
                   {meta.adsets.length === 0 ? <div className="ad-empty">لا توجد مجموعات إعلانية متزامنة.</div> : (
                     <div className="ad-table-wrap">
-                      <table className="ad-table">
+                      <table className="ad-table ad-table--cards">
                         <thead><tr><th>المجموعة</th><th>الحالة</th><th>الميزانية اليومية</th><th>الإنفاق</th><th>قيمة الشراء</th><th>ROAS</th><th>ظهورات</th><th>نقرات رابط</th><th>مشتريات</th></tr></thead>
                         <tbody>
                           {meta.adsets.slice(0, 25).map((a) => (
                             <tr key={a.id}>
-                              <td className="ad-strong">{a.name}<div className="ad-muted" style={{ fontSize: 11 }}>{a.id}</div></td>
-                              <td>{a.status || '—'}</td>
-                              <td className="ad-num">{a.dailyBudget ? money(a.dailyBudget, a.currency || currency) : '—'}</td>
-                              <td className="ad-num">{money(a.spend, a.currency || currency)}</td>
-                              <td className="ad-num">{money(a.purchaseValue, a.currency || currency)}</td>
-                              <td className="ad-num">{ratio(a.metaRoas)}</td>
-                              <td className="ad-num">{numText(a.impressions)}</td>
-                              <td className="ad-num">{numText(a.linkClicks)}</td>
-                              <td className="ad-num">{numText(a.purchases)}</td>
+                              <td className="ad-strong" data-label="المجموعة">{a.name}<div className="ad-muted" style={{ fontSize: 11 }}>{a.id}</div></td>
+                              <td data-label="الحالة">{a.status || '—'}</td>
+                              <td className="ad-num" data-label="الميزانية اليومية">{a.dailyBudget ? money(a.dailyBudget, a.currency || currency) : '—'}</td>
+                              <td className="ad-num" data-label="الإنفاق">{money(a.spend, a.currency || currency)}</td>
+                              <td className="ad-num" data-label="قيمة الشراء">{money(a.purchaseValue, a.currency || currency)}</td>
+                              <td className="ad-num" data-label="ROAS">{ratio(a.metaRoas)}</td>
+                              <td className="ad-num" data-label="ظهورات">{numText(a.impressions)}</td>
+                              <td className="ad-num" data-label="نقرات رابط">{numText(a.linkClicks)}</td>
+                              <td className="ad-num" data-label="مشتريات">{numText(a.purchases)}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -612,19 +612,19 @@ export default function MarketingClient({
                 <div className="ad-card-body ad-card-body--flush">
                   {meta.ads.length === 0 ? <div className="ad-empty">لا توجد إعلانات متزامنة.</div> : (
                     <div className="ad-table-wrap">
-                      <table className="ad-table">
+                      <table className="ad-table ad-table--cards">
                         <thead><tr><th>الإعلان</th><th>الحالة</th><th>الإنفاق</th><th>قيمة الشراء</th><th>ROAS</th><th>ظهورات</th><th>نقرات رابط</th><th>مشتريات</th></tr></thead>
                         <tbody>
                           {meta.ads.slice(0, 25).map((a) => (
                             <tr key={a.id}>
-                              <td className="ad-strong">{a.name}<div className="ad-muted" style={{ fontSize: 11 }}>{a.id}</div></td>
-                              <td>{a.status || '—'}</td>
-                              <td className="ad-num">{money(a.spend, a.currency || currency)}</td>
-                              <td className="ad-num">{money(a.purchaseValue, a.currency || currency)}</td>
-                              <td className="ad-num">{ratio(a.metaRoas)}</td>
-                              <td className="ad-num">{numText(a.impressions)}</td>
-                              <td className="ad-num">{numText(a.linkClicks)}</td>
-                              <td className="ad-num">{numText(a.purchases)}</td>
+                              <td className="ad-strong" data-label="الإعلان">{a.name}<div className="ad-muted" style={{ fontSize: 11 }}>{a.id}</div></td>
+                              <td data-label="الحالة">{a.status || '—'}</td>
+                              <td className="ad-num" data-label="الإنفاق">{money(a.spend, a.currency || currency)}</td>
+                              <td className="ad-num" data-label="قيمة الشراء">{money(a.purchaseValue, a.currency || currency)}</td>
+                              <td className="ad-num" data-label="ROAS">{ratio(a.metaRoas)}</td>
+                              <td className="ad-num" data-label="ظهورات">{numText(a.impressions)}</td>
+                              <td className="ad-num" data-label="نقرات رابط">{numText(a.linkClicks)}</td>
+                              <td className="ad-num" data-label="مشتريات">{numText(a.purchases)}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -642,16 +642,16 @@ export default function MarketingClient({
               <div className="ad-card-body ad-card-body--flush">
                 {meta.conversionEvents.length === 0 ? <div className="ad-empty">لم تُسجّل أحداث CAPI بعد.</div> : (
                   <div className="ad-table-wrap">
-                    <table className="ad-table">
+                    <table className="ad-table ad-table--cards">
                       <thead><tr><th>event_id</th><th>الحالة</th><th>المحاولات</th><th>آخر خطأ</th><th>أُرسل</th></tr></thead>
                       <tbody>
                         {meta.conversionEvents.map((ev) => (
                           <tr key={ev.id}>
-                            <td className="ad-num" style={{ textAlign: 'right', fontSize: 11 }}>{ev.eventId}</td>
-                            <td>{ev.status === 'SENT' ? 'مُرسل' : ev.status === 'FAILED' ? 'فشل' : 'قيد الإرسال'}</td>
-                            <td className="ad-num">{ev.attempts}</td>
-                            <td style={{ maxWidth: 240, fontSize: 11 }}>{ev.lastError || '—'}</td>
-                            <td>{dateTime(ev.sentAt)}</td>
+                            <td className="ad-num" style={{ textAlign: 'right', fontSize: 11 }} data-label="event_id">{ev.eventId}</td>
+                            <td data-label="الحالة">{ev.status === 'SENT' ? 'مُرسل' : ev.status === 'FAILED' ? 'فشل' : 'قيد الإرسال'}</td>
+                            <td className="ad-num" data-label="المحاولات">{ev.attempts}</td>
+                            <td style={{ maxWidth: 240, fontSize: 11 }} data-label="آخر خطأ">{ev.lastError || '—'}</td>
+                            <td data-label="أُرسل">{dateTime(ev.sentAt)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -666,17 +666,17 @@ export default function MarketingClient({
               <div className="ad-card-body ad-card-body--flush">
                 {meta.syncRuns.length === 0 ? <div className="ad-empty">لم تُنفّذ مزامنة بعد.</div> : (
                   <div className="ad-table-wrap">
-                    <table className="ad-table">
+                    <table className="ad-table ad-table--cards">
                       <thead><tr><th>البدء</th><th>النوع</th><th>الحالة</th><th>الفترة</th><th>الصفوف</th><th>الخطأ</th></tr></thead>
                       <tbody>
                         {meta.syncRuns.map((run) => (
                           <tr key={run.id}>
-                            <td>{dateTime(run.startedAt)}</td>
-                            <td>{run.trigger}</td>
-                            <td style={{ color: run.status === 'SUCCESS' ? '#2f6f4e' : run.status === 'FAILED' ? '#c53030' : undefined }}>{run.status}</td>
-                            <td className="ad-num" style={{ textAlign: 'right' }}>{run.dateFrom} → {run.dateTo}</td>
-                            <td className="ad-num">{run.rowsSynced}</td>
-                            <td style={{ maxWidth: 220, fontSize: 11 }}>{run.error || '—'}</td>
+                            <td data-label="البدء">{dateTime(run.startedAt)}</td>
+                            <td data-label="النوع">{run.trigger}</td>
+                            <td style={{ color: run.status === 'SUCCESS' ? '#2f6f4e' : run.status === 'FAILED' ? '#c53030' : undefined }} data-label="الحالة">{run.status}</td>
+                            <td className="ad-num" style={{ textAlign: 'right' }} data-label="الفترة">{run.dateFrom} → {run.dateTo}</td>
+                            <td className="ad-num" data-label="الصفوف">{run.rowsSynced}</td>
+                            <td style={{ maxWidth: 220, fontSize: 11 }} data-label="الخطأ">{run.error || '—'}</td>
                           </tr>
                         ))}
                       </tbody>

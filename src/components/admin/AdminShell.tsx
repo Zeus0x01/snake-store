@@ -1,80 +1,22 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AdminToastProvider } from '@/components/admin/AdminUI';
 import InstallPrompt from '@/components/admin/InstallPrompt';
 import { enablePushNotifications, ensureServiceWorker, pushSupported, resumePushIfGranted } from '@/lib/push-client';
 
-type NavItem = {
-  href: string;
-  label: string;
-  icon: string;
-  permission?: string;
-  exact?: boolean;
-};
+import {
+  NAV_GROUPS,
+  MOBILE_NAV,
+  isTaskRoute,
+  taskParentHref,
+  pageTitle,
+  type NavItem,
+} from '@/lib/admin-navigation';
 
-const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
-  {
-    label: 'نظرة عامة',
-    items: [
-      { href: '/admin', label: 'لوحة التحكم', icon: '▦', permission: 'overview.view', exact: true },
-      { href: '/admin/analytics', label: 'التحليلات والتقارير', icon: '↗', permission: 'analytics.view' },
-    ],
-  },
-  {
-    label: 'المبيعات',
-    items: [
-      { href: '/admin/orders', label: 'الطلبات', icon: '▤', permission: 'orders.view' },
-      { href: '/admin/customers', label: 'العملاء', icon: '☺', permission: 'customers.view' },
-      { href: '/admin/abandoned-carts', label: 'السلال المتروكة', icon: '▢', permission: 'customers.view' },
-      { href: '/admin/discounts', label: 'الكوبونات', icon: '◇', permission: 'discounts.manage' },
-      { href: '/admin/newsletter', label: 'النشرة البريدية', icon: '✉', permission: 'customers.view' },
-    ],
-  },
-  {
-    label: 'الكتالوج',
-    items: [
-      { href: '/admin/products', label: 'المنتجات', icon: '◫', permission: 'products.view' },
-      { href: '/admin/inventory', label: 'المخزون', icon: '▣', permission: 'inventory.view' },
-      { href: '/admin/collections', label: 'المجموعات', icon: '❖', permission: 'collections.manage' },
-      { href: '/admin/drops', label: 'الدروب', icon: '✦', permission: 'drops.manage' },
-      { href: '/admin/lookbooks', label: 'اللوك بوك', icon: '◧', permission: 'lookbooks.manage' },
-    ],
-  },
-  {
-    label: 'المالية والنمو',
-    items: [
-      { href: '/admin/finance', label: 'المالية والربحية', icon: '₤', permission: 'finance.view' },
-      { href: '/admin/marketing', label: 'إعلانات Meta', icon: '◎', permission: 'meta.view' },
-    ],
-  },
-  {
-    label: 'المحتوى والنظام',
-    items: [
-      { href: '/admin/content', label: 'محتوى الموقع', icon: '✎', permission: 'content.view' },
-      { href: '/admin/scheduler', label: 'جدولة الإطلاق', icon: '◷', permission: 'scheduler.manage' },
-      { href: '/admin/notifications', label: 'الإشعارات', icon: '◉', permission: 'notifications.view' },
-      { href: '/admin/activity', label: 'سجل النشاط', icon: '≡', permission: 'activity.view' },
-      { href: '/admin/settings', label: 'الإعدادات', icon: '⚙', permission: 'settings.manage' },
-    ],
-  },
-  {
-    label: 'التحكم',
-    items: [
-      { href: '/admin/store-control', label: 'التحكم في المتجر', icon: '⊘', permission: 'store.control' },
-    ],
-  },
-];
-
-const MOBILE_NAV: NavItem[] = [
-  { href: '/admin', label: 'الرئيسية', icon: '▦', permission: 'overview.view', exact: true },
-  { href: '/admin/orders', label: 'الطلبات', icon: '▤', permission: 'orders.view' },
-  { href: '/admin/products', label: 'المنتجات', icon: '◫', permission: 'products.view' },
-  { href: '/admin/content', label: 'المحتوى', icon: '✎', permission: 'content.view' },
-  { href: '/admin/notifications', label: 'الإشعارات', icon: '◉', permission: 'notifications.view' },
-];
+export { NAV_GROUPS, MOBILE_NAV, isTaskRoute, taskParentHref, pageTitle, type NavItem };
 
 type AdminMe = { id: string; name: string; email: string; role: string; roleLabel: string };
 type Notif = {
@@ -87,16 +29,6 @@ type Notif = {
   createdAt: string;
   read: boolean;
 };
-
-function pageTitle(pathname: string) {
-  if (pathname === '/admin') return 'لوحة التحكم';
-  const all = NAV_GROUPS.flatMap((g) => g.items);
-  const found = all.filter((i) => !i.exact && (pathname === i.href || pathname.startsWith(`${i.href}/`))).sort((a, b) => b.href.length - a.href.length)[0];
-  if (found) return found.label;
-  if (pathname.startsWith('/admin/orders/')) return 'تفاصيل الطلب';
-  if (pathname.startsWith('/admin/customers/')) return 'ملف العميل';
-  return 'لوحة التحكم';
-}
 
 function beep() {
   try {
@@ -128,6 +60,7 @@ export default function AdminShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [menuOpen, setMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifs, setNotifs] = useState<Notif[]>([]);
@@ -249,12 +182,25 @@ export default function AdminShell({
     window.location.href = '/admin/login';
   }
 
-  const active = (item: NavItem) =>
-    item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`);
+  const taskMode = isTaskRoute(pathname);
+  const parentHref = taskParentHref(pathname);
+  const active = (item: NavItem) => {
+    const [hrefPath, hrefQuery] = item.href.split('?');
+    if (hrefQuery) {
+      if (pathname !== hrefPath) return false;
+      const want = new URLSearchParams(hrefQuery);
+      for (const [key, value] of want) {
+        if (searchParams.get(key) !== value) return false;
+      }
+      return true;
+    }
+    if (item.href === '/admin/finance' && searchParams.get('tab') === 'reports') return false;
+    return item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`);
+  };
 
   return (
     <AdminToastProvider>
-      <div className={`ad-root${menuOpen ? ' is-menu-open' : ''}`}>
+      <div className={`ad-root${menuOpen ? ' is-menu-open' : ''}${taskMode ? ' ad-root--task' : ''}`}>
         {menuOpen && (
           <div
             onClick={() => setMenuOpen(false)}
@@ -316,6 +262,11 @@ export default function AdminShell({
             <button type="button" className="ad-menu-btn" aria-label="فتح القائمة" onClick={() => setMenuOpen((v) => !v)}>
               ☰
             </button>
+            {parentHref && (
+              <Link href={parentHref} className="ad-top-back" aria-label="رجوع">
+                → <span className="ad-top-back-label">رجوع</span>
+              </Link>
+            )}
             <span className="ad-top-title">{pageTitle(pathname)}</span>
             <div className="ad-top-spacer" />
             {canSeeNotifs && (

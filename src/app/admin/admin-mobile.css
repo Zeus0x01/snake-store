@@ -1,0 +1,273 @@
+/* SNAKE Admin — mobile-first task experience.
+   Loaded after admin.css so these rules refine small screens without changing desktop. */
+
+.ad-top-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 38px;
+  padding: 0 11px;
+  border-radius: 10px;
+  border: 1px solid var(--ad-line);
+  background: var(--ad-surface);
+  color: var(--ad-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.ad-top-back:hover {
+  background: #fff;
+  border-color: var(--ad-line-2);
+}
+
+.ad-main,
+.ad-content,
+.ad-card,
+.ad-table-wrap {
+  min-width: 0;
+}
+
+.ad-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 900px) {
+  .ad-top {
+    min-height: 56px;
+    padding: 6px 10px;
+    padding-top: calc(6px + env(safe-area-inset-top, 0px));
+    gap: 6px;
+  }
+
+  .ad-menu-btn {
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+  }
+
+  .ad-top-back {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 10px;
+    flex: 0 0 auto;
+  }
+
+  .ad-top-title {
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 15px;
+    color: var(--ad-ink);
+  }
+
+  .ad-top-spacer {
+    display: none;
+  }
+
+  .ad-top-btn {
+    height: 44px;
+    min-width: 44px;
+    padding: 0 10px;
+    flex: 0 0 auto;
+  }
+
+  .ad-top-btn span:not(.ad-dot) {
+    display: none;
+  }
+
+  .ad-content {
+    width: 100%;
+    max-width: 100%;
+    padding: 14px 12px calc(82px + env(safe-area-inset-bottom, 0px));
+    overflow-x: clip;
+  }
+
+  .ad-root--task .ad-content {
+    padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .ad-root--task .ad-mobile-nav {
+    display: none;
+  }
+
+  .ad-root--task .ad-quick-bar {
+    bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .ad-mobile-nav {
+    display: flex;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    overflow: visible;
+    justify-content: space-between;
+    gap: 0;
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .ad-mobile-link {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 48px;
+    padding: 4px 2px;
+    font-size: 10px;
+    line-height: 1.25;
+    white-space: nowrap;
+  }
+
+  .ad-mobile-link span:first-child {
+    font-size: 18px;
+  }
+
+  .ad-page-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .ad-page-head .ad-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .ad-page-head .ad-actions .ad-btn {
+    flex: 1 1 auto;
+  }
+
+  .ad-card {
+    border-radius: 12px;
+  }
+
+  .ad-card-head,
+  .ad-card-body {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .ad-btn,
+  .ad-btn--sm {
+    min-height: 44px;
+  }
+
+  .ad-input,
+  .ad-select,
+  .ad-textarea {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .ad-field > span {
+    font-size: 12.5px;
+  }
+
+  .ad-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .ad-filters .ad-search,
+  .ad-filters .ad-input,
+  .ad-filters .ad-select,
+  .ad-filters .ad-input--grow,
+  .ad-filters .ad-btn {
+    grid-column: 1 / -1;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .ad-modal-back {
+    padding: 0;
+    align-items: flex-end;
+  }
+
+  .ad-modal,
+  .ad-modal--sm,
+  .ad-modal--lg {
+    width: 100%;
+    max-width: 100%;
+    max-height: 94dvh;
+    border-radius: 18px 18px 0 0;
+  }
+
+  .ad-modal-body {
+    overflow-y: auto;
+    padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .ad-modal-foot {
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    flex-wrap: wrap;
+  }
+
+  .ad-modal-foot .ad-btn {
+    flex: 1 1 auto;
+  }
+
+  .ad-notif-pop {
+    position: fixed;
+    top: calc(60px + env(safe-area-inset-top, 0px));
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-height: 72dvh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .ad-notif-list {
+    overflow-y: auto;
+    flex: 1 1 auto;
+  }
+
+  .ad-quick-bar {
+    bottom: calc(60px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .ad-tabs {
+    max-width: 100%;
+  }
+
+  .ad-sizes-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .ad-table-wrap:not(.ad-table-wrap--cards) {
+    overflow-x: auto;
+  }
+
+  .ad-table:not(.ad-table--cards) {
+    width: 100%;
+  }
+
+  .ad-media-grid {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)) !important;
+  }
+}
+
+@media (max-width: 420px) {
+  .ad-top-back-label {
+    display: none;
+  }
+
+  .ad-mobile-link {
+    font-size: 9.5px;
+  }
+
+  .ad-grid--4,
+  .ad-grid--stats,
+  .ad-grid--3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+}

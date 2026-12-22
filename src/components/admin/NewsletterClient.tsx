@@ -58,15 +58,15 @@ export default function NewsletterClient({ canEdit }: { canEdit: boolean }) {
             <div className="ad-empty"><b>لا يوجد مشتركون</b>سيظهر هنا كل من يسجّل بريده في المتجر.</div>
           ) : (
             <div className="ad-table-wrap">
-              <table className="ad-table">
+              <table className="ad-table ad-table--cards">
                 <thead><tr><th>#</th><th>البريد الإلكتروني</th><th>تاريخ الاشتراك</th>{canEdit && <th></th>}</tr></thead>
                 <tbody>
                   {subs.map((s, i) => (
                     <tr key={s.id}>
-                      <td className="ad-muted">{i + 1}</td>
-                      <td className="ad-input-ltr ad-strong">{s.email}</td>
-                      <td className="ad-muted">{fmtDateTime(s.createdAt)}</td>
-                      {canEdit && <td><button type="button" className="ad-btn ad-btn--red ad-btn--sm" onClick={() => remove(s)}>إزالة</button></td>}
+                      <td className="ad-muted" data-label="#">{i + 1}</td>
+                      <td className="ad-input-ltr ad-strong" data-label="البريد الإلكتروني">{s.email}</td>
+                      <td className="ad-muted" data-label="تاريخ الاشتراك">{fmtDateTime(s.createdAt)}</td>
+                      {canEdit && <td data-label=""><button type="button" className="ad-btn ad-btn--red ad-btn--sm" onClick={() => remove(s)}>إزالة</button></td>}
                     </tr>
                   ))}
                 </tbody>

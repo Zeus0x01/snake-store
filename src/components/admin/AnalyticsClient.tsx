@@ -160,15 +160,15 @@ export default function AnalyticsClient() {
               <div className="ad-card-body ad-card-body--flush">
                 {data.productsRanked.length === 0 ? <div className="ad-empty">لا توجد مبيعات في الفترة.</div> : (
                   <div className="ad-table-wrap">
-                    <table className="ad-table">
+                    <table className="ad-table ad-table--cards">
                       <thead><tr><th>#</th><th>المنتج</th><th>القطع</th><th>القيمة</th></tr></thead>
                       <tbody>
                         {data.productsRanked.slice(0, 12).map((p, i) => (
                           <tr key={p.productId}>
-                            <td className="ad-muted">{i + 1}</td>
-                            <td className="ad-strong">{p.name}</td>
-                            <td className="ad-num">{p.qty}</td>
-                            <td className="ad-num">{egp(p.revenue)}</td>
+                            <td className="ad-muted" data-label="#">{i + 1}</td>
+                            <td className="ad-strong" data-label="المنتج">{p.name}</td>
+                            <td className="ad-num" data-label="القطع">{p.qty}</td>
+                            <td className="ad-num" data-label="القيمة">{egp(p.revenue)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -195,11 +195,11 @@ export default function AnalyticsClient() {
                 <div className="ad-card-head"><h2>طرق الدفع</h2></div>
                 <div className="ad-card-body ad-card-body--flush">
                   {data.byPaymentMethod.length === 0 ? <div className="ad-empty">لا توجد بيانات.</div> : (
-                    <table className="ad-table">
+                    <table className="ad-table ad-table--cards">
                       <thead><tr><th>الطريقة</th><th>الطلبات</th><th>القيمة</th></tr></thead>
                       <tbody>
                         {data.byPaymentMethod.map((p) => (
-                          <tr key={p.method}><td className="ad-strong">{PAYMENT_METHOD_LABELS[p.method] || p.method}</td><td className="ad-num">{p.orders}</td><td className="ad-num">{egp(p.revenue)}</td></tr>
+                          <tr key={p.method}><td className="ad-strong" data-label="الطريقة">{PAYMENT_METHOD_LABELS[p.method] || p.method}</td><td className="ad-num" data-label="الطلبات">{p.orders}</td><td className="ad-num" data-label="القيمة">{egp(p.revenue)}</td></tr>
                         ))}
                       </tbody>
                     </table>
@@ -214,11 +214,11 @@ export default function AnalyticsClient() {
               <div className="ad-card-head"><h2>توزيع حالات الطلبات</h2></div>
               <div className="ad-card-body ad-card-body--flush">
                 {data.byStatus.length === 0 ? <div className="ad-empty">لا توجد بيانات.</div> : (
-                  <table className="ad-table">
+                  <table className="ad-table ad-table--cards">
                     <thead><tr><th>الحالة</th><th>عدد الطلبات</th></tr></thead>
                     <tbody>
                       {data.byStatus.sort((a, b) => b.count - a.count).map((s) => (
-                        <tr key={s.status}><td>{ORDER_STATUS_LABELS[s.status] || s.status}</td><td className="ad-num ad-strong">{s.count}</td></tr>
+                        <tr key={s.status}><td data-label="الحالة">{ORDER_STATUS_LABELS[s.status] || s.status}</td><td className="ad-num ad-strong" data-label="عدد الطلبات">{s.count}</td></tr>
                       ))}
                     </tbody>
                   </table>

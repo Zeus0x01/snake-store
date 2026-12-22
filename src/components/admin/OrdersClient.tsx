@@ -325,7 +325,7 @@ export default function OrdersClient({ canEdit }: { canEdit: boolean }) {
                 ))}
               </div>
               <div className="ad-table-wrap ad-orders-table">
-              <table className="ad-table">
+              <table className="ad-table ad-table--cards">
                 <thead>
                   <tr>
                     {canEdit && (
@@ -353,7 +353,7 @@ export default function OrdersClient({ canEdit }: { canEdit: boolean }) {
                   {orders.map((o) => (
                     <tr key={o.id} data-order-row data-order-number={o.number} data-order-status={o.status} data-fulfillment-status={o.fulfillmentStatus}>
                       {canEdit && (
-                        <td>
+                        <td data-label="0 &amp;&amp; selected.size === orders.length} onChange= />">
                           <input
                             type="checkbox"
                             aria-label={`تحديد ${o.number}`}
@@ -362,17 +362,17 @@ export default function OrdersClient({ canEdit }: { canEdit: boolean }) {
                           />
                         </td>
                       )}
-                      <td>
+                      <td data-label="الطلب">
                         <Link href={`/admin/orders/${o.id}`} className="ad-code ad-strong">
                           {o.number}
                         </Link>
                       </td>
-                      <td className="ad-muted" style={{ whiteSpace: 'nowrap' }}>{fmtDateTime(o.createdAt)}</td>
-                      <td>
+                      <td className="ad-muted" style={{ whiteSpace: 'nowrap' }} data-label="التاريخ">{fmtDateTime(o.createdAt)}</td>
+                      <td data-label="العميل">
                         <span className="ad-strong">{o.customerName}</span>
                         <div className="ad-muted" style={{ direction: 'ltr', textAlign: 'right' }}>{o.phone} · {o.city}</div>
                       </td>
-                      <td>
+                      <td data-label="القطع">
                         <span className="ad-muted">
                           {o.items.reduce((s, i) => s + i.qty, 0)} قطعة
                         </span>
@@ -380,8 +380,8 @@ export default function OrdersClient({ canEdit }: { canEdit: boolean }) {
                           {o.items.map((i) => `${i.name} (${i.size})`).join('، ')}
                         </div>
                       </td>
-                      <td className="ad-num ad-strong">{egp(o.total)}</td>
-                      <td>
+                      <td className="ad-num ad-strong" data-label="الإجمالي">{egp(o.total)}</td>
+                      <td data-label="الدفع">
                         <span className={`ad-badge ${paymentBadgeClass(o.paymentStatus)}`}>
                           {PAYMENT_STATUS_LABELS[o.paymentStatus] || o.paymentStatus}
                         </span>
@@ -389,13 +389,13 @@ export default function OrdersClient({ canEdit }: { canEdit: boolean }) {
                           {PAYMENT_METHOD_LABELS[o.paymentMethod] || o.paymentMethod}
                         </div>
                       </td>
-                      <td>
+                      <td data-label="حالة الطلب">
                         <span className={`ad-badge ${statusBadgeClass(o.status)}`}>
                           {ORDER_STATUS_LABELS[o.status] || o.status}
                         </span>
                       </td>
-                      <td className="ad-muted">{FULFILLMENT_LABELS[o.fulfillmentStatus] || o.fulfillmentStatus}</td>
-                      <td>
+                      <td className="ad-muted" data-label="التجهيز">{FULFILLMENT_LABELS[o.fulfillmentStatus] || o.fulfillmentStatus}</td>
+                      <td data-label="">
                         <Link href={`/admin/orders/${o.id}`} className="ad-btn ad-btn--sm">
                           تفاصيل
                         </Link>

@@ -309,11 +309,14 @@ function Stat({
 
 export default function FinanceClient({
   permissions,
+  initialTab,
 }: {
   permissions: { canExpenses: boolean; canCapital: boolean; canManage: boolean; canExport: boolean };
+  initialTab?: string;
 }) {
   const toast = useAdminToast();
-  const [tab, setTab] = useState<TabKey>('overview');
+  const validInitialTab = TABS.some((t) => t.key === initialTab) ? (initialTab as TabKey) : 'overview';
+  const [tab, setTab] = useState<TabKey>(validInitialTab);
   const [period, setPeriod] = useState<PeriodKey>('30d');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -649,24 +652,24 @@ export default function FinanceClient({
                 <div className="ad-card-head"><div><h2>قائمة الأرباح والخسائر (أساس الاستحقاق)</h2><p>للفترة {data.range.from} → {data.range.to}</p></div></div>
                 <div className="ad-card-body ad-card-body--flush">
                   <div className="ad-table-wrap">
-                    <table className="ad-table">
+                    <table className="ad-table ad-table--cards">
                       <thead><tr><th>البند</th><th>المبلغ (EGP)</th><th>الشرح</th></tr></thead>
                       <tbody>
-                        <tr><td className="ad-strong">مبيعات المنتجات</td><td className="ad-num">{data.pnl.grossProductSales}</td><td>مجموع subtotal للطلبات المعترف بها</td></tr>
-                        <tr><td className="ad-strong">إيراد الشحن المحصل من العميل</td><td className="ad-num">{data.pnl.shippingRevenue}</td><td>شحن محصل ضمن الطلب وليس تكلفة الشحن</td></tr>
-                        <tr><td className="ad-strong">إجمالي الإيرادات</td><td className="ad-num">{data.pnl.grossRevenue}</td><td>مبيعات + شحن</td></tr>
-                        <tr><td>(−) الخصومات</td><td className="ad-num">{data.pnl.discounts}</td><td>خصومات الطلبات</td></tr>
-                        <tr><td>(−) المرتجعات الجزئية</td><td className="ad-num">{data.pnl.refunds}</td><td>استردادات جزئية مسجلة خلال الفترة</td></tr>
-                        <tr><td className="ad-strong">صافي الإيرادات</td><td className="ad-num">{data.pnl.netRevenue}</td><td>إجمالي الإيرادات − الخصومات − المرتجعات الجزئية</td></tr>
-                        <tr><td>(−) تكلفة البضاعة المباعة</td><td className="ad-num">{data.pnl.cogs}</td><td>لقطات unitCost التاريخية × الكمية</td></tr>
-                        <tr><td className="ad-strong">الربح الإجمالي</td><td className="ad-num">{data.pnl.grossProfit}</td><td>هامش {pct(data.pnl.grossMarginPct)}</td></tr>
-                        <tr><td>(−) تكاليف الشحن والدفع</td><td className="ad-num">{data.pnl.fulfillmentCosts}</td><td>shippingCost + paymentFee للطلبات المعترف بها</td></tr>
-                        <tr><td>(−) مصروفات تشغيلية يدوية</td><td className="ad-num">{data.pnl.operatingExpensesManual}</td><td>كل التصنيفات ما عدا التسويق</td></tr>
-                        <tr><td>(−) خسائر مخزون غير مرتجع</td><td className="ad-num">{data.pnl.inventoryLossCost}</td><td>مرتجع/مسترد غير معاد للمخزون بتكلفته التاريخية</td></tr>
-                        <tr><td className="ad-strong">إجمالي المصروفات التشغيلية</td><td className="ad-num">{data.pnl.operatingExpenses}</td><td>تكاليف الشحن والدفع + اليدوية + خسائر المخزون</td></tr>
-                        <tr><td className="ad-strong">الربح التشغيلي</td><td className="ad-num">{data.pnl.operatingProfit}</td><td>الربح الإجمالي − المصروفات التشغيلية</td></tr>
-                        <tr><td>(−) الإنفاق الإعلاني</td><td className="ad-num">{data.pnl.advertisingSpend}</td><td>Meta المتزامن + الحملات اليدوية + مصروفات تصنيف التسويق</td></tr>
-                        <tr><td className="ad-strong">صافي الربح</td><td className="ad-num"><b>{data.pnl.netProfit}</b></td><td>الربح التشغيلي − الإنفاق الإعلاني · هامش {pct(data.pnl.profitMarginPct)}</td></tr>
+                        <tr><td className="ad-strong" data-label="البند">مبيعات المنتجات</td><td className="ad-num" data-label="المبلغ (EGP)">{data.pnl.grossProductSales}</td><td data-label="الشرح">مجموع subtotal للطلبات المعترف بها</td></tr>
+                        <tr><td className="ad-strong" data-label="البند">إيراد الشحن المحصل من العميل</td><td className="ad-num" data-label="المبلغ (EGP)">{data.pnl.shippingRevenue}</td><td data-label="الشرح">شحن محصل ضمن الطلب وليس تكلفة الشحن</td></tr>
+                        <tr><td className="ad-strong" data-label="البند">إجمالي الإيرادات</td><td className="ad-num" data-label="المبلغ (EGP)">{data.pnl.grossRevenue}</td><td data-label="الشرح">مبيعات + شحن</td></tr>
+                        <tr><td data-label="البند">(−) الخصومات</td><td className="ad-num" data-label="المبلغ (EGP)">{data.pnl.discounts}</td><td data-label="الشرح">خصومات الطلبات</td></tr>
+                        <tr><td data-label="البند">(−) المرتجعات الجزئية</td><td className="ad-num" data-label="المبلغ (EGP)">{data.pnl.refunds}</td><td data-label="الشرح">استردادات جزئية مسجلة خلال الفترة</td></tr>
+                        <tr><td className="ad-strong" data-label="البند">صافي الإيرادات</td><td className="ad-num" data-label="المبلغ (EGP)">{data.pnl.netRevenue}</td><td data-label="الشرح">إجمالي الإيرادات − الخصومات − المرتجعات الجزئية</td></tr>
+                        <tr><td data-label="البند">(−) تكلفة البضاعة المباعة</td><td className="ad-num" data-label="المبلغ (EGP)">{data.pnl.cogs}</td><td data-label="الشرح">لقطات unitCost التاريخية × الكمية</td></tr>
+                        <tr><td className="ad-strong" data-label="البند">الربح الإجمالي</td><td className="ad-num" data-label="المبلغ (EGP)">{data.pnl.grossProfit}</td><td data-label="الشرح">هامش {pct(data.pnl.grossMarginPct)}</td></tr>
+                        <tr><td data-label="البند">(−) تكاليف الشحن والدفع</td><td className="ad-num" data-label="المبلغ (EGP)">{data.pnl.fulfillmentCosts}</td><td data-label="الشرح">shippingCost + paymentFee للطلبات المعترف بها</td></tr>
+                        <tr><td data-label="البند">(−) مصروفات تشغيلية يدوية</td><td className="ad-num" data-label="المبلغ (EGP)">{data.pnl.operatingExpensesManual}</td><td data-label="الشرح">كل التصنيفات ما عدا التسويق</td></tr>
+                        <tr><td data-label="البند">(−) خسائر مخزون غير مرتجع</td><td className="ad-num" data-label="المبلغ (EGP)">{data.pnl.inventoryLossCost}</td><td data-label="الشرح">مرتجع/مسترد غير معاد للمخزون بتكلفته التاريخية</td></tr>
+                        <tr><td className="ad-strong" data-label="البند">إجمالي المصروفات التشغيلية</td><td className="ad-num" data-label="المبلغ (EGP)">{data.pnl.operatingExpenses}</td><td data-label="الشرح">تكاليف الشحن والدفع + اليدوية + خسائر المخزون</td></tr>
+                        <tr><td className="ad-strong" data-label="البند">الربح التشغيلي</td><td className="ad-num" data-label="المبلغ (EGP)">{data.pnl.operatingProfit}</td><td data-label="الشرح">الربح الإجمالي − المصروفات التشغيلية</td></tr>
+                        <tr><td data-label="البند">(−) الإنفاق الإعلاني</td><td className="ad-num" data-label="المبلغ (EGP)">{data.pnl.advertisingSpend}</td><td data-label="الشرح">Meta المتزامن + الحملات اليدوية + مصروفات تصنيف التسويق</td></tr>
+                        <tr><td className="ad-strong" data-label="البند">صافي الربح</td><td className="ad-num" data-label="المبلغ (EGP)"><b>{data.pnl.netProfit}</b></td><td data-label="الشرح">الربح التشغيلي − الإنفاق الإعلاني · هامش {pct(data.pnl.profitMarginPct)}</td></tr>
                       </tbody>
                     </table>
                   </div>
@@ -729,20 +732,20 @@ export default function FinanceClient({
                     <div className="ad-empty">لا توجد حملات يدوية مسجلة.</div>
                   ) : (
                     <div className="ad-table-wrap">
-                      <table className="ad-table">
+                      <table className="ad-table ad-table--cards">
                         <thead><tr><th>التاريخ</th><th>المنصة</th><th>الحملة</th><th>المبلغ</th><th>الإيراد المنسوب يدويًا</th><th>العملة</th><th>السداد</th><th>الحالة</th><th></th></tr></thead>
                         <tbody>
                           {ads.map((row) => (
                             <tr key={row.id} style={row.voidedAt ? { opacity: 0.55 } : undefined}>
-                              <td>{dayOf(row.date)}</td>
-                              <td>{AD_PLATFORM_LABELS[row.platform] || row.platform}</td>
-                              <td className="ad-strong">{row.campaignName}{row.notes ? <div className="ad-muted" style={{ fontSize: 11 }}>{row.notes}</div> : null}</td>
-                              <td className="ad-num">{row.amount}</td>
-                              <td className="ad-num">{row.attributedRevenue}</td>
-                              <td>{row.currency}</td>
-                              <td>{row.paymentStatus === 'PAID' ? `مدفوع${row.paidAt ? ` · ${dayOf(row.paidAt)}` : ''}` : 'غير مدفوع'}</td>
-                              <td>{row.voidedAt ? `ملغي: ${row.voidReason || ''}` : 'نشط'}</td>
-                              <td>
+                              <td data-label="التاريخ">{dayOf(row.date)}</td>
+                              <td data-label="المنصة">{AD_PLATFORM_LABELS[row.platform] || row.platform}</td>
+                              <td className="ad-strong" data-label="الحملة">{row.campaignName}{row.notes ? <div className="ad-muted" style={{ fontSize: 11 }}>{row.notes}</div> : null}</td>
+                              <td className="ad-num" data-label="المبلغ">{row.amount}</td>
+                              <td className="ad-num" data-label="الإيراد المنسوب يدويًا">{row.attributedRevenue}</td>
+                              <td data-label="العملة">{row.currency}</td>
+                              <td data-label="السداد">{row.paymentStatus === 'PAID' ? `مدفوع${row.paidAt ? ` · ${dayOf(row.paidAt)}` : ''}` : 'غير مدفوع'}</td>
+                              <td data-label="الحالة">{row.voidedAt ? `ملغي: ${row.voidReason || ''}` : 'نشط'}</td>
+                              <td data-label="">
                                 {!row.voidedAt && permissions.canExpenses && (
                                   <div className="ad-actions">
                                     <button type="button" className="ad-btn ad-btn--sm" onClick={() => setAdModal({ open: true, editing: row })}>تعديل</button>
@@ -793,19 +796,19 @@ export default function FinanceClient({
                     <div className="ad-empty">لم تُسجل حركات رأس مال بعد. ابدأ بإدخال رأس المال الأولي.</div>
                   ) : (
                     <div className="ad-table-wrap">
-                      <table className="ad-table">
+                      <table className="ad-table ad-table--cards">
                         <thead><tr><th>التاريخ</th><th>النوع</th><th>التصنيف</th><th>الوصف</th><th>المرجع</th><th>المبلغ</th><th>الحالة</th><th></th></tr></thead>
                         <tbody>
                           {capital.map((row) => (
                             <tr key={row.id} style={row.voidedAt ? { opacity: 0.55 } : undefined}>
-                              <td>{dayOf(row.date)}</td>
-                              <td className="ad-strong">{CAPITAL_TYPE_LABELS[row.type] || row.type}</td>
-                              <td>{row.category}</td>
-                              <td>{row.description}</td>
-                              <td>{row.reference || '—'}</td>
-                              <td className="ad-num">{row.amount}</td>
-                              <td>{row.voidedAt ? `ملغي: ${row.voidReason || ''}` : 'نشط'}</td>
-                              <td>
+                              <td data-label="التاريخ">{dayOf(row.date)}</td>
+                              <td className="ad-strong" data-label="النوع">{CAPITAL_TYPE_LABELS[row.type] || row.type}</td>
+                              <td data-label="التصنيف">{row.category}</td>
+                              <td data-label="الوصف">{row.description}</td>
+                              <td data-label="المرجع">{row.reference || '—'}</td>
+                              <td className="ad-num" data-label="المبلغ">{row.amount}</td>
+                              <td data-label="الحالة">{row.voidedAt ? `ملغي: ${row.voidReason || ''}` : 'نشط'}</td>
+                              <td data-label="">
                                 {!row.voidedAt && permissions.canCapital && (
                                   <div className="ad-actions">
                                     <button type="button" className="ad-btn ad-btn--sm" onClick={() => setCapitalModal({ open: true, editing: row })}>تعديل</button>
@@ -843,21 +846,21 @@ export default function FinanceClient({
                   <div className="ad-empty">لا توجد مصروفات في هذه الفترة.</div>
                 ) : (
                   <div className="ad-table-wrap">
-                    <table className="ad-table">
+                    <table className="ad-table ad-table--cards">
                       <thead><tr><th>التاريخ</th><th>التصنيف</th><th>الوصف</th><th>المورد/الجهة</th><th>المرجع</th><th>المبلغ</th><th>السداد</th><th>تاريخ السداد</th><th>الحالة</th><th></th></tr></thead>
                       <tbody>
                         {expenses.map((row) => (
                           <tr key={row.id} style={row.voidedAt ? { opacity: 0.55 } : undefined}>
-                            <td>{dayOf(row.date)}</td>
-                            <td>{EXPENSE_CATEGORY_LABELS[row.category] || row.category}</td>
-                            <td className="ad-strong">{row.description}{row.note ? <div className="ad-muted" style={{ fontSize: 11 }}>{row.note}</div> : null}</td>
-                            <td>{row.vendor || '—'}</td>
-                            <td>{row.reference || '—'}</td>
-                            <td className="ad-num">{row.amount}</td>
-                            <td>{row.paymentStatus === 'PAID' ? 'مدفوع' : 'غير مدفوع'}</td>
-                            <td>{row.paidAt ? dayOf(row.paidAt) : '—'}</td>
-                            <td>{row.voidedAt ? `ملغي: ${row.voidReason || ''}` : 'نشط'}</td>
-                            <td>
+                            <td data-label="التاريخ">{dayOf(row.date)}</td>
+                            <td data-label="التصنيف">{EXPENSE_CATEGORY_LABELS[row.category] || row.category}</td>
+                            <td className="ad-strong" data-label="الوصف">{row.description}{row.note ? <div className="ad-muted" style={{ fontSize: 11 }}>{row.note}</div> : null}</td>
+                            <td data-label="المورد/الجهة">{row.vendor || '—'}</td>
+                            <td data-label="المرجع">{row.reference || '—'}</td>
+                            <td className="ad-num" data-label="المبلغ">{row.amount}</td>
+                            <td data-label="السداد">{row.paymentStatus === 'PAID' ? 'مدفوع' : 'غير مدفوع'}</td>
+                            <td data-label="تاريخ السداد">{row.paidAt ? dayOf(row.paidAt) : '—'}</td>
+                            <td data-label="الحالة">{row.voidedAt ? `ملغي: ${row.voidReason || ''}` : 'نشط'}</td>
+                            <td data-label="">
                               {!row.voidedAt && permissions.canExpenses && (
                                 <div className="ad-actions">
                                   <button type="button" className="ad-btn ad-btn--sm" onClick={() => setExpenseModal({ open: true, editing: row })}>تعديل</button>
@@ -892,20 +895,20 @@ export default function FinanceClient({
                 <div className="ad-card-body ad-card-body--flush">
                   {data.inventory.byProduct.length === 0 ? <div className="ad-empty">لا توجد منتجات نشطة.</div> : (
                     <div className="ad-table-wrap">
-                      <table className="ad-table">
+                      <table className="ad-table ad-table--cards">
                         <thead><tr><th>المنتج</th><th>المقاس</th><th>SKU</th><th>الكمية</th><th>تكلفة الوحدة</th><th>قيمة التكلفة</th><th>سعر البيع</th><th>قيمة بيعية تقديرية</th><th>الحالة</th></tr></thead>
                         <tbody>
                           {data.inventory.byProduct.flatMap((p) => p.variants.map((v) => (
                             <tr key={v.id}>
-                              <td className="ad-strong">{p.name}</td>
-                              <td>{v.size}{!v.active ? ' (غير نشط)' : ''}</td>
-                              <td>{v.sku || '—'}</td>
-                              <td className="ad-num">{v.stock}</td>
-                              <td className="ad-num">{v.unitCost ?? 'غير محددة'}</td>
-                              <td className="ad-num">{v.costValue ?? '—'}</td>
-                              <td className="ad-num">{v.unitPrice}</td>
-                              <td className="ad-num">{v.retailValue}</td>
-                              <td>{v.uncosted ? <span style={{ color: '#b7791f' }}>بدون تكلفة</span> : 'محددة'}</td>
+                              <td className="ad-strong" data-label="المنتج">{p.name}</td>
+                              <td data-label="المقاس">{v.size}{!v.active ? ' (غير نشط)' : ''}</td>
+                              <td data-label="SKU">{v.sku || '—'}</td>
+                              <td className="ad-num" data-label="الكمية">{v.stock}</td>
+                              <td className="ad-num" data-label="تكلفة الوحدة">{v.unitCost ?? 'غير محددة'}</td>
+                              <td className="ad-num" data-label="قيمة التكلفة">{v.costValue ?? '—'}</td>
+                              <td className="ad-num" data-label="سعر البيع">{v.unitPrice}</td>
+                              <td className="ad-num" data-label="قيمة بيعية تقديرية">{v.retailValue}</td>
+                              <td data-label="الحالة">{v.uncosted ? <span style={{ color: '#b7791f' }}>بدون تكلفة</span> : 'محددة'}</td>
                             </tr>
                           )))}
                         </tbody>
@@ -935,23 +938,23 @@ export default function FinanceClient({
                 <div className="ad-card-head"><div><h2>التدفق النقدي للفترة</h2><p>يعتمد على تاريخ التحصيل (collectedAt) وتاريخ السداد (paidAt) وليس تاريخ الطلب.</p></div></div>
                 <div className="ad-card-body ad-card-body--flush">
                   <div className="ad-table-wrap">
-                    <table className="ad-table">
+                    <table className="ad-table ad-table--cards">
                       <thead><tr><th>البند</th><th>المبلغ (EGP)</th><th>الطبيعة</th></tr></thead>
                       <tbody>
-                        <tr><td className="ad-strong">الرصيد الافتتاحي</td><td className="ad-num">{data.cashFlow.openingCash}</td><td>ترحيل من قبل بداية الفترة</td></tr>
-                        <tr><td>مدفوعات العملاء المحصلة (غير COD)</td><td className="ad-num">{data.cashFlow.customerPaymentsReceived}</td><td>تدفق داخل</td></tr>
-                        <tr><td>تحصيلات الدفع عند الاستلام</td><td className="ad-num">{data.cashFlow.codCollections}</td><td>تدفق داخل عند التحصيل فقط</td></tr>
-                        <tr><td>ضخ رأس مال (أولي/إضافي)</td><td className="ad-num">{data.cashFlow.capitalInjections}</td><td>تدفق داخل تمويلي — ليس إيرادًا</td></tr>
-                        <tr><td className="ad-strong">إجمالي الداخل</td><td className="ad-num">{data.cashFlow.totalInflows}</td><td></td></tr>
-                        <tr><td>استردادات مدفوعة</td><td className="ad-num">{data.cashFlow.refundsPaid}</td><td>تدفق خارج</td></tr>
-                        <tr><td>مدفوعات موردين واستثمار مخزون</td><td className="ad-num">{data.cashFlow.supplierPayments}</td><td>تدفق خارج</td></tr>
-                        <tr><td>مدفوعات إعلانية</td><td className="ad-num">{data.cashFlow.advertisingPayments}</td><td>تدفق خارج (مصروفات تسويق + حملات يدوية مسددة)</td></tr>
-                        <tr><td>مدفوعات شحن</td><td className="ad-num">{data.cashFlow.shippingPayments}</td><td>تدفق خارج</td></tr>
-                        <tr><td>مصروفات تشغيلية مدفوعة أخرى</td><td className="ad-num">{data.cashFlow.operatingExpensesPaid}</td><td>تدفق خارج</td></tr>
-                        <tr><td>مسحوبات المالك</td><td className="ad-num">{data.cashFlow.ownerWithdrawals}</td><td>تدفق خارج تمويلي</td></tr>
-                        <tr><td className="ad-strong">إجمالي الخارج</td><td className="ad-num">{data.cashFlow.totalOutflows}</td><td></td></tr>
-                        <tr><td className="ad-strong">صافي التدفق النقدي</td><td className="ad-num">{data.cashFlow.netCashFlow}</td><td>الداخل − الخارج</td></tr>
-                        <tr><td className="ad-strong">الرصيد الختامي</td><td className="ad-num"><b>{data.cashFlow.closingCash}</b></td><td>الافتتاحي + الصافي</td></tr>
+                        <tr><td className="ad-strong" data-label="البند">الرصيد الافتتاحي</td><td className="ad-num" data-label="المبلغ (EGP)">{data.cashFlow.openingCash}</td><td data-label="الطبيعة">ترحيل من قبل بداية الفترة</td></tr>
+                        <tr><td data-label="البند">مدفوعات العملاء المحصلة (غير COD)</td><td className="ad-num" data-label="المبلغ (EGP)">{data.cashFlow.customerPaymentsReceived}</td><td data-label="الطبيعة">تدفق داخل</td></tr>
+                        <tr><td data-label="البند">تحصيلات الدفع عند الاستلام</td><td className="ad-num" data-label="المبلغ (EGP)">{data.cashFlow.codCollections}</td><td data-label="الطبيعة">تدفق داخل عند التحصيل فقط</td></tr>
+                        <tr><td data-label="البند">ضخ رأس مال (أولي/إضافي)</td><td className="ad-num" data-label="المبلغ (EGP)">{data.cashFlow.capitalInjections}</td><td data-label="الطبيعة">تدفق داخل تمويلي — ليس إيرادًا</td></tr>
+                        <tr><td className="ad-strong" data-label="البند">إجمالي الداخل</td><td className="ad-num" data-label="المبلغ (EGP)">{data.cashFlow.totalInflows}</td><td data-label="الطبيعة"></td></tr>
+                        <tr><td data-label="البند">استردادات مدفوعة</td><td className="ad-num" data-label="المبلغ (EGP)">{data.cashFlow.refundsPaid}</td><td data-label="الطبيعة">تدفق خارج</td></tr>
+                        <tr><td data-label="البند">مدفوعات موردين واستثمار مخزون</td><td className="ad-num" data-label="المبلغ (EGP)">{data.cashFlow.supplierPayments}</td><td data-label="الطبيعة">تدفق خارج</td></tr>
+                        <tr><td data-label="البند">مدفوعات إعلانية</td><td className="ad-num" data-label="المبلغ (EGP)">{data.cashFlow.advertisingPayments}</td><td data-label="الطبيعة">تدفق خارج (مصروفات تسويق + حملات يدوية مسددة)</td></tr>
+                        <tr><td data-label="البند">مدفوعات شحن</td><td className="ad-num" data-label="المبلغ (EGP)">{data.cashFlow.shippingPayments}</td><td data-label="الطبيعة">تدفق خارج</td></tr>
+                        <tr><td data-label="البند">مصروفات تشغيلية مدفوعة أخرى</td><td className="ad-num" data-label="المبلغ (EGP)">{data.cashFlow.operatingExpensesPaid}</td><td data-label="الطبيعة">تدفق خارج</td></tr>
+                        <tr><td data-label="البند">مسحوبات المالك</td><td className="ad-num" data-label="المبلغ (EGP)">{data.cashFlow.ownerWithdrawals}</td><td data-label="الطبيعة">تدفق خارج تمويلي</td></tr>
+                        <tr><td className="ad-strong" data-label="البند">إجمالي الخارج</td><td className="ad-num" data-label="المبلغ (EGP)">{data.cashFlow.totalOutflows}</td><td data-label="الطبيعة"></td></tr>
+                        <tr><td className="ad-strong" data-label="البند">صافي التدفق النقدي</td><td className="ad-num" data-label="المبلغ (EGP)">{data.cashFlow.netCashFlow}</td><td data-label="الطبيعة">الداخل − الخارج</td></tr>
+                        <tr><td className="ad-strong" data-label="البند">الرصيد الختامي</td><td className="ad-num" data-label="المبلغ (EGP)"><b>{data.cashFlow.closingCash}</b></td><td data-label="الطبيعة">الافتتاحي + الصافي</td></tr>
                       </tbody>
                     </table>
                   </div>
@@ -962,16 +965,16 @@ export default function FinanceClient({
                 <div className="ad-card-body ad-card-body--flush">
                   {data.cashFlow.collections.length === 0 ? <div className="ad-empty">لا توجد تحصيلات في هذه الفترة.</div> : (
                     <div className="ad-table-wrap">
-                      <table className="ad-table">
+                      <table className="ad-table ad-table--cards">
                         <thead><tr><th>رقم الطلب</th><th>تاريخ التحصيل</th><th>طريقة الدفع</th><th>المبلغ</th><th>الحالة</th></tr></thead>
                         <tbody>
                           {data.cashFlow.collections.map((c) => (
                             <tr key={c.id}>
-                              <td className="ad-strong">{c.number}</td>
-                              <td>{c.collectedAt ? dayOf(c.collectedAt) : '—'}</td>
-                              <td>{c.paymentMethod}</td>
-                              <td className="ad-num">{c.total}</td>
-                              <td>{c.status}</td>
+                              <td className="ad-strong" data-label="رقم الطلب">{c.number}</td>
+                              <td data-label="تاريخ التحصيل">{c.collectedAt ? dayOf(c.collectedAt) : '—'}</td>
+                              <td data-label="طريقة الدفع">{c.paymentMethod}</td>
+                              <td className="ad-num" data-label="المبلغ">{c.total}</td>
+                              <td data-label="الحالة">{c.status}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -995,13 +998,13 @@ export default function FinanceClient({
                 </div>
                 <div className="ad-card-body ad-card-body--flush">
                   <div className="ad-table-wrap">
-                    <table className="ad-table">
+                    <table className="ad-table ad-table--cards">
                       <thead><tr><th>التقرير</th><th>الوصف</th><th>CSV</th><th>Excel (XLS)</th></tr></thead>
                       <tbody>
                         {(FINANCE_REPORTS as readonly FinanceReportType[]).map((r) => (
                           <tr key={r}>
-                            <td className="ad-strong">{FINANCE_REPORT_LABELS[r]}</td>
-                            <td className="ad-muted">
+                            <td className="ad-strong" data-label="التقرير">{FINANCE_REPORT_LABELS[r]}</td>
+                            <td className="ad-muted" data-label="الوصف">
                               {r === 'monthly_pnl' && 'قائمة أرباح وخسائر لكل شهر ميلادي في الفترة'}
                               {r === 'revenue' && 'تفاصيل الطلبات وإجماليات الإيرادات/التكلفة'}
                               {r === 'expenses' && 'المصروفات المسجلة وإجمالياتها'}
@@ -1010,8 +1013,8 @@ export default function FinanceClient({
                               {r === 'cashflow' && 'الرصيد الافتتاحي والتدفقات والرصيد الختامي'}
                               {r === 'capital' && 'رأس المال والمسحوبات والأرباح المحتجزة والحركات'}
                             </td>
-                            <td><button type="button" className="ad-btn ad-btn--sm" disabled={!permissions.canExport} onClick={() => downloadReport(r, 'csv')}>↓ CSV</button></td>
-                            <td><button type="button" className="ad-btn ad-btn--sm" disabled={!permissions.canExport} onClick={() => downloadReport(r, 'xls')}>↓ Excel</button></td>
+                            <td data-label="CSV"><button type="button" className="ad-btn ad-btn--sm" disabled={!permissions.canExport} onClick={() => downloadReport(r, 'csv')}>↓ CSV</button></td>
+                            <td data-label="Excel (XLS)"><button type="button" className="ad-btn ad-btn--sm" disabled={!permissions.canExport} onClick={() => downloadReport(r, 'xls')}>↓ Excel</button></td>
                           </tr>
                         ))}
                       </tbody>

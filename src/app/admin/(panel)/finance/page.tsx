@@ -5,7 +5,11 @@ import FinanceClient from '@/components/admin/FinanceClient';
 
 export const dynamic = 'force-dynamic';
 
-export default async function AdminFinancePage() {
+export default async function AdminFinancePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string | string[] }>;
+}) {
   const auth = await requireAdminPage('finance.view');
   if (!auth.authenticated || !auth.admin) redirect('/admin/login');
   if (!auth.allowed) {
@@ -15,9 +19,12 @@ export default async function AdminFinancePage() {
       </div>
     );
   }
+  const params = await searchParams;
+  const initialTab = typeof params.tab === 'string' ? params.tab : undefined;
   const role = auth.admin.role;
   return (
     <FinanceClient
+      initialTab={initialTab}
       permissions={{
         canExpenses: hasPermission(role, 'finance.expenses'),
         canCapital: hasPermission(role, 'finance.capital'),
