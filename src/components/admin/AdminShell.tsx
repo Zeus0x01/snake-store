@@ -53,6 +53,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: 'المحتوى والنظام',
     items: [
       { href: '/admin/content', label: 'محتوى الموقع', icon: '✎', permission: 'content.view' },
+      { href: '/admin/scheduler', label: 'جدولة الإطلاق', icon: '◷', permission: 'scheduler.manage' },
       { href: '/admin/notifications', label: 'الإشعارات', icon: '◉', permission: 'notifications.view' },
       { href: '/admin/activity', label: 'سجل النشاط', icon: '≡', permission: 'activity.view' },
       { href: '/admin/settings', label: 'الإعدادات', icon: '⚙', permission: 'settings.manage' },
