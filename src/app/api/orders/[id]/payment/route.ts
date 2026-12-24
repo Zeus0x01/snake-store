@@ -2,10 +2,12 @@ import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { notifyPaymentSubmitted } from '@/server/notifications';
+import { verifyWebSubmission } from '@/server/payment-telegram';
 import { rateLimit, requestIpHash, tooManyRequests } from '@/lib/rate-limit';
 import { ALLOWED_IMAGE_MIMES, sanitizeUploadFilename, validateImageBuffer } from '@/lib/image-validation';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 const MAX_BYTES = 3 * 1024 * 1024;
 
@@ -98,6 +100,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     }
 
     const result = await prisma.$transaction(async (tx) => {
+      await tx.paymentSubmission.updateMany({
+        where: {
+          orderId: order.id,
+          status: { in: ['PAYMENT_SUBMITTED', 'UNDER_VERIFICATION'] },
+        },
+        data: { status: 'SUPERSEDED' },
+      });
       const submission = await tx.paymentSubmission.create({
         data: {
           orderId: order.id,
@@ -106,6 +115,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           proofMediaId,
           amount: order.total,
           status: 'PAYMENT_SUBMITTED',
+          source: 'WEB',
           note: note || null,
         },
       });
@@ -135,7 +145,17 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       },
     );
 
-    return NextResponse.json({ ok: true, submissionId: result.id, paymentStatus: 'PAYMENT_SUBMITTED' });
+    let paymentStatus = 'PAYMENT_SUBMITTED';
+    if (proofMediaId) {
+      try {
+        const outcome = await verifyWebSubmission(result.id);
+        paymentStatus = outcome.paymentStatus || paymentStatus;
+      } catch (e) {
+        console.error('web proof ocr verification failed', e instanceof Error ? e.message : 'unknown');
+      }
+    }
+
+    return NextResponse.json({ ok: true, submissionId: result.id, paymentStatus });
   } catch (e) {
     console.error('payment proof failed', e);
     return NextResponse.json({ ok: false, error: 'تعذّر إرسال بيانات الدفع — يرجى المحاولة مرة أخرى' }, { status: 500 });

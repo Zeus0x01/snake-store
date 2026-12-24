@@ -4,6 +4,7 @@ import { requireAdminApi } from '@/lib/auth';
 import { requireMutationOrigin } from '@/lib/rate-limit';
 import { logActivity } from '@/lib/audit';
 import { OrderServiceError, updateOrder } from '@/server/orders';
+import { syncManualPaymentDecision } from '@/server/payment-telegram';
 import {
   FULFILLMENT_STATUS_LABELS,
   ORDER_STATUS_LABELS,
@@ -211,24 +212,16 @@ export async function PATCH(request: Request) {
       internalNote: body.internalNote === undefined ? undefined : String(body.internalNote || ''),
       restock: Boolean(body.restock),
     });
-    if (body.paymentStatus) {
-      const payStatus = String(body.paymentStatus).toUpperCase();
-      if (payStatus === 'PAID' || payStatus === 'REJECTED') {
-        const latest = await prisma.paymentSubmission.findFirst({
-          where: { orderId: id, status: { in: ['PAYMENT_SUBMITTED', 'UNDER_VERIFICATION'] } },
-          orderBy: { createdAt: 'desc' },
+    const requestedPayment = body.paymentStatus === undefined ? null : String(body.paymentStatus).toUpperCase();
+    if (requestedPayment === 'PAID' || requestedPayment === 'REJECTED') {
+      try {
+        await syncManualPaymentDecision(id, requestedPayment, {
+          adminId: admin.id,
+          reason: String(body.overrideReason || body.internalNote || ''),
+          previousPaymentStatus: before?.paymentStatus || null,
         });
-        if (latest) {
-          await prisma.paymentSubmission.update({
-            where: { id: latest.id },
-            data: {
-              status: payStatus === 'PAID' ? 'VERIFIED' : 'REJECTED',
-              verifiedAt: new Date(),
-              verifiedById: admin.id,
-              rejectionReason: payStatus === 'REJECTED' ? String(body.overrideReason || body.internalNote || 'مرفوض') : null,
-            },
-          });
-        }
+      } catch (e) {
+        console.error('manual payment sync failed', e instanceof Error ? e.message : 'unknown');
       }
     }
     await logActivity({
