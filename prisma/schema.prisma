@@ -297,6 +297,7 @@ model Order {
   metaEvents         MetaConversionEvent[]
   returns            OrderReturn[]
   exchanges          OrderExchange[]
+  telegramLinks      TelegramOrderLink[]
 
   @@index([createdAt])
   @@index([status])
@@ -356,8 +357,30 @@ model PaymentSubmission {
   verifiedBy      AdminUser?  @relation("PaymentVerifiedBy", fields: [verifiedById], references: [id], onDelete: SetNull)
   rejectionReason String?
   createdAt       DateTime    @default(now())
+  source           String      @default("WEB")
+  telegramChatId   String?
+  telegramMessageId String?
+  telegramUpdateKey String?    @unique
+  ocrSummary       Json?
+  autoVerified     Boolean     @default(false)
 
   @@index([orderId, createdAt])
+}
+
+model TelegramOrderLink {
+  id        String    @id @default(cuid())
+  token     String    @unique
+  orderId   String
+  order     Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  chatId    String?
+  state     String    @default("PENDING") // PENDING | LINKED | RECEIVED | AUTO_VERIFIED | NEEDS_REVIEW
+  expiresAt DateTime
+  linkedAt  DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([orderId])
+  @@index([chatId])
 }
 
 model OrderItem {
