@@ -55,7 +55,26 @@ function normalizeRecipient(value: string): string {
 }
 
 const AMOUNT_LABEL_RE =
-  /(?:\u0627\u0644\u0645\u0628\u0644\u063A(?:\s+\u0627\u0644\u0645\u062D\u0648\u0644)?|\u0642\u064A\u0645\u0629\s+\u0627\u0644\u062A\u062D\u0648\u064A\u0644|\u0645\u0628\u0644\u063A\s+\u0627\u0644\u062A\u062D\u0648\u064A\u0644|\u0627\u0644\u0645\u0628\u0644\u063A\s+\u0627\u0644\u0645\u062D\u0648\u0644|Amount|Total|Sent|Transferred)\s*[:\uFF1A\-]?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)/i;
+  /(?:(?<![A-Za-z])(?:Amount|Total|Sent|Transferred)(?![A-Za-z])|\u0627\u0644\u0645\u0628\u0644\u063A(?:\s+\u0627\u0644\u0645\u062D\u0648\u0644)?|\u0642\u064A\u0645\u0629\s+\u0627\u0644\u062A\u062D\u0648\u064A\u0644|\u0645\u0628\u0644\u063A\s+\u0627\u0644\u062A\u062D\u0648\u064A\u0644|\u0627\u0644\u0645\u0628\u0644\u063A\s+\u0627\u0644\u0645\u062D\u0648\u0644)\s*[:\uFF1A\-]?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)/i;
+
+const DATE_LIKE_RE = /\b\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}\b/g;
+const TIME_TOKEN_RE = /\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:AM|PM|\u0635|\u0645))?/gi;
+
+function maskMatches(text: string, pattern: RegExp): string {
+  return text.replace(pattern, (matched) => ' '.repeat(matched.length));
+}
+
+/**
+ * Mask dates, times, and reference ids so unlabeled-amount fallback never
+ * mistakes their digits for money.
+ */
+function maskNonAmountTokens(text: string): string {
+  let masked = maskMatches(text, new RegExp(DATE_RE.source, 'gi'));
+  masked = maskMatches(masked, TIME_TOKEN_RE);
+  masked = maskMatches(masked, DATE_LIKE_RE);
+  masked = maskMatches(masked, new RegExp(REFERENCE_RE.source, 'gi'));
+  return masked;
+}
 
 function extractAmount(text: string, orderTotal: number): number | null {
   const labeled = AMOUNT_LABEL_RE.exec(text);
@@ -66,8 +85,9 @@ function extractAmount(text: string, orderTotal: number): number | null {
 
   const tokens: number[] = [];
   const tokenRe = /[0-9][0-9,]*(?:\.[0-9]{1,2})?/g;
+  const fallbackText = maskNonAmountTokens(text);
   let match: RegExpExecArray | null;
-  while ((match = tokenRe.exec(text)) !== null) {
+  while ((match = tokenRe.exec(fallbackText)) !== null) {
     const integerPart = match[0].split('.')[0].replace(/,/g, '');
     if (integerPart.length === 0 || integerPart.length > 7) continue;
     const value = Number(match[0].replace(/,/g, ''));

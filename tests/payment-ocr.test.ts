@@ -92,4 +92,32 @@ const empty = evaluatePaymentReceipt({ ...base, text: '' });
 assert.equal(empty.decision, 'NEEDS_REVIEW');
 assert.deepEqual(empty.reasons, ['AMOUNT_MISSING', 'RECIPIENT_UNVERIFIED', 'DATE_MISSING']);
 
+// regression: English labels must not match inside other words (Subtotal != Total)
+const subtotalFirst = evaluatePaymentReceipt({
+  ...base,
+  text: 'Subtotal: 1,400\nTotal: 1,500\nإلى: ahmed@instapay\nالتاريخ: 24/12/2026 05:30 م',
+});
+assert.equal(subtotalFirst.extracted.amount, 1500);
+assert.equal(subtotalFirst.checks.amount, true);
+assert.equal(subtotalFirst.decision, 'AUTO_VERIFY');
+
+// regression: date/time fragments must never be treated as the fallback amount
+const dateOnlyTokens = evaluatePaymentReceipt({
+  ...base,
+  orderTotal: 2026,
+  text: 'إلى: ahmed@instapay\nالتاريخ: 24/12/2026 05:30 م',
+});
+assert.equal(dateOnlyTokens.checks.amount, false);
+assert.deepEqual(dateOnlyTokens.reasons, ['AMOUNT_MISSING']);
+assert.equal(dateOnlyTokens.decision, 'NEEDS_REVIEW');
+
+// regression: single unlabeled money token still matches when the rest is valid
+const unlabeledMoney = evaluatePaymentReceipt({
+  ...base,
+  text: 'تحويل ناجح 1500 جنيه\nإلى: ahmed@instapay\nالتاريخ: 24/12/2026 05:30 م',
+});
+assert.equal(unlabeledMoney.extracted.amount, 1500);
+assert.equal(unlabeledMoney.checks.amount, true);
+assert.equal(unlabeledMoney.decision, 'AUTO_VERIFY');
+
 console.log('payment-ocr.test.ts: all assertions passed');
