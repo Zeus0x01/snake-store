@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { adminFetch, useAdminToast, Modal, fmtDateTime } from '@/components/admin/AdminUI';
+import TelegramWebhookPanel from '@/components/admin/TelegramWebhookPanel';
 import AdminImageField from '@/components/admin/AdminImageField';
 
 type SettingsMap = Record<string, Record<string, unknown>>;
@@ -71,10 +72,10 @@ const GROUPS: { key: GroupKey; label: string; desc: string; fields: Field[] }[] 
     fields: [
       { key: 'soundEnabled', label: 'تشغيل صوت التنبيه في اللوحة', type: 'checkbox' },
       { key: 'browserPushEnabled', label: 'إرسال إشعارات Web Push', type: 'checkbox' },
-      { key: 'telegramEnabled', label: 'إشعارات تيليجرام (تتطلب ربطًا لاحقًا)', type: 'checkbox' },
+      { key: 'telegramEnabled', label: 'إشعارات تيليجرام (بوت SNAKE المخصص)', type: 'checkbox', help: 'إشعارات الأدمن عبر بوت SNAKE المخصص (@SNAKE0x01_BOT).' },
       { key: 'emailEnabled', label: 'إشعارات البريد الإلكتروني (تتطلب إعداد مزود)', type: 'checkbox' },
       { key: 'whatsappEnabled', label: 'إشعارات واتساب (تتطلب إعداد API)', type: 'checkbox' },
-      { key: 'telegramChatId', label: 'معرّف محادثة تيليجرام', type: 'text', ltr: true },
+      { key: 'telegramChatId', label: 'معرّف محادثة تيليجرام', type: 'text', ltr: true, help: 'Chat ID المحادثة اللي هتستقبل إشعارات الأدمن.' },
       { key: 'notificationEmail', label: 'بريد استقبال الإشعارات', type: 'text', ltr: true },
     ],
   },
@@ -297,6 +298,7 @@ export default function SettingsClient({ isOwner, currentUserId }: { isOwner: bo
                 );
               })}
             </div>
+            {activeGroup.key === 'notifications' && <TelegramWebhookPanel />}
             {activeGroup.key === 'checkout' && (
               <div className="ad-alert ad-alert--warn">
                 ملاحظة: InstaPay هي طريقة الدفع النشطة. لا تفعّل «الدفع عند الاستلام» إلا بعد التأكد من جاهزية التحصيل النقدي. تغيير إعدادات الشحن هنا يؤثر على الطلبات الجديدة فقط ولا يعدّل طلبات سابقة.

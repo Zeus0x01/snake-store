@@ -41,6 +41,17 @@ type Submission = {
   submittedAt: string;
   verifiedAt: string | null;
   rejectionReason: string | null;
+  source?: string | null;
+  autoVerified?: boolean;
+  ocrSummary?: {
+    decision?: string;
+    checks?: { amount?: boolean; recipient?: boolean; date?: boolean };
+    reasons?: string[];
+    extracted?: { amount?: number | null; date?: string | null; reference?: string | null };
+    confidence?: number;
+    ocrFailed?: boolean;
+    forcedReview?: boolean;
+  } | null;
 };
 type OrderFull = {
   id: string;
@@ -858,7 +869,30 @@ export default function OrderDetailClient({
                         )}
                         <div style={{ flex: 1, minWidth: 160, fontSize: 12 }}>
                           <b>مرجع: {s.reference || '—'}</b>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
+                            <span className="ad-badge ad-badge--muted">{s.source === 'TELEGRAM' ? 'تيليجرام' : 'الموقع'}</span>
+                            {s.autoVerified && <span className="ad-badge ad-badge--green">تحقق تلقائي ✅</span>}
+                          </div>
                           <div>المبلغ: {egp(s.amount)} · الحالة: {s.status}</div>
+                          {s.ocrSummary && (
+                            <div style={{ fontSize: 11.5, color: 'var(--ad-muted)', marginTop: 2 }}>
+                              المبلغ {s.ocrSummary.checks?.amount ? '✓' : '✗'} · المستلم {s.ocrSummary.checks?.recipient ? '✓' : '✗'} · التاريخ {s.ocrSummary.checks?.date ? '✓' : '✗'}
+                              {s.ocrSummary.extracted?.amount != null && ` · ${s.ocrSummary.extracted.amount} EGP`}
+                              {s.ocrSummary.extracted?.date && ` · ${s.ocrSummary.extracted.date}`}
+                              {s.ocrSummary.extracted?.reference && ` · ${s.ocrSummary.extracted.reference}`}
+                              {s.ocrSummary.ocrFailed && ' · تعذر قراءة الصورة'}
+                              {s.ocrSummary.forcedReview && ' · مراجعة إلزامية (رفض سابق)'}
+                              {Array.isArray(s.ocrSummary.reasons) && s.ocrSummary.reasons.length > 0 && (
+                                <div>{s.ocrSummary.reasons.map((r) => ({
+                                  AMOUNT_MISSING: 'المبلغ غير مقروء',
+                                  AMOUNT_MISMATCH: 'المبلغ غير مطابق',
+                                  RECIPIENT_UNVERIFIED: 'المستلم غير مطابق',
+                                  DATE_MISSING: 'التاريخ غير مقروء',
+                                  DATE_OUT_OF_RANGE: 'التاريخ خارج النطاق',
+                                }[r] || r)).join(' · ')}</div>
+                              )}
+                            </div>
+                          )}
                           <div>أُرسل: {fmtDateTime(s.submittedAt)}{s.verifiedAt ? ` · تمت المراجعة: ${fmtDateTime(s.verifiedAt)}` : ''}</div>
                           {s.note && <div>ملاحظة العميل: {s.note}</div>}
                           {s.rejectionReason && <div style={{ color: 'var(--ad-red)' }}>سبب الرفض: {s.rejectionReason}</div>}
