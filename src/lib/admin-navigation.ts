@@ -25,6 +25,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { href: '/admin/abandoned-carts', label: 'السلال المتروكة', icon: '▢', permission: 'customers.view' },
       { href: '/admin/discounts', label: 'الكوبونات', icon: '◇', permission: 'discounts.manage' },
       { href: '/admin/newsletter', label: 'النشرة البريدية', icon: '✉', permission: 'customers.view' },
+      { href: '/admin/operations', label: 'التشغيل والشحن', icon: '⇌', permission: 'orders.view' },
     ],
   },
   {
@@ -52,6 +53,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { href: '/admin/store-control', label: 'التحكم في المتجر', icon: '⊘', permission: 'store.control' },
       { href: '/admin/notifications', label: 'الإشعارات', icon: '◉', permission: 'notifications.view' },
       { href: '/admin/integrations', label: 'التكاملات', icon: '⇄', permission: 'integrations.view' },
+      { href: '/admin/tasks', label: 'المهام الداخلية', icon: '☑', permission: 'orders.view' },
       { href: '/admin/settings', label: 'الإعدادات', icon: '⚙', permission: 'settings.manage' },
       { href: '/admin/activity', label: 'سجل النشاط', icon: '≡', permission: 'activity.view' },
     ],

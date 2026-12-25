@@ -1,0 +1,51 @@
+{
+  "expo": {
+    "name": "SNAKE Admin",
+    "slug": "snake-admin",
+    "scheme": "snakeadmin",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.snake.admin"
+    },
+    "android": {
+      "package": "com.snake.admin",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#f4f1ea",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": ["POST_NOTIFICATIONS", "CAMERA", "VIBRATE"],
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "استخدم بصمة الوجه لفتح تطبيق إدارة SNAKE."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#1f1f1d"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "يسمح التطبيق باختيار صور المنتجات من المعرض.",
+          "cameraPermission": "يسمح التطبيق بالتقاط صور المنتجات بالكاميرا.",
+          "microphonePermission": false
+        }
+      ]
+    ]
+  }
+}

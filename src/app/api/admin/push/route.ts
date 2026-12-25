@@ -17,14 +17,21 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   const { admin, response } = await requireAdminApi('notifications.view');
   if (!admin) return response;
-  const [keys, prefs] = await Promise.all([
+  const [keys, prefs, devices] = await Promise.all([
     ensureVapidKeys(),
     getSetting<typeof DEFAULT_NOTIFICATIONS>('notifications'),
+    prisma.pushDevice.findMany({
+      where: { adminId: admin.id, revokedAt: null, enabled: true },
+      orderBy: { lastSeenAt: 'desc' },
+      select: { id: true, platform: true, deviceName: true, lastSeenAt: true, enabled: true },
+    }),
   ]);
   return NextResponse.json({
     ok: true,
     publicKey: keys.publicKey,
     browserPushEnabled: Boolean(prefs.browserPushEnabled),
+    deviceCount: devices.length,
+    devices,
   });
 }
 
@@ -45,10 +52,13 @@ export async function POST(request: Request) {
   };
 
   if (body.action === 'test') {
-    const active = await prisma.pushSubscription.count({ where: { adminId: admin.id, revokedAt: null } });
-    if (!active) {
+    const [active, deviceCount] = await Promise.all([
+      prisma.pushSubscription.count({ where: { adminId: admin.id, revokedAt: null } }),
+      prisma.pushDevice.count({ where: { adminId: admin.id, revokedAt: null, enabled: true } }),
+    ]);
+    if (!active && !deviceCount) {
       return NextResponse.json(
-        { ok: false, error: 'فعّل إشعارات المتصفح على هذا الجهاز أولًا ثم أعد إرسال الإشعار التجريبي' },
+        { ok: false, error: 'فعّل إشعارات المتصفح أو سجّل جهاز التطبيق أولًا ثم أعد إرسال الإشعار التجريبي' },
         { status: 400 },
       );
     }

@@ -1,12 +1,16 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { addToCart } from '@/lib/cart-client';
+import { addToCart, openCartDrawer } from '@/lib/cart-client';
 import { colorName } from '@/lib/colors';
-import { EGP, egp } from '@/lib/money';
+import { egp } from '@/lib/money';
+import { paymentSummary, shippingSummary, type CommerceConfig } from '@/lib/commerce';
 import { SIZE_GUIDE } from '@/lib/size-guide';
 import { trackMetaEvent } from '@/lib/meta-client';
+import SizeGuideDialog from './SizeGuideDialog';
 import type { PublicProduct } from '@/lib/product-types';
 
 const FALLBACK_IMAGE = '/img/shed/burgundy.webp';
@@ -15,10 +19,12 @@ export default function AddToCartPanel({
   product,
   color,
   onColorChange,
+  commerce,
 }: {
   product: PublicProduct;
   color: string;
   onColorChange: (color: string) => void;
+  commerce: CommerceConfig;
 }) {
   const router = useRouter();
   const params = useSearchParams();
@@ -29,17 +35,36 @@ export default function AddToCartPanel({
   const [qty, setQty] = useState(1);
   const [error, setError] = useState('');
   const [added, setAdded] = useState(false);
+  const buyRef = useRef<HTMLDivElement>(null);
+  const sizesRef = useRef<HTMLDivElement>(null);
+  const [showBar, setShowBar] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+
+  useEffect(() => setMounted(true), []);
 
   const sizePrice = size && product.sizePrices && product.sizePrices[size] !== undefined ? product.sizePrices[size] : null;
   const selectedPrice = sizePrice ?? product.effectivePrice ?? product.price;
   const priced = selectedPrice > 0;
   const totalStock = product.sizes.reduce((sum, s) => sum + (product.stock[s] ?? 0), 0);
+  const canBuy = priced && totalStock > 0;
+
+  // Mobile sticky buy bar: shown while the in-page buy buttons are off-screen.
+  useEffect(() => {
+    const el = buyRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(
+      ([entry]) => setShowBar(!entry.isIntersecting),
+      { rootMargin: '0px 0px -96px 0px', threshold: 0 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [canBuy]);
   const guide = SIZE_GUIDE[product.sizeLabel] || {};
   const guideRows = Object.entries(guide);
   const maxQty = size ? Math.max(1, Math.min(9, product.stock[size] ?? 0)) : 9;
-  const cairoShip = Number(process.env.NEXT_PUBLIC_SHIPPING_CAIRO || 60);
-  const otherShip = Number(process.env.NEXT_PUBLIC_SHIPPING_OTHER || 90);
-  const freeOver = Number(process.env.NEXT_PUBLIC_FREE_SHIPPING_OVER || 2500);
+  const shipCopy = shippingSummary(commerce.shipping);
+  const payCopy = paymentSummary(commerce);
 
   function add(go: boolean) {
     if (!priced) {
@@ -90,8 +115,19 @@ export default function AddToCartPanel({
       currency: 'EGP',
     });
     setAdded(true);
+    setError('');
     if (go) {
       router.push('/checkout');
+    } else {
+      openCartDrawer();
+    }
+  }
+
+  function addFromBar() {
+    add(false);
+    if (!size) {
+      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      sizesRef.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
     }
   }
 
@@ -133,12 +169,12 @@ export default function AddToCartPanel({
         </div>
       )}
 
-      <div className="pdp-group">
+      <div className="pdp-group" ref={sizesRef}>
         <div className="pdp-label">
           <span>SIZE — {product.sizeLabel}</span>
-          <a className="pdp-label-link" href="/size-guide">
+          <button type="button" className="pdp-label-link" onClick={() => setGuideOpen(true)}>
             SIZE GUIDE ↗
-          </a>
+          </button>
         </div>
         <div className="st-sizes" role="group" aria-label="المقاس">
           {product.sizes.map((s) => {
@@ -202,12 +238,12 @@ export default function AddToCartPanel({
       {added && (
         <div className="st-ok">
           تمت الإضافة إلى السلة —{' '}
-          <a className="st-link" href="/cart">
+          <Link className="st-link" href="/cart">
             مراجعة السلة
-          </a>{' '}
-          <a className="st-link" href="/checkout">
+          </Link>{' '}
+          <Link className="st-link" href="/checkout">
             متابعة الدفع
-          </a>
+          </Link>
         </div>
       )}
 
@@ -221,7 +257,7 @@ export default function AddToCartPanel({
           </p>
         </>
       ) : totalStock > 0 ? (
-        <div className="pdp-buy">
+        <div className="pdp-buy" ref={buyRef}>
           <button className="st-btn pdp-add" type="button" aria-label="أضف إلى السلة" onClick={() => add(false)}>
             ADD TO CART <span>أضف إلى السلة</span>
           </button>
@@ -236,9 +272,34 @@ export default function AddToCartPanel({
       )}
 
       <p className="pdp-ship-note">
-        الدفع عبر InstaPay · التوصيل: القاهرة والجيزة {cairoShip} جنيه، وباقي المحافظات {otherShip} جنيه · استبدال
-        خلال 14 يومًا.
+        {shipCopy} {payCopy} استبدال خلال 14 يومًا.
       </p>
+
+      {mounted &&
+        canBuy &&
+        createPortal(
+          <div className={`pdp-sticky-buy${showBar ? ' is-visible' : ''}`} aria-hidden={!showBar}>
+            <div className="pdp-sticky-meta">
+              <b>{egp(selectedPrice)}</b>
+              <span>{size ? `SIZE ${size}` : 'SELECT SIZE'}</span>
+            </div>
+            {added ? (
+              <button
+                className="st-btn pdp-add"
+                type="button"
+                onClick={() => openCartDrawer()}
+                tabIndex={showBar ? 0 : -1}
+              >
+                CART — مراجعة السلة <span aria-hidden="true">→</span>
+              </button>
+            ) : (
+              <button className="st-btn pdp-add" type="button" onClick={addFromBar} tabIndex={showBar ? 0 : -1}>
+                ADD TO CART <span>أضف إلى السلة</span>
+              </button>
+            )}
+          </div>,
+          document.body,
+        )}
 
       <div className="pdp-accordions">
         <details open>
@@ -258,7 +319,7 @@ export default function AddToCartPanel({
               </div>
               <div>
                 <dt>FIT</dt>
-                <dd>راجع جدول المقاسات قبل اختيار المقاس.</dd>
+                <dd>راجع جدول المقاسات قبل الاختيار، أو افتح دليل المقاسات وأدخل طولك ووزنك لنقترح مقاسك.</dd>
               </div>
               <div>
                 <dt>CARE</dt>
@@ -297,9 +358,9 @@ export default function AddToCartPanel({
             ) : (
               <p>جدول مقاسات هذه القطعة غير متاح حاليًا. تواصل معنا لمساعدتك في اختيار المقاس المناسب.</p>
             )}
-            <a className="st-link" href="/size-guide">
-              جدول المقاسات الكامل ↗
-            </a>
+            <button type="button" className="st-link" onClick={() => setGuideOpen(true)}>
+              اقترح مقاسك (الطول + الوزن) ↗
+            </button>
           </div>
         </details>
 
@@ -309,15 +370,25 @@ export default function AddToCartPanel({
             <i>+</i>
           </summary>
           <div className="pdp-accordion-body">
-            <p>
-              توصيل القاهرة والجيزة {cairoShip} جنيه، وباقي المحافظات {otherShip} جنيه. الشحن مجاني للطلبات من{' '}
-              {EGP.format(freeOver)} جنيه.
-            </p>
+            <p>{shipCopy}</p>
             <p>تتم التجهيزات خلال 24–48 ساعة، والاستبدال متاح خلال 14 يومًا بشرط أن تكون القطعة بحالتها الأصلية.</p>
-            <p>الدفع عبر InstaPay متاح على جميع الطلبات.</p>
+            <p>{payCopy}</p>
           </div>
         </details>
       </div>
+
+      <SizeGuideDialog
+        open={guideOpen}
+        onClose={() => setGuideOpen(false)}
+        product={product}
+        onSelect={(s) => {
+          if (!product.sizes.includes(s)) return;
+          setSize(s);
+          setQty((q) => Math.max(1, Math.min(q, product.stock[s] ?? 1)));
+          setError('');
+          setAdded(false);
+        }}
+      />
     </div>
   );
 }

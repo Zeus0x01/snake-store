@@ -1,5 +1,6 @@
 import crypto from 'crypto';
-import { cookies } from 'next/headers';
+import { cache } from 'react';
+import { cookies, headers } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { hasPermission, type Permission } from '@/lib/permissions';
@@ -79,7 +80,7 @@ export type CurrentAdmin = {
   expiresAt: Date;
 };
 
-export async function getCurrentAdmin(): Promise<CurrentAdmin | null> {
+async function loadCurrentAdmin(): Promise<CurrentAdmin | null> {
   const jar = await cookies();
   const token = jar.get(ADMIN_COOKIE)?.value || '';
   if (!token || token.length < 20) return null;
@@ -106,8 +107,24 @@ export async function getCurrentAdmin(): Promise<CurrentAdmin | null> {
   };
 }
 
+/** One admin lookup per server request, shared by layout and page. */
+export const getCurrentAdmin = cache(loadCurrentAdmin);
+
+/** Reads the Bearer access token (native mobile client) without touching cookies. */
+async function getBearerAdmin(): Promise<CurrentAdmin | null> {
+  try {
+    const authHeader = (await headers()).get('authorization');
+    if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
+    // Dynamic import avoids a static auth <-> mobile-auth cycle.
+    const mod = await import('@/server/mobile-auth');
+    return await mod.getMobileSessionFromBearer(authHeader);
+  } catch {
+    return null;
+  }
+}
+
 export async function requireAdminApi(permission?: Permission) {
-  const admin = await getCurrentAdmin();
+  const admin = (await getBearerAdmin()) || (await getCurrentAdmin());
   if (!admin) {
     return { admin: null, response: NextResponse.json({ ok: false, error: 'unauthorized' }, { status: 401 }) };
   }

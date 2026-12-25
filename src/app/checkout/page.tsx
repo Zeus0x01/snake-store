@@ -3,10 +3,8 @@ import StoreHeader from '@/components/StoreHeader';
 import SiteFooter from '@/components/SiteFooter';
 import CheckoutForm from '@/components/CheckoutForm';
 import StoreStatusPage from '@/components/StoreStatusPage';
-import { instapayEnabled } from '@/lib/instapay';
-import { shippingConfigFromSettings } from '@/lib/money';
 import { toPublicStoreControlShape } from '@/lib/store-control';
-import { DEFAULT_CHECKOUT, DEFAULT_GENERAL, getSetting } from '@/server/settings';
+import { getCommerceConfig } from '@/server/commerce';
 import { getStorefrontGate } from '@/server/store-control';
 
 export const dynamic = 'force-dynamic';
@@ -16,11 +14,13 @@ export default async function CheckoutPage() {
   const gate = await getStorefrontGate();
   if (!gate.allowed) return <StoreStatusPage mode={gate.mode} control={toPublicStoreControlShape(gate.control)} />;
 
+  const commerce = await getCommerceConfig();
+
   if (!gate.checkoutAllowed) {
     return (
       <div className="st st-dark-page">
-        <StoreHeader />
-        <div className="st-wrap">
+        <StoreHeader commerce={commerce} />
+        <main id="main-content" className="st-wrap">
           <div className="st-empty">
             <h2>الطلبات متوقفة حاليًا</h2>
             <p>لا يمكن إتمام الطلب الآن. يمكنك تصفّح المجموعة وحفظ منتجاتك في السلة، وسنفتح الطلبات قريبًا.</p>
@@ -33,31 +33,24 @@ export default async function CheckoutPage() {
               </Link>
             </div>
           </div>
-        </div>
+        </main>
         <SiteFooter />
       </div>
     );
   }
 
-  const [general, checkout] = await Promise.all([
-    getSetting<typeof DEFAULT_GENERAL>('general'),
-    getSetting<typeof DEFAULT_CHECKOUT>('checkout'),
-  ]);
-  const instapayOk = Boolean(checkout.instapayEnabled) && instapayEnabled();
-  const codOk = Boolean(checkout.codEnabled);
-
   return (
     <div className="st st-dark-page">
-      <StoreHeader />
-      <div className="st-wrap">
+      <StoreHeader commerce={commerce} />
+      <main id="main-content" className="st-wrap">
         <CheckoutForm
-          instapayEnabled={instapayOk}
-          codEnabled={codOk}
-          shipping={shippingConfigFromSettings(general)}
-          checkoutNote={String(checkout.checkoutNote || '')}
-          shippingInfo={String(checkout.shippingInfo || '')}
+          instapayEnabled={commerce.instapayEnabled}
+          codEnabled={commerce.codEnabled}
+          shipping={commerce.shipping}
+          checkoutNote={commerce.checkoutNote}
+          shippingInfo={commerce.shippingInfo}
         />
-      </div>
+      </main>
       <SiteFooter />
     </div>
   );

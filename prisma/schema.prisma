@@ -114,6 +114,23 @@ model Product {
   inventoryMovement InventoryMovement[]
   costHistory       ProductCostHistory[]
   exchangeItems     OrderExchangeItem[]
+  recommendations   ProductRecommendation[] @relation("ProductRecommendations")
+  recommendedBy     ProductRecommendation[] @relation("RecommendedProduct")
+}
+
+model ProductRecommendation {
+  id                   String   @id @default(cuid())
+  productId            String
+  product              Product  @relation("ProductRecommendations", fields: [productId], references: [id], onDelete: Cascade)
+  recommendedProductId String
+  recommendedProduct   Product  @relation("RecommendedProduct", fields: [recommendedProductId], references: [id], onDelete: Cascade)
+  kind                 String   @default("COMPLETE_THE_LOOK")
+  position             Int      @default(0)
+  createdAt            DateTime @default(now())
+
+  @@unique([productId, recommendedProductId, kind])
+  @@index([productId, kind, position])
+  @@index([recommendedProductId])
 }
 
 model SizeStock {
@@ -1231,6 +1248,26 @@ model MobileSession {
 
   @@index([adminId, revokedAt])
   @@index([refreshExpiresAt])
+}
+
+model AdPlatformConnection {
+  id                String    @id @default(cuid())
+  platform          String    @unique
+  accountId         String
+  accountName       String?
+  currency          String    @default("EGP")
+  accessTokenEnc    String?   @db.Text
+  refreshTokenEnc   String?   @db.Text
+  developerTokenEnc String?   @db.Text
+  clientIdEnc       String?   @db.Text
+  clientSecretEnc   String?   @db.Text
+  status            String    @default("CONFIGURED")
+  lastError         String?   @db.Text
+  lastSyncAt        DateTime?
+  lastSuccessAt     DateTime?
+  connectedById     String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 }
 
 model PushDevice {

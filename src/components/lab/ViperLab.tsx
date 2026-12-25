@@ -115,7 +115,7 @@ export default function ViperLab({ product }: { product: PublicProduct }) {
     >
       <StoreHeader />
 
-      <main className="lab-wrap">
+      <main id="main-content" className="lab-wrap">
         <header className="lab-intro">
           <p className="st-kicker">LAB / 01 — INTERNAL COMPARISON</p>
           <h1 className="lab-title">

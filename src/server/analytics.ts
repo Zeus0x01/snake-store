@@ -4,7 +4,7 @@ import { ORDER_STATUS_LABELS, PAYMENT_STATUS_LABELS } from '@/lib/order-status';
 const ACTIVE_EXCLUDED = ['CANCELLED'];
 
 export async function getOverviewData() {
-  const [orders, products, failedDeliveries, recentOrders, topItems, unreadNotifications] = await Promise.all([
+  const [orders, products, failedDeliveries, topItems, unreadNotifications] = await Promise.all([
     prisma.order.findMany({
       select: {
         id: true,
@@ -21,29 +21,21 @@ export async function getOverviewData() {
     }),
     prisma.product.findMany({
       where: { active: true },
-      include: { sizes: true },
-    }),
-    prisma.notificationDelivery.count({ where: { status: 'FAILED' } }),
-    prisma.order.findMany({
-      orderBy: { createdAt: 'desc' },
-      take: 8,
       select: {
         id: true,
-        number: true,
-        status: true,
-        paymentStatus: true,
-        total: true,
-        createdAt: true,
-        customerName: true,
-        city: true,
-        paymentMethod: true,
+        name: true,
+        lowStockLimit: true,
+        sizes: { select: { size: true, stock: true, active: true } },
       },
     }),
+    prisma.notificationDelivery.count({ where: { status: 'FAILED' } }),
     prisma.orderItem.findMany({
       select: { productId: true, name: true, qty: true, price: true, order: { select: { status: true, paymentStatus: true } } },
     }),
     prisma.notification.count({ where: { reads: { none: {} } } }),
   ]);
+  // Orders were already loaded newest-first; reuse them for the recent list.
+  const recentOrders = orders.slice(0, 8);
 
   const active = orders.filter((o) => !ACTIVE_EXCLUDED.includes(o.status));
   const paid = active.filter((o) => o.paymentStatus === 'PAID');

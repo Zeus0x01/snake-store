@@ -42,11 +42,13 @@ type ProductRow = {
   collections?: { id: string; name: string }[];
   dropIds?: string[];
   drops?: { id: string; name: string; status: string }[];
+  recommendationIds?: string[];
   scheduledFor?: string | null;
   costHistory?: { id: string; size: string | null; oldCost: string | null; newCost: string | null; reason: string | null; createdAt: string }[];
 };
 type CollectionOpt = { id: string; name: string };
 type DropOpt = { id: string; name: string; status?: string };
+type RecOption = { id: string; name: string; active?: boolean; status?: string };
 
 const STATUS_LABELS: Record<string, string> = {
   ACTIVE: 'نشط',
@@ -81,6 +83,7 @@ type EditorState = {
   sizes: SizeRow[];
   collectionIds: string[];
   dropIds: string[];
+  recommendationIds: string[];
   scheduledFor: string;
   detailsText: string;
 };
@@ -115,6 +118,7 @@ function emptyEditor(): EditorState {
     sizes: [{ size: 'M', stock: 5, sku: '', priceOverride: null, costOverride: null, image: '', active: true }],
     collectionIds: [],
     dropIds: [],
+    recommendationIds: [],
     scheduledFor: '',
     detailsText: '',
   };
@@ -145,6 +149,7 @@ function toEditor(p: ProductRow, collectionIds: string[]): EditorState {
     sizes: (p.sizes || []).map((s) => ({ ...s })),
     collectionIds,
     dropIds: p.dropIds || p.drops?.map((d) => d.id) || [],
+    recommendationIds: (p.recommendationIds || []).filter((id, i, arr) => id !== p.id && arr.indexOf(id) === i).slice(0, 8),
     scheduledFor: toDateInput(p.scheduledFor),
     detailsText: p.details ? JSON.stringify(p.details, null, 2) : '',
   };
@@ -164,6 +169,7 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
   const [loading, setLoading] = useState(true);
   const [collections, setCollections] = useState<CollectionOpt[]>([]);
   const [drops, setDrops] = useState<DropOpt[]>([]);
+  const [recOptions, setRecOptions] = useState<RecOption[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -228,10 +234,21 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
     });
   }, []);
 
+  function loadRecOptions() {
+    adminFetch<{ products?: ProductRow[] }>('/api/admin/products?pageSize=100').then((res) => {
+      if (res.ok && res.data.products) {
+        setRecOptions(
+          res.data.products.map((p) => ({ id: p.id, name: p.name, active: p.active, status: p.status })),
+        );
+      }
+    });
+  }
+
   function openCreate() {
     setFormError('');
     setUrlInput('');
     setCostHistory([]);
+    loadRecOptions();
     setEditor(emptyEditor());
   }
 
@@ -239,6 +256,7 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
     setFormError('');
     setUrlInput('');
     setCostHistory(p.costHistory || []);
+    loadRecOptions();
     const ids = p.collections?.map((c) => c.id) || [];
     setEditor(toEditor(p, ids));
   }
@@ -398,6 +416,7 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
       details,
       collectionIds: editor.collectionIds,
       dropIds: editor.dropIds,
+      recommendationIds: editor.recommendationIds,
       scheduledFor:
         editor.status === 'SCHEDULED' && editor.scheduledFor
           ? new Date(editor.scheduledFor).toISOString()
@@ -975,6 +994,50 @@ export default function ProductsClient({ canEdit }: { canEdit: boolean }) {
                 </div>
               </div>
             )}
+
+            <div className="ad-field">
+              <span>Complete the Look — المنتجات المقترحة ({editor.recommendationIds.length}/8)</span>
+              {(() => {
+                const options = recOptions.filter((o) => o.id !== editor.id);
+                if (!options.length) {
+                  return <small>لا توجد منتجات أخرى متاحة للاقتراح حاليًا.</small>;
+                }
+                return (
+                  <div className="ad-chips">
+                    {options.map((o) => {
+                      const active = editor.recommendationIds.includes(o.id);
+                      const atLimit = !active && editor.recommendationIds.length >= 8;
+                      return (
+                        <button
+                          key={o.id}
+                          type="button"
+                          className={`ad-chip${active ? ' is-active' : ''}`}
+                          disabled={atLimit}
+                          aria-pressed={active}
+                          onClick={() =>
+                            update(
+                              'recommendationIds',
+                              active
+                                ? editor.recommendationIds.filter((id) => id !== o.id)
+                                : [...editor.recommendationIds, o.id],
+                            )
+                          }
+                        >
+                          {o.name}
+                          {active ? ` (${editor.recommendationIds.indexOf(o.id) + 1})` : ''}
+                          {!o.active || o.status === 'SCHEDULED' ? ' — غير منشور' : ''}
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+              <small>
+                تظهر القطع المختارة في قسم COMPLETE THE LOOK بصفحة المنتج بترتيب الاختيار (اضغط لإلغاء الاختيار ثم إعادة
+                ترتيبه). المنتجات غير المنشورة أو غير المتاحة لا تظهر للزوار. اترك القسم فارغًا لعرض اقتراحات تلقائية من
+                نفس الدروب أو المجموعة.
+              </small>
+            </div>
 
             <div className="ad-field">
               <span>الألوان والصور المرتبطة بها</span>

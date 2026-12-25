@@ -92,6 +92,20 @@ export default function AbandonedCartsClient({ canEdit }: { canEdit: boolean }) 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { setPage(1); }, [dq, status]);
 
+  async function deleteCart(cart: CartRow) {
+    const name = cart.customer?.name || cart.phone || cart.email || `#${cart.token.slice(0, 8)}`;
+    if (!window.confirm(`حذف السلة المتروكة للعميل «${name}» نهائيًا؟`)) return;
+    setBusyId(cart.id);
+    const res = await adminFetch<{ error?: string }>('/api/admin/abandoned-carts', { method: 'DELETE', json: { id: cart.id } });
+    setBusyId('');
+    if (!res.ok) {
+      toast(res.data.error || 'تعذّر حذف السلة', true);
+      return;
+    }
+    toast('تم حذف السلة');
+    void load();
+  }
+
   async function setCartStatus(id: string, next: 'CONTACTED' | 'CLEARED' | 'ABANDONED') {
     setBusyId(id);
     const res = await adminFetch('/api/admin/abandoned-carts', { method: 'PATCH', json: { id, status: next } });
@@ -245,6 +259,11 @@ export default function AbandonedCartsClient({ canEdit }: { canEdit: boolean }) 
                             {canEdit && cart.status !== 'CLEARED' && (
                               <button type="button" className="ad-btn ad-btn--sm" disabled={busyId === cart.id} onClick={() => void setCartStatus(cart.id, 'CLEARED')}>
                                 إغلاق
+                              </button>
+                            )}
+                            {canEdit && (
+                              <button type="button" className="ad-btn ad-btn--red ad-btn--sm" disabled={busyId === cart.id} onClick={() => void deleteCart(cart)}>
+                                حذف
                               </button>
                             )}
                           </div>

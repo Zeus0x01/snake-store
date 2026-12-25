@@ -266,8 +266,8 @@ async function main() {
   );
   const shopBg = await page.locator('.st-shop').evaluate((el) => getComputedStyle(el).backgroundColor);
   const shopTitleColor = await page.locator('.shop-intro h1').evaluate((el) => getComputedStyle(el).color);
-  ok(shopBg === 'rgb(0, 0, 0)', 'shop uses the dark background', shopBg);
-  ok(shopTitleColor === 'rgb(255, 255, 255)', 'shop headline uses white type', shopTitleColor);
+  ok(shopBg === 'rgb(243, 241, 236)', 'shop uses the light background', shopBg);
+  ok(shopTitleColor === 'rgb(18, 17, 15)', 'shop headline uses ink type', shopTitleColor);
   const shopFilters = await page.locator('.shop-piece-media img').evaluateAll((els) =>
     els.map((el) => getComputedStyle(el).filter),
   );
@@ -290,8 +290,8 @@ async function main() {
   const aboutBg = await page.locator('.st-dark-page').evaluate((el) => getComputedStyle(el).backgroundColor);
   const aboutTitleColor = await page.locator('.lb-title').evaluate((el) => getComputedStyle(el).color);
   const aboutText = (await page.locator('body').innerText()) || '';
-  ok(aboutBg === 'rgb(0, 0, 0)', 'about uses the dark background', aboutBg);
-  ok(aboutTitleColor === 'rgb(255, 255, 255)', 'about headline uses white type', aboutTitleColor);
+  ok(aboutBg === 'rgb(243, 241, 236)', 'about uses the light background', aboutBg);
+  ok(aboutTitleColor === 'rgb(18, 17, 15)', 'about headline uses ink type', aboutTitleColor);
   ok(
     aboutText.includes('أربع قطع') && aboutText.includes('بسوستة واحدة') && aboutText.includes('بسوستتين'),
     'about copy describes the grouped four-piece collection',
@@ -301,17 +301,17 @@ async function main() {
   /* ---------------- cart + checkout share the dark theme ---------------- */
   await go(page, `${BASE}/cart`);
   const cartBg = await page.locator('.st-dark-page').first().evaluate((el) => getComputedStyle(el).backgroundColor);
-  ok(cartBg === 'rgb(0, 0, 0)', 'cart uses the dark background', cartBg);
+  ok(cartBg === 'rgb(243, 241, 236)', 'cart uses the light background', cartBg);
   await go(page, `${BASE}/checkout`);
   const checkoutBg = await page.locator('.st-dark-page').first().evaluate((el) => getComputedStyle(el).backgroundColor);
-  ok(checkoutBg === 'rgb(0, 0, 0)', 'checkout uses the dark background', checkoutBg);
+  ok(checkoutBg === 'rgb(243, 241, 236)', 'checkout uses the light background', checkoutBg);
 
   /* ---------------- PDP desktop ---------------- */
   const pdpProduct = pricedProduct || heroProduct;
   await go(page, `${BASE}/product/${pdpProduct.slug}`);
   await page.waitForSelector('.pdp-name');
   const pdpBg = await page.locator('.st-pdp-page').evaluate((el) => getComputedStyle(el).backgroundColor);
-  ok(pdpBg === 'rgb(0, 0, 0)', 'product page uses the dark background', pdpBg);
+  ok(pdpBg === 'rgb(243, 241, 236)', 'product page uses the light background', pdpBg);
   const galleryBox = await page.locator('.pdp-gallery').boundingBox();
   const infoBox = await page.locator('.pdp-info').boundingBox();
   ok(!!galleryBox && !!infoBox && galleryBox.x < infoBox.x, 'gallery is on the left, purchase panel on the right');

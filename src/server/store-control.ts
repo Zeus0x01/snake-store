@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { cookies } from 'next/headers';
 import type { Prisma, StoreControl } from '@prisma/client';
 import { prisma } from '@/lib/db';
@@ -79,7 +80,7 @@ async function legacyMaintenanceMode(): Promise<boolean> {
   return false;
 }
 
-export async function getStoreControl(): Promise<StoreControl> {
+async function loadStoreControl(): Promise<StoreControl> {
   const existing = await prisma.storeControl.findUnique({ where: { id: 'primary' } });
   if (existing) return existing;
   // First creation only: migrate legacy website.maintenanceMode once.
@@ -95,6 +96,9 @@ export async function getStoreControl(): Promise<StoreControl> {
     throw error;
   }
 }
+
+/** One store-control read per request, shared by the page gate and settings. */
+export const getStoreControl = cache(loadStoreControl);
 
 export async function getPublicStoreControl(): Promise<PublicStoreControl> {
   return toPublicStoreControlShape(await getStoreControl());

@@ -60,7 +60,7 @@ export function isSafeCmsImageReference(raw: unknown): boolean {
   const value = raw.trim();
   if (!value) return true;
   if (value.length > 6_000_000) return false;
-  if (value.startsWith('/img/')) {
+  if (value.startsWith('/img/') || value.startsWith('/uploads/')) {
     return value.length <= 300 && !value.includes('..') && !/[\u0000-\u001f<>"'`\\]/.test(value);
   }
   if (value.startsWith('data:')) {

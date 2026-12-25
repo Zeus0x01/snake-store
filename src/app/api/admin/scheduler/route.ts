@@ -174,6 +174,26 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, task });
     }
 
+    if (action === 'delete') {
+      const id = typeof body.id === 'string' ? body.id.trim() : '';
+      if (!id) return NextResponse.json({ ok: false, error: 'معرّف المهمة مطلوب' }, { status: 400 });
+      const existing = await prisma.scheduledTask.findUnique({ where: { id } });
+      if (!existing) return NextResponse.json({ ok: false, error: 'المهمة غير موجودة' }, { status: 404 });
+      if (existing.status === 'RUNNING') {
+        return NextResponse.json({ ok: false, error: 'لا يمكن حذف مهمة قيد التنفيذ الآن' }, { status: 409 });
+      }
+      await prisma.scheduledTask.delete({ where: { id } });
+      await logActivity({
+        adminId: admin.id,
+        action: 'SCHEDULER_TASK_DELETED',
+        resourceType: 'ScheduledTask',
+        resourceId: id,
+        summary: `حذف مهمة مجدولة ${existing.type} نهائيًا`,
+        metadata: { type: existing.type, status: existing.status },
+      });
+      return NextResponse.json({ ok: true, deleted: true });
+    }
+
     return NextResponse.json({ ok: false, error: 'إجراء غير معروف' }, { status: 400 });
   } catch (error) {
     console.error('scheduler API failed', error);

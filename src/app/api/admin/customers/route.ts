@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { requireAdminApi } from '@/lib/auth';
+import { requireMutationOrigin } from '@/lib/rate-limit';
+import { logActivity } from '@/lib/audit';
 import {
   buildCustomerListRow,
   customerListInclude,
@@ -92,4 +94,32 @@ export async function GET(request: Request) {
     summary,
     availableTags,
   });
+}
+
+export async function DELETE(request: Request) {
+  const forbidden = requireMutationOrigin(request);
+  if (forbidden) return forbidden;
+  const { admin, response } = await requireAdminApi('customers.edit');
+  if (!admin) return response;
+  const raw = await request.json().catch(() => null);
+  const body = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const singleId = typeof body.id === 'string' ? body.id.trim() : '';
+  const ids = Array.isArray(body.ids)
+    ? [...new Set(body.ids.map(String).filter(Boolean))].slice(0, 100)
+    : singleId
+      ? [singleId]
+      : [];
+  if (!ids.length) return NextResponse.json({ ok: false, error: 'معرّف العميل مطلوب' }, { status: 400 });
+  const targets = await prisma.customer.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, phone: true } });
+  if (!targets.length) return NextResponse.json({ ok: false, error: 'العميل غير موجود' }, { status: 404 });
+  const result = await prisma.customer.deleteMany({ where: { id: { in: ids } } });
+  await logActivity({
+    adminId: admin.id,
+    action: 'CUSTOMER_DELETED',
+    resourceType: 'Customer',
+    resourceId: ids.length === 1 ? ids[0] : null,
+    summary: ids.length === 1 ? `حذف العميل ${targets[0]?.name || ids[0]} نهائيًا` : `حذف ${result.count} عميل نهائيًا`,
+    metadata: { ids, customers: targets },
+  });
+  return NextResponse.json({ ok: true, deleted: result.count });
 }

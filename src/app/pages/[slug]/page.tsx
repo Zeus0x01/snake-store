@@ -1,4 +1,4 @@
-import Link from 'next/link';
+﻿import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import StoreHeader from '@/components/StoreHeader';
 import SiteFooter from '@/components/SiteFooter';
@@ -60,7 +60,7 @@ export default async function CmsPage({
         </div>
       ) : null}
       <StoreHeader initialSettings={previewSettings} />
-      <main className="st-wrap">
+      <main id="main-content" className="st-wrap">
         <div className="lb-hero">
           <div className="st-kicker">SNAKE / {page.slug.toUpperCase()}</div>
           <h1 className="lb-title">{page.title}</h1>

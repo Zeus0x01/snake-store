@@ -39,3 +39,19 @@ _rejected/
 
 .vercel
 .env*
+
+# native mobile app (Expo) — dependencies & build artifacts
+!mobile/assets/
+!mobile/assets/**
+mobile/node_modules/
+mobile/.expo/
+mobile/android/
+mobile/ios/
+mobile/dist/
+mobile/credentials/
+mobile/*.jks
+mobile/*.keystore
+mobile/google-services.json
+mobile/.env
+google-services.json
+*.aab

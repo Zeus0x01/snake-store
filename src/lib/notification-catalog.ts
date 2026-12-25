@@ -68,6 +68,12 @@ export const NOTIFICATION_EVENT_OPTIONS: NotificationEventOption[] = [
     category: 'system',
   },
   {
+    type: 'AUTOMATION',
+    label: 'أتمتة',
+    description: 'إشعارات ناتجة عن قواعد الأتمتة.',
+    category: 'system',
+  },
+  {
     type: 'TEST_NOTIFICATION',
     label: 'إشعار تجريبي',
     description: 'إشعار اختبار للتحقق من وصول التنبيهات.',

@@ -16,6 +16,7 @@ import {
   notifyPaymentVerificationRequired,
 } from '@/server/notifications';
 import { dec, roundMoney } from '@/lib/decimal';
+import { dispatchAutomationTrigger } from '@/server/automations';
 import { releaseDiscountRedemption } from '@/lib/discounts';
 
 export class OrderServiceError extends Error {
@@ -61,6 +62,40 @@ export async function addOrderNote(orderId: string, adminId: string, body: strin
     },
   });
   return note;
+}
+
+export async function deleteOrderPermanently(input: {
+  orderId: string;
+  adminId: string;
+  restock?: boolean;
+}) {
+  const order = await prisma.order.findUnique({
+    where: { id: input.orderId },
+    include: { items: true },
+  });
+  if (!order) throw new OrderServiceError('الطلب غير موجود', 404);
+
+  let restocked = false;
+  await prisma.$transaction(
+    async (tx) => {
+      if (input.restock && !order.restockedAt) {
+        await restoreStockForOrder(tx, order, 'ORDER_CANCELLED', input.adminId);
+        restocked = true;
+      }
+      await releaseDiscountRedemption(tx, order.id);
+      await tx.orderReturnItem.deleteMany({ where: { return: { orderId: order.id } } });
+      await tx.orderExchange.deleteMany({ where: { orderId: order.id } });
+      await tx.orderReturn.deleteMany({ where: { orderId: order.id } });
+      await tx.refund.deleteMany({ where: { orderId: order.id } });
+      await tx.notification.deleteMany({ where: { relatedOrderId: order.id } });
+      await tx.internalTask.updateMany({ where: { orderId: order.id }, data: { orderId: null } });
+      await tx.abandonedCart.updateMany({ where: { recoveredOrderId: order.id }, data: { recoveredOrderId: null } });
+      await tx.order.delete({ where: { id: order.id } });
+    },
+    { timeout: 30000 },
+  );
+
+  return { order, restocked };
 }
 
 export async function restoreStockForOrder(
@@ -357,6 +392,27 @@ export async function updateOrder(input: OrderUpdateInput) {
     });
   }
 
+  // Automation triggers — only on actual transitions; dispatch never throws.
+  const automationPayload = {
+    orderId: order.id,
+    orderNumber: order.number,
+    total: Number(order.total) || 0,
+    paymentMethod: order.paymentMethod,
+    paymentStatus: effectivePayment || order.paymentStatus,
+    orderStatus: effectiveStatus || order.status,
+    customerId: order.customerId || null,
+    items: order.items.map((it) => ({ productId: it.productId, size: it.size, qty: it.qty })),
+  };
+  if (paymentChanged && effectivePayment === 'PAID') {
+    await dispatchAutomationTrigger('PAYMENT_VERIFIED', `order.payment.verified:${order.id}`, automationPayload);
+  }
+  if (effectiveStatus === 'DELIVERED' && order.status !== 'DELIVERED') {
+    await dispatchAutomationTrigger('ORDER_DELIVERED', `order.delivered:${order.id}`, automationPayload);
+  }
+  if (cancelledNow) {
+    await dispatchAutomationTrigger('ORDER_CANCELLED', `order.cancelled:${order.id}`, automationPayload);
+  }
+
   return updated;
 }
 
@@ -415,6 +471,13 @@ export async function recordInventoryAdjustment(input: {
   const threshold = Math.max(0, Math.min(999, Math.floor(Number(result.lowStockLimit ?? 3))));
   if (result.delta !== 0 && result.productName && result.next <= threshold) {
     await notifyLowStock(input.productId, result.productName, input.size, result.next);
+    await dispatchAutomationTrigger('STOCK_BELOW_THRESHOLD', undefined, {
+      productId: input.productId,
+      productName: result.productName,
+      size: input.size,
+      quantity: result.next,
+      threshold,
+    });
   }
   return result.updated;
 }

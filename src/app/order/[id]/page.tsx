@@ -1,4 +1,4 @@
-import fs from 'node:fs';
+﻿import fs from 'node:fs';
 import path from 'node:path';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -9,6 +9,7 @@ import { prisma } from '@/lib/db';
 import { EGP, egp } from '@/lib/money';
 import { instapayConfig } from '@/lib/instapay';
 import { ORDER_STATUS_LABELS, PAYMENT_STATUS_LABELS } from '@/lib/order-status';
+import { trackingUrl } from '@/lib/operations';
 import StoreStatusPage from '@/components/StoreStatusPage';
 import { toPublicStoreControlShape } from '@/lib/store-control';
 import { getStorefrontGate } from '@/server/store-control';
@@ -110,6 +111,15 @@ export default async function OrderPage({
   if (!order) notFound();
   if (order.accessToken && order.accessToken !== token) notFound();
 
+  const providers = await prisma.shippingProvider
+    .findMany({ where: { active: true }, select: { code: true, name: true, trackingUrlTemplate: true } })
+    .catch(() => []);
+  const providerKey = String(order.shippingProvider || '').trim().toLowerCase();
+  const matchedProvider = providerKey
+    ? providers.find((p) => p.code.toLowerCase() === providerKey || p.name.trim().toLowerCase() === providerKey) || null
+    : null;
+  const trackingHref = trackingUrl(matchedProvider?.trackingUrlTemplate, order.trackingNumber);
+  const inDelivery = ['SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED'].includes(order.status);
   const paid = order.paymentStatus === 'PAID';
   const cancelled = order.status === 'CANCELLED';
   const showInstapay = order.paymentMethod === 'INSTAPAY' && !paid && !cancelled && order.paymentStatus !== 'REFUNDED';
@@ -123,7 +133,7 @@ export default async function OrderPage({
   return (
     <div className="st st-dark-page">
       <StoreHeader />
-      <main className="st-wrap">
+      <main id="main-content" className="st-wrap">
         <div className="st-order">
           <div className="st-order-head">
             <div className="st-kicker">ORDER RECEIVED / SNAKE DROP 01</div>
@@ -227,11 +237,11 @@ export default async function OrderPage({
             </div>
           )}
 
-          {(order.trackingNumber || order.shippingProvider || order.estimatedDelivery) && (
+          {(order.trackingNumber || order.shippingProvider || order.estimatedDelivery || inDelivery) && (
             <div className="st-pay-instapay">
               <div className="st-pay-instapay-top">
                 <span className="st-kicker">SHIPPING / TRACKING</span>
-                <span dir="ltr">{order.trackingNumber || '—'}</span>
+                <span dir="ltr">{order.trackingNumber || (inDelivery ? 'SNAKE DELIVERY' : '—')}</span>
               </div>
               {order.trackingNumber && (
                 <div className="st-pay-address">
@@ -243,10 +253,20 @@ export default async function OrderPage({
                 </div>
               )}
               <p className="st-note">
-                {order.shippingProvider ? `شركة الشحن: ${order.shippingProvider}` : ''}
-                {order.shippingProvider && order.estimatedDelivery ? ' · ' : ''}
+                {order.shippingProvider
+                  ? `شركة الشحن: ${order.shippingProvider}`
+                  : inDelivery
+                    ? 'التوصيل: فريق SNAKE'
+                    : ''}
+                {(order.shippingProvider || inDelivery) && order.estimatedDelivery ? ' · ' : ''}
                 {order.estimatedDelivery ? `التسليم المتوقع: ${fmtDateTime(order.estimatedDelivery)}` : ''}
               </p>
+              {order.deliveryNotes && <p className="st-note">{order.deliveryNotes}</p>}
+              {trackingHref && order.trackingNumber && (
+                <a className="st-btn st-btn--ghost" href={trackingHref} target="_blank" rel="noreferrer" style={{ marginTop: 10 }}>
+                  تتبع الشحنة لدى شركة الشحن ↗
+                </a>
+              )}
             </div>
           )}
 
@@ -370,7 +390,10 @@ export default async function OrderPage({
                 {order.events.map((ev) => (
                   <div key={ev.id} className="st-sum-row" style={{ alignItems: 'flex-start', gap: 12 }}>
                     <span>
-                      <b>{EVENT_LABELS[ev.type] || ev.type}</b>
+                      <b>
+                        {EVENT_LABELS[ev.type] || ev.type}
+                        {ev.type === 'STATUS_CHANGED' && ev.toStatus ? ` — ${ORDER_STATUS_LABELS[ev.toStatus] || ev.toStatus}` : ''}
+                      </b>
                       {ev.note && (
                         <>
                           <br />

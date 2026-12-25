@@ -38,15 +38,34 @@ export const CAPITAL_TYPE_LABELS: Record<string, string> = {
 export const CAPITAL_INFLOW_TYPES: string[] = ['INITIAL_CAPITAL', 'ADDITIONAL_CAPITAL'];
 export const CAPITAL_OUTFLOW_TYPES: string[] = ['WITHDRAWAL', 'INVENTORY_INVESTMENT'];
 
-export const AD_PLATFORMS = ['MANUAL', 'META', 'GOOGLE', 'TIKTOK', 'INSTAGRAM', 'OTHER'] as const;
+export const AD_PLATFORMS = ['MANUAL', 'META', 'GOOGLE', 'TIKTOK', 'SNAPCHAT', 'INSTAGRAM', 'OTHER'] as const;
 export const AD_PLATFORM_LABELS: Record<string, string> = {
   MANUAL: 'إدخال يدوي',
   META: 'Meta',
-  GOOGLE: 'Google',
-  TIKTOK: 'TikTok',
+  GOOGLE: 'Google Ads',
+  TIKTOK: 'TikTok Ads',
+  SNAPCHAT: 'Snapchat Ads',
   INSTAGRAM: 'Instagram',
   OTHER: 'أخرى',
 };
+
+export const CONNECTABLE_AD_PLATFORMS = ['GOOGLE', 'TIKTOK', 'SNAPCHAT'] as const;
+export type ConnectableAdPlatform = (typeof CONNECTABLE_AD_PLATFORMS)[number];
+
+/** Maps first-party order attribution fields to an ad platform bucket. */
+export function adPlatformFromOrder(order: {
+  utmSource?: string | null;
+  fbclid?: string | null;
+  fbc?: string | null;
+}): string | null {
+  const source = String(order.utmSource || '').trim().toLowerCase();
+  if (order.fbclid || order.fbc || ['facebook', 'meta', 'fb', 'instagram', 'ig', 'an'].includes(source)) return 'META';
+  if (['google', 'googleads', 'adwords', 'youtube', 'gads'].includes(source)) return 'GOOGLE';
+  if (['tiktok', 'tik tok', 'tt'].includes(source)) return 'TIKTOK';
+  if (['snapchat', 'snap', 'sc'].includes(source)) return 'SNAPCHAT';
+  if (source) return 'OTHER';
+  return null;
+}
 
 export const FINANCE_REPORTS = [
   'monthly_pnl',

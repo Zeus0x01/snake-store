@@ -1,4 +1,6 @@
+import { cache } from 'react';
 import { prisma } from '@/lib/db';
+import { isSafeCmsHref } from '@/lib/content-validation';
 import type { PublicStoreControl } from '@/lib/store-control';
 
 export type SettingsMap = Record<string, unknown>;
@@ -33,6 +35,7 @@ export const DEFAULT_ORDERS = {
 export const DEFAULT_WEBSITE = {
   announcementEnabled: false,
   announcementText: '',
+  announcementHref: '',
   maintenanceMode: false,
   seoTitle: 'SNAKE — DROP 01 / CAIRO',
   seoDescription: 'قطع محدودة من الملابس بتصميم من القاهرة. الدفع عبر InstaPay والتوصيل خلال 24–48 ساعة.',
@@ -71,7 +74,7 @@ const DEFAULTS: Record<SettingGroup, Record<string, unknown>> = {
   meta: DEFAULT_META,
 };
 
-export async function getSetting<T extends Record<string, unknown>>(group: SettingGroup): Promise<T> {
+export const getSetting = cache(async <T extends Record<string, unknown>>(group: SettingGroup): Promise<T> => {
   const defaults = { ...(DEFAULTS[group] as T) };
   try {
     const row = await prisma.storeSetting.findUnique({ where: { key: `group:${group}` } });
@@ -82,7 +85,7 @@ export async function getSetting<T extends Record<string, unknown>>(group: Setti
     // Fallback to defaults if DB is temporarily unavailable.
   }
   return defaults;
-}
+});
 
 export async function setSetting(group: SettingGroup, patch: Record<string, unknown>, updatedBy?: string) {
   const current = await getSetting(group);
@@ -139,6 +142,7 @@ export async function getPublicSettings() {
     storeName: general.storeName,
     announcementEnabled: Boolean(website.announcementEnabled && website.announcementText),
     announcementText: String(website.announcementText || ''),
+    announcementHref: normalizeAnnouncementHref(website.announcementHref),
     // Legacy key preserved; also reflects the StoreControl MAINTENANCE mode.
     maintenanceMode: Boolean(website.maintenanceMode) || storeControl.mode === 'MAINTENANCE',
     storeControl,
@@ -157,14 +161,25 @@ export async function getPreviewSettings() {
     ...base,
     announcementEnabled: Boolean(announcement.draftEnabled && announcement.draftText),
     announcementText: announcement.draftText,
+    announcementHref: announcement.draftHref,
   };
+}
+
+/** Only safe internal paths or absolute http(s)/mailto/tel links are kept. Empty hides the link. */
+export function normalizeAnnouncementHref(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const value = raw.trim();
+  if (!value) return '';
+  return isSafeCmsHref(value) ? value : '';
 }
 
 export type AnnouncementAdminState = {
   publishedEnabled: boolean;
   publishedText: string;
+  publishedHref: string;
   draftEnabled: boolean;
   draftText: string;
+  draftHref: string;
   hasDraftFields: boolean;
   hasUnpublishedDraft: boolean;
 };
@@ -186,37 +201,57 @@ export async function getAnnouncementAdminState(): Promise<AnnouncementAdminStat
   const website = { ...DEFAULT_WEBSITE, ...stored } as Record<string, unknown>;
   const publishedEnabled = Boolean(website.announcementEnabled);
   const publishedText = String(website.announcementText || '');
+  const publishedHref = normalizeAnnouncementHref(website.announcementHref);
   const hasDraftFields =
     Object.prototype.hasOwnProperty.call(stored, 'announcementDraftEnabled') ||
-    Object.prototype.hasOwnProperty.call(stored, 'announcementDraftText');
+    Object.prototype.hasOwnProperty.call(stored, 'announcementDraftText') ||
+    Object.prototype.hasOwnProperty.call(stored, 'announcementDraftHref');
   const draftEnabled = hasDraftFields ? Boolean(stored.announcementDraftEnabled) : publishedEnabled;
   const draftText = hasDraftFields ? String(stored.announcementDraftText || '') : publishedText;
+  const hasDraftHref = Object.prototype.hasOwnProperty.call(stored, 'announcementDraftHref');
+  const draftHref = hasDraftHref ? normalizeAnnouncementHref(stored.announcementDraftHref) : publishedHref;
   return {
     publishedEnabled,
     publishedText,
+    publishedHref,
     draftEnabled,
     draftText,
+    draftHref,
     hasDraftFields,
-    hasUnpublishedDraft: draftEnabled !== publishedEnabled || draftText !== publishedText,
+    hasUnpublishedDraft:
+      draftEnabled !== publishedEnabled || draftText !== publishedText || draftHref !== publishedHref,
   };
 }
 
-export async function saveAnnouncementDraft(input: { enabled: boolean; text: string }, updatedBy?: string) {
+export async function saveAnnouncementDraft(
+  input: { enabled: boolean; text: string; href?: string },
+  updatedBy?: string,
+) {
   return setSetting(
     'website',
-    { announcementDraftEnabled: input.enabled, announcementDraftText: input.text },
+    {
+      announcementDraftEnabled: input.enabled,
+      announcementDraftText: input.text,
+      announcementDraftHref: normalizeAnnouncementHref(input.href),
+    },
     updatedBy,
   );
 }
 
-export async function publishAnnouncement(input: { enabled: boolean; text: string }, updatedBy?: string) {
+export async function publishAnnouncement(
+  input: { enabled: boolean; text: string; href?: string },
+  updatedBy?: string,
+) {
+  const href = normalizeAnnouncementHref(input.href);
   return setSetting(
     'website',
     {
       announcementEnabled: input.enabled,
       announcementText: input.text,
+      announcementHref: href,
       announcementDraftEnabled: input.enabled,
       announcementDraftText: input.text,
+      announcementDraftHref: href,
     },
     updatedBy,
   );
@@ -224,7 +259,10 @@ export async function publishAnnouncement(input: { enabled: boolean; text: strin
 
 export async function publishCurrentAnnouncementDraft(updatedBy?: string) {
   const state = await getAnnouncementAdminState();
-  return publishAnnouncement({ enabled: state.draftEnabled, text: state.draftText }, updatedBy);
+  return publishAnnouncement(
+    { enabled: state.draftEnabled, text: state.draftText, href: state.draftHref },
+    updatedBy,
+  );
 }
 
 export async function getRawSecret(key: string): Promise<Record<string, unknown> | null> {

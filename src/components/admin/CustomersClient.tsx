@@ -102,6 +102,18 @@ export default function CustomersClient() {
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { setPage(1); }, [dq, segment, tag]);
 
+  async function deleteCustomer(c: CustomerRow) {
+    const ok = window.confirm(`حذف العميل «${c.name}» نهائيًا؟\nستُحذف ملاحظاته وبياناته الشخصية. طلباته تبقى محفوظة في الطلبات.`);
+    if (!ok) return;
+    const res = await adminFetch<{ error?: string }>(`/api/admin/customers/${c.id}`, { method: 'DELETE' });
+    if (!res.ok) {
+      toast(res.data.error || 'تعذّر حذف العميل', true);
+      return;
+    }
+    toast('تم حذف العميل');
+    void load();
+  }
+
   function exportCsv() {
     const header = [
       'Name',
@@ -271,7 +283,12 @@ export default function CustomersClient() {
                         </span>
                       </td>
                       <td data-label="آخر طلب" className="ad-muted">{c.lastOrderAt ? fmtDate(c.lastOrderAt) : '—'}</td>
-                      <td data-label=""><Link href={`/admin/customers/${c.id}`} className="ad-btn ad-btn--sm">الملف</Link></td>
+                      <td data-label="">
+                        <div className="ad-row" style={{ gap: 5, flexWrap: 'nowrap' }}>
+                          <Link href={`/admin/customers/${c.id}`} className="ad-btn ad-btn--sm">الملف</Link>
+                          <button type="button" className="ad-btn ad-btn--red ad-btn--sm" onClick={() => void deleteCustomer(c)}>حذف</button>
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

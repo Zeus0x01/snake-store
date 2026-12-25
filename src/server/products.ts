@@ -127,7 +127,7 @@ export async function syncProductPublishTask(
 export async function duplicateProduct(productId: string, adminId: string): Promise<{ id: string; slug: string }> {
   const source = await prisma.product.findUnique({
     where: { id: productId },
-    include: { sizes: true, collections: true, drops: true },
+    include: { sizes: true, collections: true, drops: true, recommendations: true },
   });
   if (!source) throw new ProductServiceError('المنتج غير موجود', 404);
 
@@ -202,6 +202,20 @@ export async function duplicateProduct(productId: string, adminId: string): Prom
     },
     select: { id: true, slug: true },
   });
+
+  const copyRecs = source.recommendations
+    .filter((rec) => rec.recommendedProductId !== id && rec.recommendedProductId !== productId)
+    .slice(0, 8);
+  if (copyRecs.length) {
+    await prisma.productRecommendation.createMany({
+      data: copyRecs.map((rec) => ({
+        productId: created.id,
+        recommendedProductId: rec.recommendedProductId,
+        position: rec.position,
+      })),
+      skipDuplicates: true,
+    });
+  }
 
   await logActivity({
     adminId,

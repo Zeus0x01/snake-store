@@ -14,6 +14,7 @@ import {
   type DropVisibility,
 } from '@/lib/drop-access';
 import { toPublic } from '@/lib/products';
+import { publicProductWithDropsSelect } from '@/lib/product-select';
 import type { PublicProduct } from '@/lib/product-types';
 import { scheduleTask } from '@/server/scheduler';
 
@@ -36,7 +37,11 @@ export type PublicDrop = {
   publishedAt: string | null;
 };
 
-function totalDropStock(drop: DropWithProducts): number {
+type DropStockSource = {
+  products: { product?: { active?: boolean; sizes?: { stock: number; active?: boolean | null }[] } | null }[];
+};
+
+function totalDropStock(drop: DropStockSource): number {
   let total = 0;
   for (const link of drop.products) {
     if (!link.product || link.product.active === false) continue;
@@ -160,7 +165,26 @@ async function closeDropRecord(drop: { id: string; name: string }, adminId: stri
 export async function refreshDropLifecycle(nowInput?: Date): Promise<void> {
   const now = nowInput ? new Date(nowInput) : new Date();
   const drops = await prisma.drop.findMany({
-    include: { products: { include: { product: { include: { sizes: true } } } } },
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      number: true,
+      status: true,
+      publishedAt: true,
+      releaseDate: true,
+      closeAt: true,
+      products: {
+        select: {
+          product: {
+            select: {
+              active: true,
+              sizes: { where: { active: true }, select: { stock: true } },
+            },
+          },
+        },
+      },
+    },
   });
 
   for (const drop of drops) {
@@ -290,7 +314,24 @@ export async function getPublicDrop(slug: string, hasAccess?: boolean): Promise<
   const now = new Date();
   const drop = await prisma.drop.findUnique({
     where: { slug },
-    include: { products: { orderBy: { position: 'asc' }, include: { product: { include: { sizes: true } } } } },
+    select: {
+      id: true,
+      slug: true,
+      name: true,
+      number: true,
+      description: true,
+      coverMediaId: true,
+      status: true,
+      releaseDate: true,
+      earlyAccessAt: true,
+      closeAt: true,
+      requireAccessCode: true,
+      publishedAt: true,
+      products: {
+        orderBy: { position: 'asc' },
+        select: { productId: true, product: { select: publicProductWithDropsSelect } },
+      },
+    },
   });
   if (!drop) return null;
   const status = normalizeDropStatus(drop.status);
@@ -336,19 +377,49 @@ export async function getPublicDrop(slug: string, hasAccess?: boolean): Promise<
   };
 }
 
+type DropAccessLink = {
+  productId: string;
+  dropId: string;
+  drop: {
+    id: string;
+    status: string;
+    releaseDate: Date | null;
+    earlyAccessAt: Date | null;
+    closeAt: Date | null;
+    requireAccessCode: boolean;
+  };
+};
+
 export async function getDropAccessStateForProducts(
   productIds: string[],
   nowInput?: Date,
+  preloadedLinks?: DropAccessLink[],
 ): Promise<Record<string, { accessible: boolean; purchasable: boolean; dropIds: string[] }>> {
   const ids = [...new Set(productIds.map(String).filter(Boolean))];
   const result: Record<string, { accessible: boolean; purchasable: boolean; dropIds: string[] }> = {};
   for (const id of ids) result[id] = { accessible: true, purchasable: true, dropIds: [] };
   if (!ids.length) return result;
 
-  const links = await prisma.dropProduct.findMany({
-    where: { productId: { in: ids } },
-    include: { drop: true },
-  });
+  const idSet = new Set(ids);
+  const links: DropAccessLink[] = preloadedLinks
+    ? preloadedLinks.filter((link) => idSet.has(link.productId))
+    : await prisma.dropProduct.findMany({
+        where: { productId: { in: ids } },
+        select: {
+          productId: true,
+          dropId: true,
+          drop: {
+            select: {
+              id: true,
+              status: true,
+              releaseDate: true,
+              earlyAccessAt: true,
+              closeAt: true,
+              requireAccessCode: true,
+            },
+          },
+        },
+      });
   if (!links.length) return result;
 
   const now = nowInput ? new Date(nowInput) : new Date();

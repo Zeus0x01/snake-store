@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { requireAdminApi } from '@/lib/auth';
 import { requireMutationOrigin } from '@/lib/rate-limit';
+import { logActivity } from '@/lib/audit';
 
 export const dynamic = 'force-dynamic';
 
@@ -65,4 +66,34 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ ok: false, error: 'معرّفات الإشعارات مطلوبة' }, { status: 400 });
   }
   return NextResponse.json({ ok: true });
+}
+
+export async function DELETE(request: Request) {
+  const forbidden = requireMutationOrigin(request);
+  if (forbidden) return forbidden;
+  const { admin, response } = await requireAdminApi('notifications.view');
+  if (!admin) return response;
+  const raw = await request.json().catch(() => null);
+  const body = (raw && typeof raw === 'object' ? raw : {}) as { ids?: unknown; all?: unknown; readOnly?: unknown };
+  let result = { count: 0 };
+  if (body.all) {
+    result = await prisma.notification.deleteMany({});
+  } else if (body.readOnly) {
+    result = await prisma.notification.deleteMany({ where: { reads: { some: { adminId: admin.id } } } });
+  } else if (Array.isArray(body.ids)) {
+    const ids = [...new Set(body.ids.map(String).filter(Boolean))].slice(0, 200);
+    if (!ids.length) return NextResponse.json({ ok: false, error: 'معرّفات الإشعارات مطلوبة' }, { status: 400 });
+    result = await prisma.notification.deleteMany({ where: { id: { in: ids } } });
+  } else {
+    return NextResponse.json({ ok: false, error: 'معرّفات الإشعارات مطلوبة' }, { status: 400 });
+  }
+  if (result.count > 0) {
+    await logActivity({
+      adminId: admin.id,
+      action: 'NOTIFICATIONS_DELETED',
+      resourceType: 'Notification',
+      summary: body.all ? `حذف كل الإشعارات (${result.count})` : `حذف ${result.count} إشعار`,
+    });
+  }
+  return NextResponse.json({ ok: true, deleted: result.count });
 }

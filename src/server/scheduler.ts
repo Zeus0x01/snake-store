@@ -2,7 +2,7 @@ import { Prisma, type ScheduledTask } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { logActivity } from '@/lib/audit';
 import { sanitizeAnnouncementText } from '@/lib/content-validation';
-import { getAnnouncementAdminState, publishAnnouncement } from '@/server/settings';
+import { getAnnouncementAdminState, normalizeAnnouncementHref, publishAnnouncement } from '@/server/settings';
 
 export type ScheduledTaskType =
   | 'PRODUCT_PUBLISH'
@@ -113,6 +113,7 @@ const handlers = new Map<ScheduledTaskType, ScheduledHandler>();
 const RETRY_DELAY_MS = 5 * 60 * 1000;
 const OPPORTUNISTIC_KEY = 'scheduler:last-opportunistic';
 const OPPORTUNISTIC_THROTTLE_MS = 20_000;
+let lastOpportunisticMemoryMs = 0;
 
 /** Register (or override) the handler for a scheduled task type. */
 export function registerScheduledHandler(type: ScheduledTaskType, handler: ScheduledHandler): void {
@@ -322,16 +323,29 @@ function lastOpportunisticMs(value: unknown): number {
 export async function processScheduledTasksThrottled(now: Date = new Date(), opts?: { ids?: string[] }): Promise<void> {
   try {
     const current = new Date(now);
+    // Fast path: this process already checked the DB in the last throttle window.
+    if (
+      !opts?.ids &&
+      lastOpportunisticMemoryMs &&
+      current.getTime() - lastOpportunisticMemoryMs >= 0 &&
+      current.getTime() - lastOpportunisticMemoryMs < OPPORTUNISTIC_THROTTLE_MS
+    ) {
+      return;
+    }
     const row = await prisma.storeSetting.findUnique({ where: { key: OPPORTUNISTIC_KEY } });
     if (row) {
       const last = lastOpportunisticMs(row.value);
-      if (Number.isFinite(last) && current.getTime() - last < OPPORTUNISTIC_THROTTLE_MS) return;
+      if (Number.isFinite(last) && current.getTime() - last < OPPORTUNISTIC_THROTTLE_MS) {
+        lastOpportunisticMemoryMs = last;
+        return;
+      }
     }
     await prisma.storeSetting.upsert({
       where: { key: OPPORTUNISTIC_KEY },
       create: { key: OPPORTUNISTIC_KEY, group: 'scheduler', value: { at: current.toISOString() } as never },
       update: { value: { at: current.toISOString() } as never },
     });
+    lastOpportunisticMemoryMs = current.getTime();
     await runDueScheduledTasks({ now: current, ids: opts?.ids });
   } catch (error) {
     console.error('scheduled tasks opportunistic run failed', error);
@@ -449,13 +463,17 @@ async function handleAnnouncementPublish(task: ScheduledTask) {
     : state.draftText;
   const text = sanitizeAnnouncementText(rawText);
   if (enabled && !text) throw new Error('Announcement text is required when enabled');
+  const hasHrefPayload = payload.href !== undefined || payload.draftHref !== undefined;
+  const href = hasHrefPayload
+    ? normalizeAnnouncementHref(payload.href !== undefined ? payload.href : payload.draftHref)
+    : state.draftHref;
 
-  await publishAnnouncement({ enabled, text }, task.createdById || undefined);
+  await publishAnnouncement({ enabled, text, href }, task.createdById || undefined);
   await prisma.contentRevision.create({
     data: {
       entityType: 'Announcement',
       entityId: 'website',
-      snapshot: { enabled, text },
+      snapshot: { enabled, text, href },
       createdBy: task.createdById || null,
     },
   });
@@ -481,6 +499,16 @@ async function handleDiscountToggle(task: ScheduledTask, active: boolean) {
     summary: active ? 'تفعيل كوبون عبر جدولة الإطلاق' : 'تعطيل كوبون عبر جدولة الإطلاق',
     metadata: { taskId: task.id },
   });
+  if (!active) {
+    try {
+      const mod = (await import('./automations')) as {
+        dispatchAutomationTrigger?: (event: string, eventKey: string, payload: Record<string, unknown>) => Promise<unknown>;
+      };
+      await mod.dispatchAutomationTrigger?.('DISCOUNT_EXPIRED', `discount.expired:${id}`, { discountId: id });
+    } catch {
+      // automation engine is optional; discount toggle must still succeed
+    }
+  }
 }
 
 async function handleDropLaunch(task: ScheduledTask) {

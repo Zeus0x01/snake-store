@@ -6,6 +6,7 @@ import { instapayEnabled } from './instapay';
 import { calculateDiscount, hydrateDiscountScopes, resolveBestAutomaticDiscount, type DiscountContext, type DiscountWithRelations } from './discounts';
 import { getSetting, DEFAULT_CHECKOUT, DEFAULT_GENERAL } from '@/server/settings';
 import { notifyNewOrder, notifyStockLevelsForProducts } from '@/server/notifications';
+import { dispatchAutomationTrigger } from '@/server/automations';
 import { assertCheckoutAvailable, StoreUnavailableError } from '@/server/store-control';
 
 export class OrderError extends Error {
@@ -422,6 +423,16 @@ export async function createOrder(rawInput: Partial<NewOrderInput> | null | unde
       city: order.city,
     }),
     notifyStockLevelsForProducts(lines.map((l) => l.productId)),
+    dispatchAutomationTrigger('NEW_ORDER_CREATED', `order.created:${order.id}`, {
+      orderId: order.id,
+      orderNumber: order.number,
+      total: order.total,
+      paymentMethod: order.paymentMethod,
+      paymentStatus: order.paymentStatus,
+      orderStatus: order.status,
+      customerId: order.customerId || null,
+      items: order.items.map((it) => ({ productId: it.productId, size: it.size, qty: it.qty })),
+    }),
   ]);
 
   return { order: { ...order, accessToken } };

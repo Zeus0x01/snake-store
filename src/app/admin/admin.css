@@ -2014,3 +2014,449 @@
     min-height: 52px;
   }
 }
+
+/* ============================================================
+   ADMIN POLISH — alignment, contrast, Shopify-like notifications
+   ============================================================ */
+
+/* Link buttons must keep their button text color (ad-root a inherits ink). */
+.ad-root a.ad-btn--dark,
+.ad-root .ad-btn--dark {
+  color: #fff;
+}
+.ad-root a.ad-btn--green,
+.ad-root .ad-btn--green {
+  color: #fff;
+}
+.ad-root a.ad-btn--red,
+.ad-root .ad-btn--red {
+  color: var(--ad-red);
+}
+.ad-root a.ad-btn--ghost,
+.ad-root .ad-btn--ghost {
+  color: var(--ad-muted);
+}
+.ad-root a.ad-btn--ghost:hover {
+  color: var(--ad-ink);
+}
+.ad-btn--dark:disabled,
+.ad-btn--green:disabled {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.ad-btn {
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.ad-actions {
+  align-items: center;
+  justify-content: flex-end;
+}
+.ad-page-head > div:first-child {
+  min-width: 0;
+  flex: 1 1 320px;
+}
+.ad-page-head h1 {
+  line-height: 1.35;
+}
+
+/* Consistent KPI grid used by Operations + Integrations + others. */
+.ad-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.ad-stats .ad-stat {
+  min-width: 0;
+  padding: 14px 16px;
+}
+.ad-stats .ad-stat-value {
+  font-size: 23px;
+}
+
+/* Tabs stay aligned in a single scrollable row. */
+.ad-tabs {
+  align-items: stretch;
+  gap: 2px;
+  scrollbar-width: thin;
+}
+.ad-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 40px;
+  line-height: 1.3;
+}
+.ad-tab.is-active {
+  font-weight: 700;
+}
+
+/* Filters align evenly across pages. */
+.ad-filters {
+  align-items: stretch;
+}
+.ad-filters > .ad-input,
+.ad-filters > .ad-select {
+  min-height: 38px;
+  height: 38px;
+}
+.ad-filters > .ad-btn {
+  min-height: 38px;
+}
+.ad-filters .ad-search {
+  flex: 1 1 240px;
+}
+
+/* Cards and table cells: stable vertical rhythm. */
+.ad-card-head {
+  align-items: center;
+}
+.ad-card-head > div:first-child {
+  min-width: 0;
+}
+.ad-card-head .ad-actions {
+  flex-wrap: wrap;
+}
+.ad-table th,
+.ad-table td {
+  vertical-align: middle;
+}
+.ad-table td .ad-row {
+  row-gap: 6px;
+}
+
+/* Image upload field used across content, drops, settings and store control. */
+.ad-image-field-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px;
+  border: 1px dashed var(--ad-line-2);
+  border-radius: 11px;
+  background: var(--ad-surface-2);
+}
+.ad-image-field-box .ad-image-field-preview {
+  margin-top: 0;
+  width: 112px;
+  flex: 0 0 112px;
+  height: 78px;
+  display: grid;
+  place-items: center;
+  background: #fff;
+}
+.ad-image-field-box .ad-image-field-preview img {
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+}
+.ad-image-field-empty {
+  font-size: 11px;
+  color: var(--ad-muted);
+  padding: 6px;
+  text-align: center;
+}
+.ad-image-field-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: 1 1 160px;
+}
+.ad-image-field .ad-upload-inline {
+  min-height: 34px;
+}
+
+/* Notification bell + Shopify-style activity panel */
+.ad-top-btn--bell {
+  gap: 5px;
+}
+.ad-top-btn--bell.is-open {
+  background: #fff;
+  border-color: var(--ad-line-2);
+  box-shadow: 0 0 0 3px rgba(47, 93, 70, 0.1);
+}
+.ad-bell-ico {
+  font-size: 14px;
+  line-height: 1;
+}
+.ad-notif-pop {
+  position: fixed;
+  top: 62px;
+  left: 20px;
+  width: min(420px, calc(100vw - 28px));
+  background: #fff;
+  border: 1px solid var(--ad-line);
+  border-radius: 16px;
+  box-shadow: 0 24px 64px rgba(20, 18, 14, 0.2), 0 2px 6px rgba(20, 18, 14, 0.06);
+  z-index: 70;
+  overflow: hidden;
+  transform-origin: top left;
+  animation: ad-notif-in 0.2s cubic-bezier(0.2, 1.2, 0.4, 1) both;
+}
+@keyframes ad-notif-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.ad-notif-head {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--ad-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--ad-surface-2);
+}
+.ad-notif-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.ad-notif-head-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ad-dark);
+  color: #fff;
+  font-size: 15px;
+  flex: 0 0 auto;
+}
+.ad-notif-title b {
+  display: block;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--ad-ink);
+}
+.ad-notif-title small {
+  display: block;
+  margin-top: 1px;
+  font-size: 11px;
+  color: var(--ad-muted);
+  font-weight: 500;
+}
+.ad-notif-markall {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  border: 1px solid var(--ad-line);
+  background: #fff;
+  color: var(--ad-ink-2);
+}
+.ad-notif-markall:hover:not(:disabled) {
+  background: #fff;
+  border-color: var(--ad-line-2);
+}
+.ad-notif-list {
+  max-height: 410px;
+  overflow-y: auto;
+  padding: 4px;
+}
+.ad-notif-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  text-align: right;
+  cursor: pointer;
+  font-family: inherit;
+  color: inherit;
+  position: relative;
+  transition: background 0.15s ease;
+}
+.ad-notif-item + .ad-notif-item {
+  margin-top: 1px;
+}
+.ad-notif-item:hover {
+  background: #f6f4ef;
+}
+.ad-notif-item.is-unread {
+  background: #f3f8f4;
+}
+.ad-notif-item.is-unread:hover {
+  background: #eaf4ed;
+}
+.ad-notif-item.is-unread::before {
+  content: none;
+}
+.ad-notif-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  flex: 0 0 auto;
+  font-family: var(--ad-font);
+}
+.ad-notif-ico--orders {
+  background: var(--ad-blue-bg);
+  color: var(--ad-blue);
+}
+.ad-notif-ico--payments {
+  background: var(--ad-green-bg);
+  color: var(--ad-green);
+}
+.ad-notif-ico--inventory {
+  background: var(--ad-amber-bg);
+  color: var(--ad-amber);
+}
+.ad-notif-ico--content {
+  background: #f3e9f8;
+  color: #6b3a86;
+}
+.ad-notif-ico--system {
+  background: #eeece6;
+  color: #4a463f;
+}
+.ad-notif-body {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ad-notif-item b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ad-ink);
+}
+.ad-notif-new {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--ad-green);
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  flex: 0 0 auto;
+}
+.ad-notif-item p {
+  margin: 0;
+  color: var(--ad-muted);
+  font-size: 12px;
+  line-height: 1.55;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ad-notif-item time {
+  display: block;
+  margin-top: 4px;
+  color: #928c82;
+  font-size: 10.5px;
+}
+.ad-notif-unread-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ad-green);
+  margin-top: 5px;
+  flex: 0 0 auto;
+}
+.ad-notif-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 34px 18px 30px;
+  text-align: center;
+  color: var(--ad-muted);
+}
+.ad-notif-empty > span {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ad-green-bg);
+  color: var(--ad-green);
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.ad-notif-empty b {
+  color: var(--ad-ink);
+  font-size: 13px;
+}
+.ad-notif-empty p {
+  margin: 0;
+  font-size: 12px;
+}
+.ad-notif-foot {
+  padding: 9px 12px;
+  border-top: 1px solid var(--ad-line);
+  background: var(--ad-surface-2);
+  display: flex;
+  justify-content: center;
+}
+.ad-notif-foot .ad-btn {
+  width: 100%;
+  color: var(--ad-ink);
+  font-weight: 600;
+}
+.ad-notif-foot .ad-btn:hover {
+  background: #fff;
+}
+
+@media (max-width: 900px) {
+  .ad-root a.ad-btn--dark,
+  .ad-root a.ad-btn--green {
+    color: #fff;
+  }
+  .ad-page-head .ad-actions {
+    justify-content: flex-start;
+  }
+  .ad-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .ad-stats .ad-stat:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  .ad-notif-pop {
+    top: calc(62px + env(safe-area-inset-top, 0px));
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-height: 76dvh;
+    display: flex;
+    flex-direction: column;
+  }
+  .ad-notif-head {
+    padding: 12px;
+  }
+  .ad-notif-list {
+    flex: 1 1 auto;
+    max-height: none;
+    overflow-y: auto;
+  }
+  .ad-notif-item {
+    padding: 11px 8px;
+  }
+  .ad-image-field-box .ad-image-field-preview {
+    width: 92px;
+    flex-basis: 92px;
+  }
+}

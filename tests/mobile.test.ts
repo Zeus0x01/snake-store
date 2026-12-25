@@ -77,10 +77,15 @@ function main() {
     'NEW_ORDER',
     'PAYMENT_SUBMITTED',
     'PAYMENT_VERIFICATION_REQUIRED',
+    'PAYMENT_VERIFIED',
     'ORDER_CANCELLED',
     'LOW_STOCK',
     'OUT_OF_STOCK',
     'ORDER_REQUIRES_ATTENTION',
+    'DROP_LAUNCHED',
+    'SYSTEM_ALERT',
+    'AUTOMATION',
+    'TEST_NOTIFICATION',
   ];
   assert.deepEqual(NOTIFICATION_EVENT_OPTIONS.map((e) => e.type), expectedEvents);
   assert.equal(new Set(PUSH_PREFERENCE_KEYS).size, PUSH_PREFERENCE_KEYS.length);

@@ -94,3 +94,30 @@ export async function PATCH(request: Request) {
   });
   return NextResponse.json({ ok: true, cart });
 }
+
+export async function DELETE(request: Request) {
+  const forbidden = requireMutationOrigin(request);
+  if (forbidden) return forbidden;
+  const { admin, response } = await requireAdminApi('customers.edit');
+  if (!admin) return response;
+  const raw = await request.json().catch(() => null);
+  const body = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const singleId = typeof body.id === 'string' ? body.id.trim() : '';
+  const ids = Array.isArray(body.ids)
+    ? [...new Set(body.ids.map(String).filter(Boolean))].slice(0, 200)
+    : singleId
+      ? [singleId]
+      : [];
+  if (!ids.length) return NextResponse.json({ ok: false, error: 'معرّف السلة مطلوب' }, { status: 400 });
+  const result = await prisma.abandonedCart.deleteMany({ where: { id: { in: ids } } });
+  if (!result.count) return NextResponse.json({ ok: false, error: 'السلة غير موجودة' }, { status: 404 });
+  await logActivity({
+    adminId: admin.id,
+    action: 'ABANDONED_CART_DELETED',
+    resourceType: 'AbandonedCart',
+    resourceId: ids.length === 1 ? ids[0] : null,
+    summary: ids.length === 1 ? 'حذف سلة متروكة نهائيًا' : `حذف ${result.count} سلة متروكة نهائيًا`,
+    metadata: { ids },
+  });
+  return NextResponse.json({ ok: true, deleted: result.count });
+}

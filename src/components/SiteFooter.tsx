@@ -41,10 +41,13 @@ export default async function SiteFooter() {
   return (
     <footer className="site-foot">
       <div className="site-foot-top">
-        <Link className="site-foot-brand" href="/" aria-label="SNAKE — الرئيسية">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="site-foot-logo" src="/img/brand/snake-logo-white.png" alt="SNAKE" width={1600} height={882} loading="lazy" />
-        </Link>
+        <div className="site-foot-brandcol">
+          <Link className="site-foot-brand" href="/" aria-label="SNAKE — الرئيسية">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className="site-foot-logo" src="/img/brand/snake-logo-white.png" alt="SNAKE" width={1600} height={882} loading="lazy" />
+          </Link>
+          <p className="site-foot-tag">إصدارات محدودة من القاهرة.</p>
+        </div>
         <nav className="site-foot-nav" aria-label="Footer">
           {nav.map((item, i) =>
             isExternal(item.href) ? (
@@ -71,7 +74,7 @@ export default async function SiteFooter() {
       </div>
       <div className="site-foot-row mono">
         <span>© 2026 SNAKE — CAIRO</span>
-        <span>INSTAPAY · 14 DAY EXCHANGE</span>
+        <span>24—48H PREP · 14 DAY EXCHANGE</span>
       </div>
       <div className="site-foot-word" aria-hidden="true">
         SNAKE

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useRef, useState } from 'react';
 import {
   adminFetch,
@@ -84,15 +85,77 @@ type OrderFull = {
 const TRANSITIONS: Record<string, string[]> = {
   AWAITING_PAYMENT: ['PLACED', 'CONFIRMED', 'CANCELLED'],
   PLACED: ['CONFIRMED', 'CANCELLED'],
-  CONFIRMED: ['PROCESSING', 'READY_FOR_SHIPMENT', 'SHIPPED', 'CANCELLED'],
-  PROCESSING: ['READY_FOR_SHIPMENT', 'SHIPPED', 'CANCELLED'],
-  READY_FOR_SHIPMENT: ['SHIPPED', 'CANCELLED'],
+  CONFIRMED: ['PROCESSING', 'READY_FOR_SHIPMENT', 'SHIPPED', 'OUT_FOR_DELIVERY', 'CANCELLED'],
+  PROCESSING: ['READY_FOR_SHIPMENT', 'SHIPPED', 'OUT_FOR_DELIVERY', 'CANCELLED'],
+  READY_FOR_SHIPMENT: ['SHIPPED', 'OUT_FOR_DELIVERY', 'CANCELLED'],
   SHIPPED: ['OUT_FOR_DELIVERY', 'DELIVERED', 'RETURNED'],
   OUT_FOR_DELIVERY: ['DELIVERED', 'RETURNED'],
   DELIVERED: ['RETURNED', 'REFUNDED'],
   RETURNED: ['REFUNDED'],
   CANCELLED: [],
   REFUNDED: [],
+};
+
+type RiskInfo = { score: number; level: 'LOW' | 'MEDIUM' | 'HIGH'; factors: string[] };
+type ReturnRow = {
+  id: string;
+  status: string;
+  reason: string | null;
+  note: string | null;
+  refundAmount: string | number;
+  createdAt: string;
+  completedAt: string | null;
+  trackingNumber: string | null;
+  items: { id: string; quantity: number; restock: boolean; restockedAt: string | null; orderItem: { id: number; name: string; size: string; price: number } }[];
+};
+type ExchangeRow = {
+  id: string;
+  status: string;
+  reason: string | null;
+  createdAt: string;
+  items: { id: string; productId: string; size: string; quantity: number; stockAppliedAt: string | null; product?: { name: string } }[];
+};
+
+const RETURN_STATUS_LABELS: Record<string, string> = {
+  REQUESTED: 'قيد الطلب',
+  APPROVED: 'موافق عليه',
+  RECEIVED: 'تم الاستلام',
+  COMPLETED: 'مكتمل',
+  REJECTED: 'مرفوض',
+  CANCELLED: 'ملغي',
+};
+
+const RETURN_ACTIONS: Record<string, { action: string; label: string }[]> = {
+  REQUESTED: [
+    { action: 'approve', label: 'موافقة' },
+    { action: 'reject', label: 'رفض' },
+    { action: 'cancel', label: 'إلغاء' },
+  ],
+  APPROVED: [
+    { action: 'receive', label: 'استلام وإرجاع المخزون' },
+    { action: 'cancel', label: 'إلغاء' },
+  ],
+  RECEIVED: [{ action: 'complete', label: 'إكمال وتسجيل الاسترداد' }],
+};
+
+const EXCHANGE_STATUS_LABELS: Record<string, string> = {
+  REQUESTED: 'قيد الطلب',
+  APPROVED: 'موافق عليه',
+  SHIPPED: 'تم الشحن',
+  COMPLETED: 'مكتمل',
+  CANCELLED: 'ملغي',
+};
+
+const EXCHANGE_ACTIONS: Record<string, { action: string; label: string }[]> = {
+  REQUESTED: [
+    { action: 'approve', label: 'موافقة' },
+    { action: 'cancel', label: 'إلغاء' },
+  ],
+  APPROVED: [
+    { action: 'ship', label: 'تم الشحن' },
+    { action: 'cancel', label: 'إلغاء' },
+  ],
+  SHIPPED: [{ action: 'complete', label: 'إكمال وخصم المخزون' }],
 };
 
 const EVENT_LABELS: Record<string, string> = {
@@ -116,21 +179,42 @@ function toDateInput(v: string | null) {
 
 export default function OrderDetailClient({
   initialOrder,
+  initialRisk = null,
+  initialReturns = [],
+  initialExchanges = [],
+  shippingProviders = [],
   canEdit,
   canRefund = false,
 }: {
   initialOrder: OrderFull;
+  initialRisk?: RiskInfo | null;
+  initialReturns?: ReturnRow[];
+  initialExchanges?: ExchangeRow[];
+  shippingProviders?: { id: string; name: string; code: string }[];
   canEdit: boolean;
   canRefund?: boolean;
 }) {
   const toast = useAdminToast();
+  const router = useRouter();
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [order, setOrder] = useState<OrderFull>(initialOrder);
+  const [risk] = useState<RiskInfo | null>(initialRisk);
+  const [returns, setReturns] = useState<ReturnRow[]>(initialReturns);
+  const [exchanges, setExchanges] = useState<ExchangeRow[]>(initialExchanges);
+  const [returnOpen, setReturnOpen] = useState(false);
+  const [returnReason, setReturnReason] = useState('');
+  const [returnNote, setReturnNote] = useState('');
+  const [returnQty, setReturnQty] = useState<Record<number, number>>({});
+  const [returnRestockChoice, setReturnRestockChoice] = useState<Record<number, boolean>>({});
   const [busy, setBusy] = useState('');
   const [fulfillmentDraft, setFulfillmentDraft] = useState(initialOrder.fulfillmentStatus);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
-  const trackingRef = useRef<HTMLInputElement>(null);
+  const shippingCardRef = useRef<HTMLDivElement>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
+  const [deliveryMode, setDeliveryMode] = useState<'SNAKE' | 'COMPANY'>(
+    initialOrder.shippingProvider ? 'COMPANY' : 'SNAKE',
+  );
   const [nextStatus, setNextStatus] = useState('');
   const [statusReason, setStatusReason] = useState('');
   const [restock, setRestock] = useState(true);
@@ -204,9 +288,11 @@ export default function OrderDetailClient({
   }
 
   const refresh = useCallback(async () => {
-    const res = await adminFetch<{ order?: OrderFull }>(`/api/admin/orders/${order.id}`);
+    const res = await adminFetch<{ order?: OrderFull; returns?: ReturnRow[]; exchanges?: ExchangeRow[] }>(`/api/admin/orders/${order.id}`);
     if (res.ok && res.data.order) {
       setOrder(res.data.order);
+      if (Array.isArray(res.data.returns)) setReturns(res.data.returns);
+      if (Array.isArray(res.data.exchanges)) setExchanges(res.data.exchanges);
       setFulfillmentDraft(res.data.order.fulfillmentStatus);
       setNextStatus('');
       setStatusReason('');
@@ -276,7 +362,21 @@ export default function OrderDetailClient({
     await patch({ paymentStatus: 'REJECTED', overrideReason: reason.trim() }, 'تم رفض إثبات الدفع', 'pay');
   }
 
+  function chooseDeliveryMode(mode: 'SNAKE' | 'COMPANY') {
+    setDeliveryMode(mode);
+    if (mode === 'SNAKE') {
+      setShipping((prev) => ({ ...prev, shippingProvider: '', trackingNumber: '' }));
+    }
+  }
+
   async function saveShipping() {
+    const isCompany = deliveryMode === 'COMPANY';
+    const provider = isCompany ? shipping.shippingProvider.trim() : '';
+    const tracking = isCompany ? shipping.trackingNumber.trim() : '';
+    if (isCompany && !provider) {
+      toast('اختر شركة الشحن أو اكتب اسمها، أو اختر «توصيل SNAKE»', true);
+      return;
+    }
     const cost = shipping.shippingCost.trim() === '' ? null : Number(shipping.shippingCost);
     if (cost !== null && (!Number.isFinite(cost) || cost < 0)) {
       toast('تكلفة الشحن غير صالحة', true);
@@ -284,14 +384,14 @@ export default function OrderDetailClient({
     }
     await patch(
       {
-        shippingProvider: shipping.shippingProvider,
-        trackingNumber: shipping.trackingNumber,
+        shippingProvider: provider,
+        trackingNumber: tracking,
         shippingCost: cost,
         dispatchDate: shipping.dispatchDate || '',
         estimatedDelivery: shipping.estimatedDelivery || '',
         deliveryNotes: shipping.deliveryNotes,
       },
-      'تم حفظ بيانات الشحن',
+      isCompany ? 'تم حفظ بيانات الشحن مع شركة الشحن' : 'تم حفظ بيانات التوصيل — توصيل SNAKE',
       'shipping',
     );
   }
@@ -311,6 +411,76 @@ export default function OrderDetailClient({
 
   async function quickStatus(status: string, body: Record<string, unknown> = {}, msg?: string) {
     await patch({ status, ...body }, msg || `تم نقل الطلب إلى «${ORDER_STATUS_LABELS[status]}»`, `q-${status}`);
+  }
+
+  async function submitReturn() {
+    if (!canEdit) return;
+    if (returnReason.trim().length < 2) {
+      toast('اكتب سبب المرتجع', true);
+      return;
+    }
+    const items = order.items
+      .map((it) => ({
+        orderItemId: it.id,
+        quantity: Math.floor(Number(returnQty[it.id] || 0)),
+        restock: Boolean(returnRestockChoice[it.id]),
+      }))
+      .filter((it) => it.quantity > 0);
+    if (!items.length) {
+      toast('حدد كمية قطعة واحدة على الأقل', true);
+      return;
+    }
+    setBusy('return');
+    const res = await adminFetch<{ error?: string }>('/api/admin/returns', {
+      method: 'POST',
+      json: { orderId: order.id, reason: returnReason.trim(), note: returnNote.trim() || null, items },
+    });
+    setBusy('');
+    if (!res.ok) {
+      toast(res.data.error || 'تعذر تسجيل المرتجع', true);
+      return;
+    }
+    setReturnOpen(false);
+    setReturnReason('');
+    setReturnNote('');
+    setReturnQty({});
+    setReturnRestockChoice({});
+    await refresh();
+    toast('تم تسجيل المرتجع');
+  }
+
+  async function returnAction(id: string, action: string) {
+    if (!canEdit) return;
+    if (action === 'complete' && !window.confirm('إكمال المرتجع سيسجل استردادًا ماليًا بمجموع قيمة القطع المرتجعة. متابعة؟')) return;
+    setBusy(`ret-${id}-${action}`);
+    const res = await adminFetch<{ error?: string; return?: ReturnRow }>('/api/admin/returns', {
+      method: 'PATCH',
+      json: { id, action },
+    });
+    setBusy('');
+    if (!res.ok) {
+      toast(res.data.error || 'تعذر تحديث المرتجع', true);
+      return;
+    }
+    await refresh();
+    toast('تم تحديث المرتجع');
+  }
+
+  async function exchangeAction(id: string, action: string) {
+    if (!canEdit) return;
+    if (action === 'complete' && !window.confirm('إكمال الاستبدال سيخصم القطع البديلة من المخزون. متابعة؟')) return;
+    setBusy(`exc-${id}-${action}`);
+    const res = await adminFetch<{ error?: string }>('/api/admin/exchanges', {
+      method: 'PATCH',
+      json: { id, action },
+    });
+    setBusy('');
+    if (!res.ok) {
+      toast(res.data.error || 'تعذر تحديث الاستبدال', true);
+      return;
+    }
+    await refresh();
+    toast('تم تحديث الاستبدال');
   }
 
   function openCancel() {
@@ -365,11 +535,34 @@ export default function OrderDetailClient({
     await patch({ paymentStatus: 'UNDER_VERIFICATION' }, 'تم تحويل الطلب إلى قيد مراجعة الدفع', 'payReview');
   }
 
+  async function deleteThisOrder() {
+    if (!canEdit || deleteBusy) return;
+    const ok = window.confirm(`حذف الطلب ${order.number} نهائيًا؟\nسيتم حذف العناصر والمدفوعات والمرتجعات وسجل الطلب. لا يمكن التراجع.`);
+    if (!ok) return;
+    const restock = window.confirm('هل تريد إرجاع كميات هذا الطلب إلى المخزون قبل الحذف؟\nموافق = إرجاع المخزون · إلغاء = حذف بدون تعديل المخزون.');
+    setDeleteBusy(true);
+    const res = await adminFetch<{ error?: string; restocked?: boolean }>(`/api/admin/orders/${order.id}`, {
+      method: 'DELETE',
+      json: { restock },
+    });
+    setDeleteBusy(false);
+    if (!res.ok) {
+      toast(res.data.error || 'تعذّر حذف الطلب', true);
+      return;
+    }
+    toast(res.data.restocked ? 'تم حذف الطلب وإرجاع المخزون' : 'تم حذف الطلب نهائيًا');
+    router.push('/admin/orders');
+    router.refresh();
+  }
+
   const transitions = TRANSITIONS[order.status] || [];
   const canConfirm = canEdit && transitions.includes('CONFIRMED');
   const canCancel = canEdit && transitions.includes('CANCELLED');
   const canShip = canEdit && transitions.includes('SHIPPED');
+  const canOutForDelivery = canEdit && transitions.includes('OUT_FOR_DELIVERY');
   const canDeliver = canEdit && transitions.includes('DELIVERED');
+  const manualDeliverySteps = ['PROCESSING', 'READY_FOR_SHIPMENT', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED'] as const;
+  const availableManualSteps = transitions.filter((s) => (manualDeliverySteps as readonly string[]).includes(s));
   const customerHref = order.customerId ? `/admin/customers/${order.customerId}` : null;
   const waPhone = order.phone.replace(/\D/g, '').replace(/^0/, '20');
   const visibleEvents = order.events.filter((e) => showInternalEvents || e.visibility !== 'INTERNAL');
@@ -388,7 +581,22 @@ export default function OrderDetailClient({
         <div className="ad-actions">
           <span className={`ad-badge ${statusBadgeClass(order.status)}`}>{ORDER_STATUS_LABELS[order.status] || order.status}</span>
           <span className={`ad-badge ${paymentBadgeClass(order.paymentStatus)}`}>{PAYMENT_STATUS_LABELS[order.paymentStatus] || order.paymentStatus}</span>
+          <a className="ad-btn ad-btn--sm" data-action="print-label" href={`/api/admin/orders/${order.id}/label`} target="_blank" rel="noreferrer">بوليصة الشحن ↗</a>
+          {canEdit && (
+            <button type="button" className="ad-btn ad-btn--sm" data-action="open-return" onClick={() => setReturnOpen(true)}>+ مرتجع</button>
+          )}
           <button type="button" className="ad-btn" onClick={() => window.print()}>طباعة</button>
+          {canEdit && (
+            <button
+              type="button"
+              className="ad-btn ad-btn--red ad-btn--sm"
+              data-action="delete-order"
+              disabled={deleteBusy}
+              onClick={() => void deleteThisOrder()}
+            >
+              {deleteBusy ? 'جاري الحذف…' : 'حذف الطلب'}
+            </button>
+          )}
         </div>
       </div>
 
@@ -555,6 +763,9 @@ export default function OrderDetailClient({
                     )}
                     {['CONFIRMED', 'PROCESSING', 'READY_FOR_SHIPMENT'].includes(order.status) && (
                       <button type="button" className="ad-btn ad-btn--sm" disabled={Boolean(busy)} onClick={() => quickStatus('SHIPPED', {}, 'تم تعليم الطلب كمشحون')}>تم الشحن</button>
+                    )}
+                    {order.status === 'SHIPPED' && (
+                      <button type="button" className="ad-btn ad-btn--sm" disabled={Boolean(busy)} onClick={() => quickStatus('OUT_FOR_DELIVERY', {}, 'الطلب الآن خارج للتوصيل')}>خارج للتوصيل</button>
                     )}
                     {canDeliver && (
                       <button type="button" className="ad-btn ad-btn--sm" disabled={Boolean(busy)} onClick={() => quickStatus('DELIVERED', {}, 'تم تسليم الطلب للعميل')}>تم التوصيل</button>
@@ -740,24 +951,134 @@ export default function OrderDetailClient({
             </div>
           )}
 
+          {(returns.length > 0 || exchanges.length > 0) && (
+            <div className="ad-card" data-card="returns">
+              <div className="ad-card-head">
+                <div>
+                  <h2>المرتجعات والاستبدالات</h2>
+                  <p>{returns.length} مرتجع · {exchanges.length} استبدال</p>
+                </div>
+              </div>
+              <div className="ad-card-body ad-stack">
+                {returns.map((r) => (
+                  <div key={r.id} className="ad-alert ad-alert--info" style={{ fontSize: 12 }}>
+                    <div className="ad-row" style={{ justifyContent: 'space-between' }}>
+                      <b>مرتجع · {RETURN_STATUS_LABELS[r.status] || r.status}</b>
+                      <span className="ad-muted">{fmtDateTime(r.createdAt)}</span>
+                    </div>
+                    <div>{r.items.map((it) => `${it.orderItem.name} (${it.orderItem.size}) ×${it.quantity}`).join(' · ')}</div>
+                    {r.reason && <div>السبب: {r.reason}</div>}
+                    {Number(r.refundAmount) > 0 && <div>الاسترداد: {egp(Number(r.refundAmount))}</div>}
+                    {canEdit && RETURN_ACTIONS[r.status] && (
+                      <div className="ad-row" style={{ marginTop: 6 }}>
+                        {RETURN_ACTIONS[r.status].map((a) => (
+                          <button
+                            key={a.action}
+                            type="button"
+                            className={`ad-btn ad-btn--sm${a.action === 'cancel' || a.action === 'reject' ? ' ad-btn--red' : a.action === 'approve' || a.action === 'complete' ? ' ad-btn--green' : ''}`}
+                            disabled={Boolean(busy)}
+                            onClick={() => void returnAction(r.id, a.action)}
+                          >
+                            {busy === `ret-${r.id}-${a.action}` ? '…' : a.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+                {exchanges.map((ex) => (
+                  <div key={ex.id} className="ad-alert ad-alert--info" style={{ fontSize: 12 }}>
+                    <div className="ad-row" style={{ justifyContent: 'space-between' }}>
+                      <b>استبدال · {EXCHANGE_STATUS_LABELS[ex.status] || ex.status}</b>
+                      <span className="ad-muted">{fmtDateTime(ex.createdAt)}</span>
+                    </div>
+                    <div>{ex.items.map((it) => `${it.product?.name || it.productId} (${it.size}) ×${it.quantity}`).join(' · ')}</div>
+                    {canEdit && EXCHANGE_ACTIONS[ex.status] && (
+                      <div className="ad-row" style={{ marginTop: 6 }}>
+                        {EXCHANGE_ACTIONS[ex.status].map((a) => (
+                          <button
+                            key={a.action}
+                            type="button"
+                            className={`ad-btn ad-btn--sm${a.action === 'cancel' ? ' ad-btn--red' : a.action === 'complete' ? ' ad-btn--green' : ''}`}
+                            disabled={Boolean(busy)}
+                            onClick={() => void exchangeAction(ex.id, a.action)}
+                          >
+                            {busy === `exc-${ex.id}-${a.action}` ? '…' : a.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {canEdit && (
-            <div className="ad-card">
+            <div className="ad-card" ref={shippingCardRef} data-card="shipping">
               <div className="ad-card-head">
                 <div>
                   <h2>الشحن والتتبع</h2>
-                  <p>بيانات تظهر للعميل في صفحة تتبع الطلب</p>
+                  <p>اختر طريقة التوصيل وحدّث حالة الطلب يدويًا أو أضف شركة شحن — تظهر للعميل في صفحة تتبع الطلب</p>
                 </div>
+                <span className="ad-badge ad-badge--muted">{deliveryMode === 'COMPANY' ? 'شركة شحن' : 'توصيل SNAKE'}</span>
               </div>
-              <div className="ad-card-body">
+              <div className="ad-card-body ad-stack">
+                <div>
+                  <span className="ad-small ad-muted">طريقة التوصيل</span>
+                  <div className="ad-row" style={{ marginTop: 6 }} role="group" aria-label="طريقة التوصيل">
+                    <button
+                      type="button"
+                      className={`ad-btn ad-btn--sm${deliveryMode === 'SNAKE' ? ' ad-btn--dark' : ''}`}
+                      data-delivery-mode="SNAKE"
+                      aria-pressed={deliveryMode === 'SNAKE'}
+                      onClick={() => chooseDeliveryMode('SNAKE')}
+                    >
+                      🛵 توصيل SNAKE (بنفسي)
+                    </button>
+                    <button
+                      type="button"
+                      className={`ad-btn ad-btn--sm${deliveryMode === 'COMPANY' ? ' ad-btn--dark' : ''}`}
+                      data-delivery-mode="COMPANY"
+                      aria-pressed={deliveryMode === 'COMPANY'}
+                      onClick={() => chooseDeliveryMode('COMPANY')}
+                    >
+                      🚚 شركة شحن
+                    </button>
+                  </div>
+                </div>
+
                 <div className="ad-form-grid ad-form-grid--3">
-                  <label className="ad-field">
-                    <span>شركة الشحن</span>
-                    <input className="ad-input" data-shipping-field="provider" value={shipping.shippingProvider} onChange={(e) => setShipping({ ...shipping, shippingProvider: e.target.value })} placeholder="مثال: Bosta / Aramex" />
-                  </label>
-                  <label className="ad-field">
-                    <span>رقم التتبع</span>
-                    <input ref={trackingRef} className="ad-input ad-input-ltr" data-shipping-field="tracking" value={shipping.trackingNumber} onChange={(e) => setShipping({ ...shipping, trackingNumber: e.target.value })} placeholder="Tracking number" />
-                  </label>
+                  {deliveryMode === 'COMPANY' && (
+                    <>
+                      <label className="ad-field">
+                        <span>شركة الشحن</span>
+                        <input
+                          className="ad-input"
+                          list="order-shipping-provider-list"
+                          data-shipping-field="provider"
+                          value={shipping.shippingProvider}
+                          onChange={(e) => setShipping({ ...shipping, shippingProvider: e.target.value })}
+                          placeholder="اختر شركة أو اكتب اسمها"
+                        />
+                        <datalist id="order-shipping-provider-list">
+                          {shippingProviders.map((p) => (
+                            <option key={p.id} value={p.name}>{p.code}</option>
+                          ))}
+                        </datalist>
+                      </label>
+                      <label className="ad-field">
+                        <span>رقم التتبع</span>
+                        <input
+                          className="ad-input ad-input-ltr"
+                          data-shipping-field="tracking"
+                          value={shipping.trackingNumber}
+                          onChange={(e) => setShipping({ ...shipping, trackingNumber: e.target.value })}
+                          placeholder="Tracking number"
+                        />
+                      </label>
+                    </>
+                  )}
                   <label className="ad-field">
                     <span>تكلفة الشحن الفعلية (EGP)</span>
                     <input className="ad-input" type="number" min={0} value={shipping.shippingCost} onChange={(e) => setShipping({ ...shipping, shippingCost: e.target.value })} />
@@ -775,7 +1096,48 @@ export default function OrderDetailClient({
                     <input className="ad-input" value={shipping.deliveryNotes} onChange={(e) => setShipping({ ...shipping, deliveryNotes: e.target.value })} placeholder="ملاحظات تظهر للعميل بخصوص التوصيل" />
                   </label>
                 </div>
-                <div className="ad-row" style={{ marginTop: 12 }}>
+
+                {deliveryMode === 'COMPANY' && shippingProviders.length === 0 && (
+                  <p className="ad-small ad-muted" style={{ margin: 0 }}>
+                    لا توجد شركات شحن مضافة. أضفها من <Link href="/admin/operations">التشغيل والشحن</Link> أو اكتب اسم الشركة يدويًا.
+                  </p>
+                )}
+
+                <div>
+                  <span className="ad-small ad-muted">تحديث حالة الطلب يدويًا (بدون انتظار شركة شحن)</span>
+                  <div className="ad-row" style={{ marginTop: 6 }}>
+                    {availableManualSteps.map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        className={`ad-btn ad-btn--sm${s === 'DELIVERED' ? ' ad-btn--green' : s === 'SHIPPED' || s === 'OUT_FOR_DELIVERY' ? ' ad-btn--dark' : ''}`}
+                        data-manual-status={s}
+                        disabled={Boolean(busy)}
+                        onClick={() => void quickStatus(s, {}, `تم تحديث حالة الطلب إلى «${ORDER_STATUS_LABELS[s] || s}»`)}
+                      >
+                        {busy === `q-${s}`
+                          ? 'جاري التحديث…'
+                          : s === 'SHIPPED'
+                            ? '🚚 تم الشحن'
+                            : s === 'OUT_FOR_DELIVERY'
+                              ? '🛵 خرج للتوصيل'
+                              : s === 'DELIVERED'
+                                ? '✅ تم التوصيل'
+                                : ORDER_STATUS_LABELS[s] || s}
+                      </button>
+                    ))}
+                    {order.status === 'DELIVERED' && (
+                      <span className="ad-small" style={{ color: 'var(--ad-green)', fontWeight: 700 }}>تم توصيل الطلب للعميل ✓</span>
+                    )}
+                  </div>
+                </div>
+
+                <p className="ad-small ad-muted" style={{ margin: 0 }}>
+                  {deliveryMode === 'COMPANY'
+                    ? 'اختر شركة من القائمة أو اكتب اسمها. عند وجود رقم تتبع يظهر رابط التتبع للعميل تلقائيًا إذا كانت الشركة مضافة بنظام تتبع.'
+                    : 'التوصيل بواسطة فريق SNAKE. لا تحتاج شركة شحن أو رقم تتبع. استخدم أزرار الحالة بالأعلى عند الشحن أو الخروج للتوصيل أو التسليم.'}
+                </p>
+                <div className="ad-row">
                   <button type="button" className="ad-btn ad-btn--dark" data-action="save-shipping" disabled={Boolean(busy)} onClick={saveShipping}>
                     {busy === 'shipping' ? 'جاري الحفظ…' : 'حفظ بيانات الشحن'}
                   </button>
@@ -889,6 +1251,27 @@ export default function OrderDetailClient({
             </div>
           )}
 
+          {risk && (
+            <div className="ad-card" data-card="risk">
+              <div className="ad-card-head">
+                <h2>مؤشر المخاطر</h2>
+                <span className={`ad-badge ${risk.level === 'HIGH' ? 'ad-badge--red' : risk.level === 'MEDIUM' ? 'ad-badge--amber' : 'ad-badge--green'}`}>
+                  {risk.level === 'HIGH' ? 'مرتفع' : risk.level === 'MEDIUM' ? 'متوسط' : 'منخفض'} · {risk.score}
+                </span>
+              </div>
+              <div className="ad-card-body">
+                <p className="ad-small ad-muted" style={{ marginTop: 0 }}>مؤشر استرشادي فقط — لا يرفض الطلب تلقائيًا.</p>
+                {risk.factors.length > 0 ? (
+                  <ul style={{ margin: 0, paddingRight: 18, fontSize: 12, lineHeight: 1.8 }}>
+                    {risk.factors.map((f) => <li key={f}>{f}</li>)}
+                  </ul>
+                ) : (
+                  <div className="ad-small ad-muted">لا توجد عوامل مخاطرة مسجلة.</div>
+                )}
+              </div>
+            </div>
+          )}
+
           <div className="ad-card">
             <div className="ad-card-head"><h2>ملخص سريع</h2></div>
             <div className="ad-card-body">
@@ -901,8 +1284,8 @@ export default function OrderDetailClient({
                 <dd>{FULFILLMENT_LABELS[order.fulfillmentStatus] || order.fulfillmentStatus}</dd>
                 <dt>طريقة الدفع</dt>
                 <dd>{PAYMENT_METHOD_LABELS[order.paymentMethod] || order.paymentMethod}</dd>
-                <dt>شركة الشحن</dt>
-                <dd>{order.shippingProvider || '—'}</dd>
+                <dt>طريقة التوصيل</dt>
+                <dd>{order.shippingProvider ? `شركة شحن — ${order.shippingProvider}` : 'توصيل SNAKE'}</dd>
                 <dt>رقم التتبع</dt>
                 <dd>{order.trackingNumber || '—'}</dd>
               </dl>
@@ -923,6 +1306,11 @@ export default function OrderDetailClient({
               🚚 تم الشحن
             </button>
           )}
+          {canOutForDelivery && (
+            <button type="button" className="ad-btn ad-btn--dark ad-btn--sm" data-quick-action="out-for-delivery" disabled={Boolean(busy)} onClick={() => void quickStatus('OUT_FOR_DELIVERY', {}, 'الطلب الآن خارج للتوصيل')}>
+              🛵 خرج للتوصيل
+            </button>
+          )}
           {canDeliver && (
             <button type="button" className="ad-btn ad-btn--green ad-btn--sm" data-quick-action="deliver" disabled={Boolean(busy)} onClick={() => void quickStatus('DELIVERED', {}, 'تم تسليم الطلب للعميل')}>
               📦 تم التوصيل
@@ -933,11 +1321,10 @@ export default function OrderDetailClient({
             className="ad-btn ad-btn--sm"
             data-quick-action="tracking"
             onClick={() => {
-              trackingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-              trackingRef.current?.focus();
+              shippingCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
             }}
           >
-            🔢 رقم التتبع
+            🚚 الشحن والتوصيل
           </button>
           <button
             type="button"
@@ -956,6 +1343,62 @@ export default function OrderDetailClient({
             </button>
           )}
         </div>
+      )}
+
+      {returnOpen && (
+        <Modal
+          title={`تسجيل مرتجع — ${order.number}`}
+          onClose={() => { if (busy !== 'return') setReturnOpen(false); }}
+          footer={
+            <>
+              <button type="button" className="ad-btn" onClick={() => setReturnOpen(false)} disabled={busy === 'return'}>تراجع</button>
+              <button type="button" className="ad-btn ad-btn--dark" data-action="submit-return" disabled={busy === 'return'} onClick={() => void submitReturn()}>
+                {busy === 'return' ? 'جاري التسجيل…' : 'تسجيل المرتجع'}
+              </button>
+            </>
+          }
+        >
+          <div className="ad-stack">
+            <div className="ad-alert ad-alert--info">اختر القطع والكميات المرتجعة. إرجاع المخزون يتم عند استلام المرتجع، والاسترداد يُسجل عند إكماله.</div>
+            {order.items.map((it) => {
+              const max = it.qty;
+              return (
+                <div key={it.id} className="ad-row" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                  <div style={{ flex: 1, minWidth: 160 }}>
+                    <b style={{ fontSize: 13 }}>{it.name}</b>
+                    <div className="ad-small ad-muted">مقاس {it.size} · متاح للإرجاع حتى {max}</div>
+                  </div>
+                  <input
+                    className="ad-input ad-input-ltr"
+                    type="number"
+                    min={0}
+                    max={max}
+                    style={{ width: 74 }}
+                    value={returnQty[it.id] ?? 0}
+                    onChange={(e) => setReturnQty({ ...returnQty, [it.id]: Math.min(max, Math.max(0, Math.floor(Number(e.target.value) || 0))) })}
+                    aria-label={`كمية مرتجع ${it.name}`}
+                  />
+                  <label className="ad-check" style={{ fontSize: 12 }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(returnRestockChoice[it.id])}
+                      onChange={(e) => setReturnRestockChoice({ ...returnRestockChoice, [it.id]: e.target.checked })}
+                    />
+                    إرجاع للمخزون
+                  </label>
+                </div>
+              );
+            })}
+            <label className="ad-field">
+              <span>سبب المرتجع (مطلوب)</span>
+              <input className="ad-input" value={returnReason} onChange={(e) => setReturnReason(e.target.value)} placeholder="مثال: مقاس غير مناسب" />
+            </label>
+            <label className="ad-field">
+              <span>ملاحظة (اختياري)</span>
+              <input className="ad-input" value={returnNote} onChange={(e) => setReturnNote(e.target.value)} />
+            </label>
+          </div>
+        </Modal>
       )}
 
       {cancelOpen && (

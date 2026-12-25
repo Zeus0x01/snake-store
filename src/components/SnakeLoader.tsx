@@ -7,13 +7,25 @@ type Phase = 'playing' | 'leaving' | 'gone';
 
 export default function SnakeLoader() {
   const pathname = usePathname();
-  const skipRoute = !!pathname && pathname.startsWith('/admin');
+  // The brand intro plays on the Home landing only, and only once per browser session,
+  // so it never delays deep links, refreshes, or repeat visits.
+  const hidden = pathname !== '/';
   const [phase, setPhase] = useState<Phase>('playing');
 
   useEffect(() => {
-    if (skipRoute) {
+    if (hidden) {
       setPhase('gone');
       return;
+    }
+
+    try {
+      if (window.sessionStorage.getItem('snake-intro-seen')) {
+        setPhase('gone');
+        return;
+      }
+      window.sessionStorage.setItem('snake-intro-seen', '1');
+    } catch {
+      /* storage unavailable — play the intro as usual */
     }
 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -28,9 +40,9 @@ export default function SnakeLoader() {
       window.clearTimeout(leaveTimer);
       window.clearTimeout(goneTimer);
     };
-  }, [skipRoute]);
+  }, [hidden]);
 
-  if (skipRoute || phase === 'gone') return null;
+  if (hidden || phase === 'gone') return null;
 
   return (
     <div
@@ -39,12 +51,19 @@ export default function SnakeLoader() {
       aria-live="polite"
       aria-label="جاري تحميل SNAKE"
     >
+      <span className="snake-loader-bands" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+        <i />
+      </span>
+
       <div className="snake-loader-inner" aria-hidden="true">
         <div className="snake-loader-mark-wrap">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             className="snake-loader-mark"
-            src="/img/brand/snake-logo-white-mark.png"
+            src="/img/brand/snake-logo-black-mark.png"
             alt=""
             width={1200}
             height={582}
@@ -54,6 +73,13 @@ export default function SnakeLoader() {
             <i />
           </span>
         </div>
+
+        <span className="snake-loader-swatches" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+          <i />
+        </span>
 
         <div className="snake-loader-meta">
           <span>LOADING</span>

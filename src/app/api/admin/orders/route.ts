@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { requireAdminApi } from '@/lib/auth';
-import { requireMutationOrigin } from '@/lib/rate-limit';
+import { rateLimit, requireMutationOrigin, tooManyRequests } from '@/lib/rate-limit';
 import { logActivity } from '@/lib/audit';
-import { OrderServiceError, updateOrder } from '@/server/orders';
+import { OrderServiceError, deleteOrderPermanently, updateOrder } from '@/server/orders';
 import { syncManualPaymentDecision } from '@/server/payment-telegram';
 import {
   FULFILLMENT_STATUS_LABELS,
@@ -160,7 +160,7 @@ export async function PATCH(request: Request) {
     const ids = body.ids.map(String).slice(0, 100);
     const patch = (body.patch && typeof body.patch === 'object' ? body.patch : {}) as Record<string, unknown>;
     const bulkPatch = bulkOrderUpdatePayload(patch);
-    if (!['CONFIRMED', 'PROCESSING', 'READY_FOR_SHIPMENT', 'SHIPPED', 'CANCELLED'].includes(String(bulkPatch.status || ''))) {
+    if (!['CONFIRMED', 'PROCESSING', 'READY_FOR_SHIPMENT', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'].includes(String(bulkPatch.status || ''))) {
       return NextResponse.json({ ok: false, error: 'حالة التحديث الجماعي غير مسموحة' }, { status: 400 });
     }
     const results: string[] = [];
@@ -256,9 +256,57 @@ export async function PATCH(request: Request) {
   }
 }
 
-export async function DELETE() {
-  return NextResponse.json(
-    { ok: false, error: 'لا يتم حذف الطلبات نهائيًا للحفاظ على السجل المحاسبي — استخدم الإلغاء.' },
-    { status: 405 },
-  );
+export async function DELETE(request: Request) {
+  const forbidden = requireMutationOrigin(request);
+  if (forbidden) return forbidden;
+  const { admin, response } = await requireAdminApi('orders.edit');
+  if (!admin) return response;
+  const limited = await rateLimit(`orders-delete:${admin.id}`, 30, 10 * 60);
+  if (!limited.allowed) return tooManyRequests(limited.resetAt);
+
+  const raw = await request.json().catch(() => null);
+  const body = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const singleId = typeof body.id === 'string' ? body.id.trim() : '';
+  const ids = Array.isArray(body.ids)
+    ? [...new Set(body.ids.map(String).filter(Boolean))].slice(0, 100)
+    : singleId
+      ? [singleId]
+      : [];
+  if (!ids.length) return NextResponse.json({ ok: false, error: 'معرّف الطلب مطلوب' }, { status: 400 });
+  const restock = Boolean(body.restock);
+
+  const deleted: { id: string; number: string; restocked: boolean }[] = [];
+  const failed: { id: string; error: string }[] = [];
+  for (const id of ids) {
+    try {
+      const result = await deleteOrderPermanently({ orderId: id, adminId: admin.id, restock });
+      deleted.push({ id: result.order.id, number: result.order.number, restocked: result.restocked });
+      await logActivity({
+        adminId: admin.id,
+        action: 'ORDER_DELETED',
+        resourceType: 'Order',
+        resourceId: id,
+        summary: `حذف الطلب ${result.order.number} نهائيًا`,
+        metadata: {
+          number: result.order.number,
+          status: result.order.status,
+          paymentStatus: result.order.paymentStatus,
+          total: result.order.total,
+          customerName: result.order.customerName,
+          restocked: result.restocked,
+        },
+      });
+    } catch (e) {
+      if (e instanceof OrderServiceError) failed.push({ id, error: e.message });
+      else {
+        console.error('admin order delete failed', e);
+        failed.push({ id, error: 'تعذّر حذف الطلب' });
+      }
+    }
+  }
+
+  if (!deleted.length) {
+    return NextResponse.json({ ok: false, error: failed[0]?.error || 'تعذّر حذف الطلب', failed }, { status: 400 });
+  }
+  return NextResponse.json({ ok: true, deleted, failed });
 }

@@ -116,6 +116,16 @@ export async function getPublicHomeSections(): Promise<PublicHomeSection[]> {
     const rows = await prisma.homepageSection.findMany({
       where: { visible: true },
       orderBy: { position: 'asc' },
+      select: {
+        id: true,
+        key: true,
+        type: true,
+        name: true,
+        position: true,
+        visible: true,
+        publishedContent: true,
+        draftContent: true,
+      },
     });
     const byKey = new Map(rows.map((r) => [r.key, r]));
     // Ensure every default exists even if an admin did not run seed.
@@ -174,6 +184,14 @@ export async function getPreviewHomeSections(): Promise<PublicHomeSection[]> {
     const rows = await prisma.homepageSection.findMany({
       where: { visible: true },
       orderBy: { position: 'asc' },
+      select: {
+        id: true,
+        key: true,
+        type: true,
+        name: true,
+        position: true,
+        draftContent: true,
+      },
     });
     if (!rows.length) return getPublicHomeSections();
     return rows.map((r) => {
@@ -244,6 +262,7 @@ export async function getPublicNav(location: string): Promise<PublicNavItem[]> {
     const rows = await prisma.navItem.findMany({
       where: { location, visible: true },
       orderBy: { position: 'asc' },
+      select: { id: true, label: true, labelAr: true, href: true, position: true },
     });
     if (rows.length) {
       return rows.map((r) => ({ id: r.id, label: r.label, labelAr: r.labelAr, href: r.href, position: r.position }));
@@ -262,12 +281,20 @@ export async function getPublicNav(location: string): Promise<PublicNavItem[]> {
 
 export async function getActiveCollections() {
   try {
-    const collections = await prisma.collection.findMany({
+    return await prisma.collection.findMany({
       where: { active: true },
       orderBy: [{ position: 'asc' }, { createdAt: 'desc' }],
-      include: { products: { orderBy: { position: 'asc' }, include: { product: true } } },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        description: true,
+        products: {
+          orderBy: { position: 'asc' },
+          select: { product: { select: { id: true, active: true, images: true } } },
+        },
+      },
     });
-    return collections;
   } catch {
     return [];
   }
@@ -277,18 +304,30 @@ export async function getCurrentDrop() {
   try {
     const { refreshDropLifecycle } = await import('@/server/drops');
     await refreshDropLifecycle().catch(() => undefined);
-    const include = { products: { orderBy: { position: 'asc' as const }, include: { product: true } } };
-    const live = await prisma.drop.findFirst({
-      where: { status: { in: ['LIVE', 'SOLD_OUT'] } },
-      orderBy: [{ isCurrent: 'desc' }, { number: 'desc' }],
-      include,
-    });
-    if (live) return live;
-    return await prisma.drop.findFirst({
-      where: { status: 'SCHEDULED' },
-      orderBy: [{ isCurrent: 'desc' }, { number: 'desc' }],
-      include,
-    });
+    const select = {
+      id: true,
+      slug: true,
+      name: true,
+      number: true,
+      description: true,
+      status: true,
+      releaseDate: true,
+      isCurrent: true,
+      products: { orderBy: { position: 'asc' as const }, select: { productId: true } },
+    };
+    const [live, scheduled] = await Promise.all([
+      prisma.drop.findFirst({
+        where: { status: { in: ['LIVE', 'SOLD_OUT'] } },
+        orderBy: [{ isCurrent: 'desc' }, { number: 'desc' }],
+        select,
+      }),
+      prisma.drop.findFirst({
+        where: { status: 'SCHEDULED' },
+        orderBy: [{ isCurrent: 'desc' }, { number: 'desc' }],
+        select,
+      }),
+    ]);
+    return live || scheduled;
   } catch {
     return null;
   }
@@ -322,7 +361,15 @@ export async function getPublishedLookbooks() {
     return await prisma.lookbook.findMany({
       where: { published: true },
       orderBy: [{ position: 'asc' }, { createdAt: 'desc' }],
-      include: { images: { orderBy: { position: 'asc' }, include: { media: true } } },
+      select: {
+        id: true,
+        title: true,
+        slug: true,
+        images: {
+          orderBy: { position: 'asc' },
+          select: { caption: true, imageUrl: true, media: { select: { url: true } } },
+        },
+      },
     });
   } catch {
     return [];

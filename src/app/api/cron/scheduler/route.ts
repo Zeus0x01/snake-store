@@ -24,7 +24,16 @@ export async function GET(request: Request) {
 
   try {
     const result = await runDueScheduledTasks({ limit: 50 });
-    return NextResponse.json({ ok: true, ...result });
+    let automationRetries = 0;
+    try {
+      const mod = (await import('@/server/automations')) as {
+        retryDueAutomationRuns?: (limit?: number) => Promise<{ processed: number }>;
+      };
+      automationRetries = (await mod.retryDueAutomationRuns?.(20))?.processed || 0;
+    } catch (error) {
+      console.error('automation retry sweep failed', error);
+    }
+    return NextResponse.json({ ok: true, ...result, automationRetries });
   } catch (error) {
     console.error('scheduler cron failed', error);
     return NextResponse.json({ ok: false, error: 'Scheduler cron failed' }, { status: 500 });

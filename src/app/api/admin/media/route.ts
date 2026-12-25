@@ -8,9 +8,13 @@ import {
   isSafeExternalImageUrl,
   sanitizeUploadFilename,
   sanitizeUploadFolder,
-  validateImageBuffer,
-  validateImageDataUrl,
 } from '@/lib/image-validation';
+import {
+  deleteStoredImage,
+  isUploadUrl,
+  saveStoredImageDataUrl,
+  saveUploadedFile,
+} from '@/lib/media-files';
 
 export const dynamic = 'force-dynamic';
 
@@ -58,18 +62,26 @@ export async function POST(request: Request) {
         return NextResponse.json({ ok: false, error: 'صيغة الصورة غير مدعومة (JPG / PNG / WEBP / GIF فقط)' }, { status: 400 });
       }
       const buffer = Buffer.from(await file.arrayBuffer());
-      const validation = validateImageBuffer(buffer, declared || null, { maxBytes: MAX_BYTES });
-      if (!validation.ok) {
-        return NextResponse.json({ ok: false, error: validation.error }, { status: 400 });
+      const folder = sanitizeUploadFolder(form.get('folder'), 'uploads');
+      const saved = await saveUploadedFile(buffer, {
+        declaredMime: declared || null,
+        folder,
+        maxBytes: MAX_BYTES,
+      });
+      if (!saved.ok) {
+        return NextResponse.json({ ok: false, error: saved.error }, { status: 400 });
       }
-      const dataUrl = `data:${validation.mime};base64,${buffer.toString('base64')}`;
+      const validation = saved;
       const asset = await prisma.mediaAsset.create({
         data: {
-          url: dataUrl,
+          url: saved.url,
+          storageKey: saved.storageKey,
           filename: sanitizeUploadFilename(form.get('filename') || file.name, 'upload'),
           mimeType: validation.mime,
+          width: validation.width,
+          height: validation.height,
           sizeBytes: validation.sizeBytes,
-          folder: sanitizeUploadFolder(form.get('folder'), 'uploads'),
+          folder,
           alt: String(form.get('alt') || '').slice(0, 300) || null,
           createdBy: admin.id,
         },
@@ -95,17 +107,33 @@ export async function POST(request: Request) {
     let mimeType = 'image/*';
     let sizeBytes = url.length;
     let imageMeta: { width: number; height: number } | null = null;
+    let storedUrl = url;
+    let storageKey: string | null = null;
+    let width: number | null = null;
+    let height: number | null = null;
 
     if (url.startsWith('/img/')) {
       if (url.length > 300 || url.includes('..') || /[\u0000-\u001f<>"'`\\]/.test(url)) {
         return NextResponse.json({ ok: false, error: 'رابط الصورة غير صالح' }, { status: 400 });
       }
+    } else if (isUploadUrl(url)) {
+      if (url.length > 300 || /[\u0000-\u001f<>"'`\\]/.test(url)) {
+        return NextResponse.json({ ok: false, error: 'رابط الصورة غير صالح' }, { status: 400 });
+      }
     } else if (url.startsWith('data:')) {
-      const validation = validateImageDataUrl(url, { maxBytes: MAX_BYTES });
-      if (!validation.ok) return NextResponse.json({ ok: false, error: validation.error }, { status: 400 });
-      mimeType = validation.mime;
-      sizeBytes = validation.sizeBytes;
-      imageMeta = { width: validation.width, height: validation.height };
+      // Old clients could send a base64 image. Store it as a file, never in the DB.
+      const saved = await saveStoredImageDataUrl(url, {
+        folder: sanitizeUploadFolder(body.folder, 'library'),
+        maxBytes: MAX_BYTES,
+      });
+      if (!saved.ok) return NextResponse.json({ ok: false, error: saved.error }, { status: 400 });
+      storedUrl = saved.url;
+      storageKey = saved.storageKey;
+      mimeType = saved.mime;
+      sizeBytes = saved.sizeBytes;
+      width = saved.width;
+      height = saved.height;
+      imageMeta = { width: saved.width, height: saved.height };
     } else if (isSafeExternalImageUrl(url)) {
       // Remote URL is stored as a reference only; it is never fetched server-side.
     } else {
@@ -114,9 +142,12 @@ export async function POST(request: Request) {
 
     const asset = await prisma.mediaAsset.create({
       data: {
-        url,
+        url: storedUrl,
+        storageKey,
         filename: sanitizeUploadFilename(body.filename, 'image'),
         mimeType,
+        width,
+        height,
         sizeBytes,
         folder: sanitizeUploadFolder(body.folder, 'library'),
         alt: String(body.alt || '').slice(0, 300) || null,
@@ -163,6 +194,15 @@ export async function DELETE(request: Request) {
     );
   }
   await prisma.mediaAsset.delete({ where: { id } });
+  const remainingWithFile = await prisma.mediaAsset.count({
+    where: {
+      OR: [
+        { url: asset.url },
+        ...(asset.storageKey ? [{ storageKey: asset.storageKey }] : []),
+      ],
+    },
+  });
+  if (remainingWithFile === 0) await deleteStoredImage({ url: asset.url, storageKey: asset.storageKey });
   await logActivity({ adminId: admin.id, action: 'MEDIA_DELETED', resourceType: 'MediaAsset', resourceId: id, summary: `حذف صورة ${asset.filename}` });
   return NextResponse.json({ ok: true });
 }

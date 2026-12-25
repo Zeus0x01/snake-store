@@ -120,6 +120,18 @@ async function main() {
   const crudCapitalIds: string[] = [];
   const crudAdIds: string[] = [];
   const startedAt = new Date();
+  // Existing live inventory is included in totals; capture it before adding test fixtures.
+  const baselineInventory = await prisma.product.findMany({ where: { active: true }, include: { sizes: true } });
+  let baselineQty = 0;
+  let baselineUncostedQty = 0;
+  let baselineRetailValue = new Prisma.Decimal(0);
+  for (const product of baselineInventory) {
+    for (const variant of product.sizes) {
+      baselineQty += variant.stock;
+      baselineRetailValue = baselineRetailValue.add(new Prisma.Decimal(variant.priceOverride ?? product.price).times(variant.stock));
+      if ((variant.costOverride ?? product.cost ?? null) === null) baselineUncostedQty += variant.stock;
+    }
+  }
   const range = resolveDateRange({ period: 'custom', from: '2001-03-01', to: '2001-03-31' });
   const day = (value: string) => cairoDayStartUtc(value);
   let initialLStock = 0;
@@ -507,7 +519,7 @@ async function main() {
     assert.deepEqual(dashboard.overview.uncostedWarnings, {
       soldQty: 0,
       returnedQty: 0,
-      inventoryQty: 2,
+      inventoryQty: baselineUncostedQty + 2,
       nonEgpMetaCurrencies: ['USD'],
     });
 
@@ -588,10 +600,10 @@ async function main() {
     assert.equal(dashboard.capital.inventoryInvestmentCash, '50.00');
     assert.equal(dashboard.capital.currentCashBalance, '2624.80');
 
-    assert.equal(dashboard.inventory.totalQuantity, 17);
+    assert.equal(dashboard.inventory.totalQuantity, baselineQty + 17);
     assert.equal(dashboard.inventory.costValue, '1300.00');
-    assert.equal(dashboard.inventory.retailValue, '4450.00');
-    assert.equal(dashboard.inventory.uncostedQty, 2);
+    assert.equal(dashboard.inventory.retailValue, baselineRetailValue.add('4450.00').toFixed(2));
+    assert.equal(dashboard.inventory.uncostedQty, baselineUncostedQty + 2);
     assert.equal(dashboard.inventory.uncosted, true);
     assert.equal(dashboard.inventory.soldCost, '540.00');
     assert.equal(dashboard.inventory.damagedLostCost, '80.00');

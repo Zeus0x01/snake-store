@@ -36,11 +36,14 @@ const BULK_OPTIONS = [
   { value: 'PROCESSING', label: 'قيد التجهيز' },
   { value: 'READY_FOR_SHIPMENT', label: 'جاهز للشحن' },
   { value: 'SHIPPED', label: 'تم الشحن' },
+  { value: 'OUT_FOR_DELIVERY', label: 'خرج للتوصيل' },
+  { value: 'DELIVERED', label: 'تم التوصيل' },
   { value: 'CANCELLED', label: 'إلغاء الطلب' },
 ];
 
 export default function OrdersClient({ canEdit }: { canEdit: boolean }) {
   const toast = useAdminToast();
+  const [deletingId, setDeletingId] = useState('');
   const [q, setQ] = useState('');
   const dq = useDebounced(q, 350);
   const [status, setStatus] = useState('');
@@ -136,6 +139,53 @@ export default function OrdersClient({ canEdit }: { canEdit: boolean }) {
     toast(failed ? `تم تحديث ${updated} وفشل ${failed} طلب` : `تم تحديث ${updated} طلب بنجاح`, failed > 0);
     setSelected(new Set());
     setBulkStatus('');
+    void load();
+  }
+
+  async function deleteOrder(o: OrderRow) {
+    const ok = window.confirm(`حذف الطلب ${o.number} نهائيًا؟\nسيتم حذف العناصر والمدفوعات والمرتجعات وسجل الطلب. لا يمكن التراجع.`);
+    if (!ok) return;
+    const restock = window.confirm('هل تريد إرجاع كميات هذا الطلب إلى المخزون قبل الحذف؟\nموافق = إرجاع المخزون · إلغاء = حذف بدون تعديل المخزون.');
+    setDeletingId(o.id);
+    const res = await adminFetch<{ error?: string; restocked?: boolean }>(`/api/admin/orders/${o.id}`, {
+      method: 'DELETE',
+      json: { restock },
+    });
+    setDeletingId('');
+    if (!res.ok) {
+      toast(res.data.error || 'تعذّر حذف الطلب', true);
+      return;
+    }
+    toast(res.data.restocked ? 'تم حذف الطلب وإرجاع المخزون' : 'تم حذف الطلب نهائيًا');
+    if (selected.has(o.id)) {
+      setSelected((prev) => {
+        const next = new Set(prev);
+        next.delete(o.id);
+        return next;
+      });
+    }
+    void load();
+  }
+
+  async function deleteSelectedOrders() {
+    if (!selected.size) return;
+    const ok = window.confirm(`حذف ${selected.size} طلب نهائيًا؟\nسيتم حذف العناصر والمدفوعات والمرتجعات وسجلات الطلبات. لا يمكن التراجع.`);
+    if (!ok) return;
+    const restock = window.confirm('هل تريد إرجاع كميات الطلبات المحددة إلى المخزون قبل الحذف؟\nموافق = إرجاع المخزون · إلغاء = حذف بدون تعديل المخزون.');
+    setBulkBusy(true);
+    const res = await adminFetch<{ deleted?: { id: string }[]; failed?: { id: string; error: string }[]; error?: string }>('/api/admin/orders', {
+      method: 'DELETE',
+      json: { ids: Array.from(selected), restock },
+    });
+    setBulkBusy(false);
+    if (!res.ok) {
+      toast(res.data.error || 'تعذّر حذف الطلبات', true);
+      return;
+    }
+    const deleted = res.data.deleted?.length || 0;
+    const failed = res.data.failed?.length || 0;
+    toast(failed ? `تم حذف ${deleted} وفشل ${failed} طلب` : `تم حذف ${deleted} طلب نهائيًا`, failed > 0);
+    setSelected(new Set());
     void load();
   }
 
@@ -258,6 +308,9 @@ export default function OrdersClient({ canEdit }: { canEdit: boolean }) {
             <button type="button" className="ad-btn ad-btn--dark ad-btn--sm" disabled={!bulkStatus || bulkBusy} onClick={applyBulk}>
               {bulkBusy ? 'جاري التحديث…' : 'تطبيق على المحدد'}
             </button>
+            <button type="button" className="ad-btn ad-btn--red ad-btn--sm" disabled={bulkBusy} onClick={() => void deleteSelectedOrders()}>
+              {bulkBusy ? 'جاري الحذف…' : 'حذف المحدد'}
+            </button>
             <button type="button" className="ad-btn ad-btn--ghost ad-btn--sm" onClick={() => setSelected(new Set())}>
               إلغاء التحديد
             </button>
@@ -319,7 +372,14 @@ export default function OrdersClient({ canEdit }: { canEdit: boolean }) {
                     </div>
                     <div className="ad-order-card-foot">
                       <b className="ad-num">{egp(o.total)}</b>
-                      <Link href={`/admin/orders/${o.id}`} className="ad-btn ad-btn--dark ad-btn--sm">فتح الطلب</Link>
+                      <div className="ad-row" style={{ gap: 5 }}>
+                        <Link href={`/admin/orders/${o.id}`} className="ad-btn ad-btn--dark ad-btn--sm">فتح الطلب</Link>
+                        {canEdit && (
+                          <button type="button" className="ad-btn ad-btn--red ad-btn--sm" disabled={deletingId === o.id} onClick={() => void deleteOrder(o)}>
+                            {deletingId === o.id ? '…' : 'حذف'}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </article>
                 ))}
@@ -396,9 +456,16 @@ export default function OrdersClient({ canEdit }: { canEdit: boolean }) {
                       </td>
                       <td className="ad-muted" data-label="التجهيز">{FULFILLMENT_LABELS[o.fulfillmentStatus] || o.fulfillmentStatus}</td>
                       <td data-label="">
-                        <Link href={`/admin/orders/${o.id}`} className="ad-btn ad-btn--sm">
-                          تفاصيل
-                        </Link>
+                        <div className="ad-row" style={{ gap: 5, flexWrap: 'nowrap' }}>
+                          <Link href={`/admin/orders/${o.id}`} className="ad-btn ad-btn--sm">
+                            تفاصيل
+                          </Link>
+                          {canEdit && (
+                            <button type="button" className="ad-btn ad-btn--red ad-btn--sm" disabled={deletingId === o.id} onClick={() => void deleteOrder(o)}>
+                              {deletingId === o.id ? '…' : 'حذف'}
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}

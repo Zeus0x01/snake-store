@@ -6,6 +6,7 @@ import {
   CONFIRMED_ORDER_STATUSES,
   META_TRACKED_SOURCES,
   REVERSED_ORDER_STATUSES,
+  adPlatformFromOrder,
 } from '@/lib/finance-types';
 import { restoreStockForOrder } from '@/server/orders';
 
@@ -157,6 +158,10 @@ function computePnl(data: PnlData) {
   let trackedRevenue = ZERO;
   let trackedCollectedRevenue = ZERO;
   const trackedNewCustomerIds = new Set<string>();
+  const firstPartyByPlatform = new Map<
+    string,
+    { orders: number; confirmed: number; delivered: number; revenue: Prisma.Decimal; collected: Prisma.Decimal }
+  >();
 
   for (const order of data.orders) {
     if (order.status === 'CANCELLED') {
@@ -194,6 +199,25 @@ function computePnl(data: PnlData) {
       .add(order.shippingCost ?? 0)
       .add(order.paymentFee ?? 0);
     if (order.status === 'DELIVERED') deliveredOrders += 1;
+
+    const attributedPlatform = adPlatformFromOrder(order);
+    if (attributedPlatform) {
+      const bucket = firstPartyByPlatform.get(attributedPlatform) || {
+        orders: 0,
+        confirmed: 0,
+        delivered: 0,
+        revenue: ZERO,
+        collected: ZERO,
+      };
+      bucket.orders += 1;
+      if (CONFIRMED_SET.has(order.status)) bucket.confirmed += 1;
+      if (order.status === 'DELIVERED') bucket.delivered += 1;
+      bucket.revenue = bucket.revenue.add(order.total);
+      if (order.collectedAt && ['PAID', 'REFUNDED'].includes(order.paymentStatus)) {
+        bucket.collected = bucket.collected.add(order.total);
+      }
+      firstPartyByPlatform.set(attributedPlatform, bucket);
+    }
 
     if (isMetaTracked(order)) {
       trackedOrders += 1;
@@ -245,6 +269,38 @@ function computePnl(data: PnlData) {
 
   const advertisingSpend = metaSpend.add(manualAdSpend).add(marketingExpenses);
   const attributedRevenue = metaPurchaseValue.add(manualAttributedRevenue);
+
+  const platformSpend = new Map<string, Prisma.Decimal>();
+  const platformAttributed = new Map<string, Prisma.Decimal>();
+  for (const row of egpManualAdExpenses) {
+    const platform = (row.platform || 'MANUAL').toUpperCase();
+    platformSpend.set(platform, (platformSpend.get(platform) || ZERO).add(row.amount));
+    platformAttributed.set(platform, (platformAttributed.get(platform) || ZERO).add(row.attributedRevenue));
+  }
+  platformSpend.set('META', (platformSpend.get('META') || ZERO).add(metaSpend));
+  platformAttributed.set('META', (platformAttributed.get('META') || ZERO).add(metaPurchaseValue));
+  const platformKeys = new Set<string>([...platformSpend.keys(), ...platformAttributed.keys(), ...firstPartyByPlatform.keys()]);
+  const platforms = [...platformKeys]
+    .map((platform) => {
+      const spend = platformSpend.get(platform) || ZERO;
+      const attributed = platformAttributed.get(platform) || ZERO;
+      const fp = firstPartyByPlatform.get(platform);
+      const firstPartyRevenue = fp?.revenue || ZERO;
+      return {
+        platform,
+        spend,
+        attributedRevenue: attributed,
+        platformRoas: ratio(attributed, spend, 4),
+        firstPartyOrders: fp?.orders || 0,
+        firstPartyConfirmed: fp?.confirmed || 0,
+        firstPartyDelivered: fp?.delivered || 0,
+        firstPartyRevenue,
+        firstPartyCollected: fp?.collected || ZERO,
+        firstPartyRoas: ratio(firstPartyRevenue, spend, 4),
+      };
+    })
+    .filter((row) => row.spend.greaterThan(0) || row.attributedRevenue.greaterThan(0) || row.firstPartyOrders > 0)
+    .sort((a, b) => b.spend.minus(a.spend).toNumber() || b.firstPartyRevenue.minus(a.firstPartyRevenue).toNumber());
 
   const operatingExpenses = fulfillmentCosts.add(manualOperatingExpenses).add(inventoryLossCost);
   const grossProfit = netRevenue.sub(cogs);
@@ -301,6 +357,7 @@ function computePnl(data: PnlData) {
     trackedRevenue,
     trackedCollectedRevenue,
     trackedNewCustomerIds,
+    platforms,
     metaImpressions,
     metaReach,
     metaClicks,
@@ -432,7 +489,7 @@ async function cashBefore(cutoff: Date): Promise<Prisma.Decimal> {
 async function getCashFlow(range: DateRange) {
   const start = range.start;
   const end = range.endExclusive;
-  const [openingCash, collections, paidExpenseGroups, paidAdAgg, allCapital] = await Promise.all([
+  const [openingCash, collections, paidExpenseGroups, paidAdAgg, allCapital, refundsAgg] = await Promise.all([
     cashBefore(start),
     prisma.order.findMany({
       where: {
@@ -472,17 +529,16 @@ async function getCashFlow(range: DateRange) {
       where: { voidedAt: null, date: { gte: start, lt: end } },
       select: { type: true, amount: true },
     }),
+    prisma.refund.aggregate({
+      _sum: { amount: true },
+      where: { createdAt: { gte: start, lt: end } },
+    }),
   ]);
 
   const incomeCollections = collections.filter((o) => o.paymentMethod !== 'COD');
   const codCollections = collections.filter((o) => o.paymentMethod === 'COD');
   const customerPaymentsReceived = sumDecimals(incomeCollections, (o) => o.total);
   const codCollectionsTotal = sumDecimals(codCollections, (o) => o.total);
-
-  const refundsAgg = await prisma.refund.aggregate({
-    _sum: { amount: true },
-    where: { createdAt: { gte: start, lt: end } },
-  });
   const refundsPaid = dec(refundsAgg._sum.amount);
 
   const expenseByCategory = new Map<string, Prisma.Decimal>();
@@ -650,13 +706,6 @@ export async function getProfitAndLossForRange(range: DateRange) {
 }
 
 export async function getFinanceDashboard(range: DateRange) {
-  const data = await loadPnlData(range);
-  const pnl = computePnl(data);
-  const inventory = await getInventoryValuation();
-  const cashFlow = await getCashFlow(range);
-  const receivables = await getReceivablesAndPayables(range.endExclusive);
-  const metaTotals = await getMetaDashboardTotals(range);
-
   // Cumulative net profit (used for retained / reinvested profits in capital management).
   const cumulativeRange: DateRange = {
     ...range,
@@ -665,13 +714,22 @@ export async function getFinanceDashboard(range: DateRange) {
     endExclusive: range.endExclusive,
     label: 'تراكمي',
   };
-  const cumulativeData = await loadPnlData(cumulativeRange);
-  const cumulativePnl = computePnl(cumulativeData);
 
-  const allCapitalRows = await prisma.capitalMovement.findMany({
-    where: { voidedAt: null, date: { lt: range.endExclusive } },
-    select: { type: true, amount: true },
-  });
+  // Every independent block loads in one parallel wave instead of six sequential waits.
+  const [data, inventory, cashFlow, receivables, metaTotals, cumulativeData, allCapitalRows] = await Promise.all([
+    loadPnlData(range),
+    getInventoryValuation(),
+    getCashFlow(range),
+    getReceivablesAndPayables(range.endExclusive),
+    getMetaDashboardTotals(range),
+    loadPnlData(cumulativeRange),
+    prisma.capitalMovement.findMany({
+      where: { voidedAt: null, date: { lt: range.endExclusive } },
+      select: { type: true, amount: true },
+    }),
+  ]);
+  const pnl = computePnl(data);
+  const cumulativePnl = computePnl(cumulativeData);
   const initialCapital = sumDecimals(
     allCapitalRows.filter((row) => row.type === 'INITIAL_CAPITAL'),
     (row) => row.amount,
@@ -792,6 +850,18 @@ export async function getFinanceDashboard(range: DateRange) {
       metaClicks: pnl.metaClicks,
       metaLinkClicks: pnl.metaLinkClicks,
       manualAttribution: true,
+      platforms: pnl.platforms.map((row) => ({
+        platform: row.platform,
+        spend: moneyText(row.spend),
+        attributedRevenue: moneyText(row.attributedRevenue),
+        platformRoas: ratioTextDecimal(row.platformRoas, 4),
+        firstPartyOrders: row.firstPartyOrders,
+        firstPartyConfirmed: row.firstPartyConfirmed,
+        firstPartyDelivered: row.firstPartyDelivered,
+        firstPartyRevenue: moneyText(row.firstPartyRevenue),
+        firstPartyCollected: moneyText(row.firstPartyCollected),
+        firstPartyRoas: ratioTextDecimal(row.firstPartyRoas, 4),
+      })),
     },
     capital: {
       initialCapital: moneyText(initialCapital),

@@ -7,6 +7,7 @@ import { colorName } from '@/lib/colors';
 type Tracked = {
   number: string;
   status: string;
+  fulfillmentStatus?: string | null;
   paymentStatus: string;
   paymentMethod?: string;
   createdAt: string;
@@ -16,9 +17,11 @@ type Tracked = {
   discountAmount?: number;
   city: string;
   trackingNumber?: string | null;
+  trackingUrl?: string | null;
   shippingProvider?: string | null;
   estimatedDelivery?: string | null;
-  events?: { id: string; type: string; note: string | null; createdAt: string }[];
+  deliveryNotes?: string | null;
+  events?: { id: string; type: string; fromStatus?: string | null; toStatus?: string | null; note: string | null; createdAt: string }[];
   items: { name: string; size: string; color: string; qty: number; price: number }[];
 };
 
@@ -41,6 +44,37 @@ const EVENT_LABELS: Record<string, string> = {
   PAYMENT_PROOF_SUBMITTED: 'تم إرسال إثبات الدفع',
   PAYMENT_VERIFIED: 'تم تأكيد الدفع',
   SHIPPING_UPDATED: 'تحديث بيانات الشحن',
+  FULFILLMENT_CHANGED: 'تحديث التجهيز',
+  RETURN_REQUESTED: 'تم تسجيل مرتجع',
+  RETURN_APPROVED: 'تمت الموافقة على المرتجع',
+  RETURN_RECEIVED: 'تم استلام المرتجع',
+  RETURN_COMPLETED: 'اكتمل المرتجع',
+  EXCHANGE_REQUESTED: 'تم تسجيل استبدال',
+  EXCHANGE_COMPLETED: 'اكتمل الاستبدال',
+};
+
+const STATUS_LABELS: Record<string, string> = {
+  AWAITING_PAYMENT: 'بانتظار الدفع',
+  PLACED: 'تم استلام الطلب',
+  CONFIRMED: 'تم التأكيد',
+  PROCESSING: 'قيد التجهيز',
+  READY_FOR_SHIPMENT: 'جاهز للشحن',
+  SHIPPED: 'تم الشحن',
+  OUT_FOR_DELIVERY: 'خارج للتوصيل',
+  DELIVERED: 'تم التوصيل',
+  CANCELLED: 'تم الإلغاء',
+  RETURNED: 'تم الإرجاع',
+  REFUNDED: 'تم استرداد المبلغ',
+};
+
+const FULFILL_LABELS: Record<string, string> = {
+  UNFULFILLED: 'غير مجهز',
+  PROCESSING: 'قيد التجهيز',
+  READY: 'جاهز',
+  SHIPPED: 'تم الشحن',
+  OUT_FOR_DELIVERY: 'خارج للتوصيل',
+  DELIVERED: 'تم التوصيل',
+  RETURNED: 'مرتجع',
 };
 
 const PAY_LABELS: Record<string, string> = {
@@ -63,11 +97,16 @@ export default function TrackOrderForm() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
+    if (!id.trim()) {
+      setError('يرجى إدخال كود الطلب.');
+      return;
+    }
     setBusy(true);
     setError('');
     setOrder(null);
     try {
-      const res = await fetch(`/api/orders/track?id=${encodeURIComponent(id.trim())}&phone=${encodeURIComponent(phone.trim())}`);
+      const phoneQuery = phone.trim() ? `&phone=${encodeURIComponent(phone.trim())}` : '';
+      const res = await fetch(`/api/orders/track?id=${encodeURIComponent(id.trim())}${phoneQuery}`);
       const data = await res.json();
       if (!res.ok || !data.ok) {
         setError(data.error || 'لم نعثر على طلب بهذه البيانات.');
@@ -90,7 +129,7 @@ export default function TrackOrderForm() {
       <form className="st-form" onSubmit={submit} noValidate>
         <div className="st-field">
           <label className="st-label" htmlFor="tr-id">
-            رقم الطلب
+            كود الطلب
           </label>
           <input
             id="tr-id"
@@ -98,12 +137,13 @@ export default function TrackOrderForm() {
             value={id}
             onChange={(e) => setId(e.target.value)}
             placeholder="SNK-2612-XXXXX"
+            autoComplete="off"
             required
           />
         </div>
         <div className="st-field">
           <label className="st-label" htmlFor="tr-phone">
-            رقم الهاتف
+            رقم الهاتف (اختياري)
           </label>
           <input
             id="tr-phone"
@@ -111,8 +151,7 @@ export default function TrackOrderForm() {
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             inputMode="numeric"
-            placeholder="01xxxxxxxxx"
-            required
+            placeholder="01xxxxxxxxx — اختياري"
           />
         </div>
         {error && <div className="st-error st-field--full">{error}</div>}
@@ -127,6 +166,10 @@ export default function TrackOrderForm() {
             <b>{order.number}</b>
             <span className="mono">{new Date(order.createdAt).toLocaleDateString('ar-EG')}</span>
           </div>
+          <p className="st-note" style={{ margin: '8px 0 0' }}>
+            حالة الطلب: <b>{STATUS_LABELS[order.status] || order.status}</b>
+            {order.fulfillmentStatus ? ` · التجهيز: ${FULFILL_LABELS[order.fulfillmentStatus] || order.fulfillmentStatus}` : ''}
+          </p>
           {cancelled ? (
             <p className="track-cancelled">تم إلغاء هذا الطلب. إذا كان ذلك غير متوقع، يرجى التواصل معنا.</p>
           ) : returned ? (
@@ -142,23 +185,40 @@ export default function TrackOrderForm() {
             </ol>
           )}
 
-          {(order.trackingNumber || order.shippingProvider) && (
-            <p className="st-note" style={{ marginTop: 10 }}>
-              {order.shippingProvider ? `شركة الشحن: ${order.shippingProvider}` : ''}
-              {order.shippingProvider && order.trackingNumber ? ' · ' : ''}
-              {order.trackingNumber ? (
-                <>
-                  رقم التتبع: <b dir="ltr">{order.trackingNumber}</b>
-                </>
-              ) : null}
-              {order.estimatedDelivery ? (
-                <>
-                  <br />
-                  التسليم المتوقع: {new Date(order.estimatedDelivery).toLocaleDateString('ar-EG')}
-                </>
-              ) : null}
-            </p>
-          )}
+          {(() => {
+            const withCarrier = Boolean(order.shippingProvider);
+            const inDelivery = ['SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED'].includes(order.status);
+            if (!order.trackingNumber && !withCarrier && !order.estimatedDelivery && !inDelivery) return null;
+            return (
+              <div className="st-note" style={{ marginTop: 10 }}>
+                <p style={{ margin: 0 }}>
+                  {withCarrier
+                    ? `شركة الشحن: ${order.shippingProvider}`
+                    : inDelivery
+                      ? 'التوصيل: فريق SNAKE'
+                      : ''}
+                  {order.trackingNumber ? (
+                    <>
+                      {withCarrier || inDelivery ? ' · ' : ''}
+                      رقم التتبع: <b dir="ltr">{order.trackingNumber}</b>
+                    </>
+                  ) : null}
+                  {order.estimatedDelivery ? (
+                    <>
+                      <br />
+                      التسليم المتوقع: {new Date(order.estimatedDelivery).toLocaleDateString('ar-EG')}
+                    </>
+                  ) : null}
+                </p>
+                {order.deliveryNotes ? <p style={{ margin: '6px 0 0' }}>{order.deliveryNotes}</p> : null}
+                {order.trackingUrl && order.trackingNumber ? (
+                  <a className="st-btn st-btn--ghost st-btn--sm" style={{ marginTop: 8 }} href={order.trackingUrl} target="_blank" rel="noreferrer">
+                    تتبع الشحنة لدى شركة الشحن ↗
+                  </a>
+                ) : null}
+              </div>
+            );
+          })()}
 
           <div className="st-lines">
             {order.items.map((i, idx) => (
@@ -191,6 +251,7 @@ export default function TrackOrderForm() {
                   <div key={ev.id} className="st-sum-row" style={{ alignItems: 'flex-start', gap: 10 }}>
                     <span>
                       {EVENT_LABELS[ev.type] || 'تحديث الطلب'}
+                      {ev.type === 'STATUS_CHANGED' && ev.toStatus ? ` — ${STATUS_LABELS[ev.toStatus] || ev.toStatus}` : ''}
                       {ev.note ? <span style={{ display: 'block', color: 'var(--steel)', fontSize: 12 }}>{ev.note}</span> : null}
                     </span>
                     <span style={{ fontFamily: 'var(--mono)', fontSize: 9, color: 'var(--steel)', whiteSpace: 'nowrap' }}>

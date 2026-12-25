@@ -43,6 +43,7 @@ export default function NotificationsClient() {
   const [soundOn, setSoundOn] = useState(true);
   const [prefEvents, setPrefEvents] = useState<PrefEvent[]>([]);
   const [prefsLoading, setPrefsLoading] = useState(true);
+  const [permission, setPermission] = useState<NotificationPermission | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -72,7 +73,9 @@ export default function NotificationsClient() {
 
   useEffect(() => {
     void load();
-    setSupported(pushSupported());
+    const ok = pushSupported();
+    setSupported(ok);
+    if (ok && typeof Notification !== 'undefined') setPermission(Notification.permission);
   }, [load]);
 
   async function toggleSound() {
@@ -130,6 +133,52 @@ export default function NotificationsClient() {
     toast('تم تعليم كل الإشعارات كمقروءة');
   }
 
+  async function deleteNotif(n: Notif) {
+    const res = await adminFetch<{ error?: string; deleted?: number }>('/api/admin/notifications', {
+      method: 'DELETE',
+      json: { ids: [n.id] },
+    });
+    if (!res.ok) {
+      toast(res.data.error || 'تعذّر حذف الإشعار', true);
+      return;
+    }
+    setNotifs((list) => list.filter((x) => x.id !== n.id));
+    if (!n.read) setUnread((u) => Math.max(0, u - 1));
+    toast('تم حذف الإشعار');
+  }
+
+  async function deleteRead() {
+    if (!window.confirm('حذف كل الإشعارات المقروءة؟')) return;
+    setBusy('delete-read');
+    const res = await adminFetch<{ error?: string; deleted?: number }>('/api/admin/notifications', {
+      method: 'DELETE',
+      json: { readOnly: true },
+    });
+    setBusy('');
+    if (!res.ok) {
+      toast(res.data.error || 'تعذّر حذف الإشعارات', true);
+      return;
+    }
+    toast(`تم حذف ${res.data.deleted || 0} إشعار مقروء`);
+    void load();
+  }
+
+  async function deleteAll() {
+    if (!window.confirm('حذف جميع الإشعارات نهائيًا؟')) return;
+    setBusy('delete-all');
+    const res = await adminFetch<{ error?: string; deleted?: number }>('/api/admin/notifications', {
+      method: 'DELETE',
+      json: { all: true },
+    });
+    setBusy('');
+    if (!res.ok) {
+      toast(res.data.error || 'تعذّر حذف الإشعارات', true);
+      return;
+    }
+    toast(`تم حذف ${res.data.deleted || 0} إشعار`);
+    void load();
+  }
+
   function openNotif(n: Notif) {
     if (!n.read) void markRead([n.id]);
     if (n.relatedOrderId) router.push(`/admin/orders/${n.relatedOrderId}`);
@@ -172,6 +221,8 @@ export default function NotificationsClient() {
         <div className="ad-actions">
           <button type="button" className="ad-btn" onClick={() => void load()} disabled={loading}>⟳ تحديث</button>
           <button type="button" className="ad-btn" onClick={markAll} disabled={unread === 0}>تعليم الكل كمقروء ({unread})</button>
+          <button type="button" className="ad-btn ad-btn--red" onClick={() => void deleteRead()} disabled={Boolean(busy)}>حذف المقروءة</button>
+          <button type="button" className="ad-btn ad-btn--red" onClick={() => void deleteAll()} disabled={Boolean(busy)}>حذف الكل</button>
         </div>
       </div>
 
@@ -193,9 +244,9 @@ export default function NotificationsClient() {
           <button type="button" className="ad-btn ad-btn--ghost" onClick={toggleSound} disabled={Boolean(busy)}>
             {soundOn ? '🔊 الصوت مفعّل' : '🔇 الصوت مكتوم'}
           </button>
-          {typeof Notification !== 'undefined' && (
+          {permission !== null && (
             <span className="ad-small ad-muted">
-              حالة الإذن: {Notification.permission === 'granted' ? 'مسموح' : Notification.permission === 'denied' ? 'مرفوض من المتصفح' : 'لم يُطلب بعد'}
+              حالة الإذن: {permission === 'granted' ? 'مسموح' : permission === 'denied' ? 'مرفوض من المتصفح' : 'لم يُطلب بعد'}
             </span>
           )}
         </div>
@@ -287,6 +338,13 @@ export default function NotificationsClient() {
                     {!n.read && (
                       <button type="button" className="ad-btn ad-btn--sm" onClick={(e) => { e.stopPropagation(); void markRead([n.id]); }}>تعليم كمقروء</button>
                     )}
+                    <button
+                      type="button"
+                      className="ad-btn ad-btn--red ad-btn--sm"
+                      onClick={(e) => { e.stopPropagation(); void deleteNotif(n); }}
+                    >
+                      حذف
+                    </button>
                   </div>
                 </div>
               ))}

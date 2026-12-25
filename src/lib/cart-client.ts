@@ -167,6 +167,11 @@ export function setLineQty(productId: string, size: string, qty: number, color?:
   return lines;
 }
 
+export function replaceCart(lines: CartLine[]) {
+  save(lines);
+  return lines;
+}
+
 export function clearCart() {
   if (typeof window === 'undefined') return;
   // Order success: the server already marked this cart RECOVERED by token.
@@ -183,6 +188,17 @@ export function clearCart() {
     localStorage.removeItem(CART_TOKEN_KEY);
   } catch {}
   window.dispatchEvent(new CustomEvent('snake:cart', { detail: [] }));
+}
+
+/** Opens the mini-cart drawer from any client surface (header, quick add, PDP). */
+export function openCartDrawer() {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('snake:cart-open'));
+}
+
+export function subscribeCartOpen(fn: () => void) {
+  window.addEventListener('snake:cart-open', fn);
+  return () => window.removeEventListener('snake:cart-open', fn);
 }
 
 export function cartCount(lines = getCart()) {

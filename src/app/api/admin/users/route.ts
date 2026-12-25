@@ -107,6 +107,14 @@ export async function PATCH(request: Request) {
       data: { revokedAt: new Date() },
     });
     await revokePushSubscriptionsForAdmin(id);
+    try {
+      const mod = (await import('@/server/mobile-auth')) as {
+        revokeMobileSessionsForAdmin?: (adminId: string) => Promise<void>;
+      };
+      await mod.revokeMobileSessionsForAdmin?.(id);
+    } catch (error) {
+      console.error('mobile session revoke failed', error);
+    }
   }
   await logActivity({
     adminId: admin.id,
@@ -117,4 +125,36 @@ export async function PATCH(request: Request) {
     metadata: { changed: Object.keys(data) },
   });
   return NextResponse.json({ ok: true, user: updated });
+}
+
+export async function DELETE(request: Request) {
+  const forbidden = requireMutationOrigin(request);
+  if (forbidden) return forbidden;
+  const { admin, response } = await requireAdminApi('users.manage');
+  if (!admin) return response;
+  const raw = await request.json().catch(() => null);
+  const body = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const id = String(body.id || '').trim();
+  if (!id) return NextResponse.json({ ok: false, error: 'معرّف المستخدم مطلوب' }, { status: 400 });
+  if (id === admin.id) {
+    return NextResponse.json({ ok: false, error: 'لا يمكنك حذف حسابك الحالي' }, { status: 400 });
+  }
+  const user = await prisma.adminUser.findUnique({ where: { id }, select: { id: true, email: true, name: true, role: true, active: true } });
+  if (!user) return NextResponse.json({ ok: false, error: 'المستخدم غير موجود' }, { status: 404 });
+  if (user.role === 'OWNER' && user.active) {
+    const activeOwners = await prisma.adminUser.count({ where: { role: 'OWNER', active: true } });
+    if (activeOwners <= 1) {
+      return NextResponse.json({ ok: false, error: 'لا يمكن حذف آخر مالك نشط' }, { status: 400 });
+    }
+  }
+  await prisma.adminUser.delete({ where: { id } });
+  await logActivity({
+    adminId: admin.id,
+    action: 'ADMIN_USER_DELETED',
+    resourceType: 'AdminUser',
+    resourceId: id,
+    summary: `حذف المستخدم الإداري ${user.email} نهائيًا`,
+    metadata: { email: user.email, name: user.name, role: user.role },
+  });
+  return NextResponse.json({ ok: true, deleted: true });
 }

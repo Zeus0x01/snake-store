@@ -1,11 +1,11 @@
-import Link from 'next/link';
+﻿import Link from 'next/link';
 import StoreHeader from '@/components/StoreHeader';
 
 export default function NotFound() {
   return (
     <div className="st st-dark-page">
       <StoreHeader />
-      <div className="st-wrap">
+      <main id="main-content" className="st-wrap">
         <div className="st-section">
           <div className="st-kicker">404 / NOT FOUND</div>
           <h1 className="st-h1">الصفحة غير موجودة.</h1>
@@ -21,7 +21,7 @@ export default function NotFound() {
             </Link>
           </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

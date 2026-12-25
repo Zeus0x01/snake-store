@@ -102,6 +102,18 @@ type FinanceData = {
     metaClicks: number;
     metaLinkClicks: number;
     manualAttribution: boolean;
+    platforms: {
+      platform: string;
+      spend: string;
+      attributedRevenue: string;
+      platformRoas: string | null;
+      firstPartyOrders: number;
+      firstPartyConfirmed: number;
+      firstPartyDelivered: number;
+      firstPartyRevenue: string;
+      firstPartyCollected: string;
+      firstPartyRoas: string | null;
+    }[];
   };
   capital: {
     initialCapital: string;
@@ -718,6 +730,49 @@ export default function FinanceClient({
                 <Stat label="المحصل من الطلبات المنسوبة" value={money(data.marketing.trackedCollectedRevenue)} sub="طلبات مدفوعة ومحصلة" tone="green" />
                 <Stat label="ظهورات Meta" value={data.marketing.metaImpressions.toLocaleString('en-EG')} sub={`نقرات ${data.marketing.metaClicks.toLocaleString('en-EG')} · نقرات روابط ${data.marketing.metaLinkClicks.toLocaleString('en-EG')}`} />
                 <Stat label="Meta Attributed Revenue" value={money(data.marketing.metaAttributedRevenue)} sub="قيمة الشراء التي تعلنها Meta (ليست تحصيلًا)" />
+              </div>
+
+              <div className="ad-card" style={{ marginBottom: 14 }}>
+                <div className="ad-card-head">
+                  <div>
+                    <h2>أداء المنصات الإعلانية</h2>
+                    <p>مقارنة لكل منصة: الإنفاق المسجل (Meta + المنصات المتصلة + اليدوي)، الإيراد المعلن من المنصة، وإيراد SNAKE الفعلي المنسوب من UTM/fbclid بدون أي طرف ثالث.</p>
+                  </div>
+                </div>
+                <div className="ad-card-body ad-card-body--flush">
+                  {data.marketing.platforms.length === 0 ? (
+                    <div className="ad-empty">لا توجد بيانات إعلانية في هذه الفترة.</div>
+                  ) : (
+                    <div className="ad-table-wrap">
+                      <table className="ad-table ad-table--cards">
+                        <thead>
+                          <tr>
+                            <th>المنصة</th>
+                            <th>الإنفاق</th>
+                            <th>إيراد المنصة المعلن</th>
+                            <th>ROAS معلن</th>
+                            <th>طلبات SNAKE المنسوبة</th>
+                            <th>إيراد SNAKE المنسوب</th>
+                            <th>ROAS فعلي (طرف أول)</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {data.marketing.platforms.map((row) => (
+                            <tr key={row.platform}>
+                              <td className="ad-strong" data-label="المنصة">{AD_PLATFORM_LABELS[row.platform] || row.platform}</td>
+                              <td className="ad-num" data-label="الإنفاق">{money(row.spend)}</td>
+                              <td className="ad-num" data-label="إيراد المنصة المعلن">{money(row.attributedRevenue)}</td>
+                              <td className="ad-num" data-label="ROAS معلن">{ratio(row.platformRoas)}</td>
+                              <td className="ad-num" data-label="طلبات SNAKE المنسوبة">{row.firstPartyOrders} <span className="ad-muted">({row.firstPartyConfirmed} مؤكد)</span></td>
+                              <td className="ad-num" data-label="إيراد SNAKE المنسوب">{money(row.firstPartyRevenue)}</td>
+                              <td className="ad-num" data-label="ROAS فعلي">{ratio(row.firstPartyRoas)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div className="ad-card" style={{ marginBottom: 14 }}>

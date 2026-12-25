@@ -30,6 +30,14 @@ type Notif = {
   read: boolean;
 };
 
+const NOTIF_TONE: Record<string, { icon: string; tone: string }> = {
+  orders: { icon: '▤', tone: 'orders' },
+  payments: { icon: '₤', tone: 'payments' },
+  inventory: { icon: '◫', tone: 'inventory' },
+  content: { icon: '✦', tone: 'content' },
+  system: { icon: '⚙', tone: 'system' },
+};
+
 function beep() {
   try {
     const ctx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
@@ -68,6 +76,8 @@ export default function AdminShell({
   const [pushBanner, setPushBanner] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const prevUnread = useRef<number | null>(null);
+  const notifBtnRef = useRef<HTMLButtonElement | null>(null);
+  const notifPopRef = useRef<HTMLDivElement | null>(null);
   const canSeeNotifs = permissions.includes('notifications.view');
 
   const has = useCallback((permission?: string) => !permission || permissions.includes(permission), [permissions]);
@@ -124,6 +134,25 @@ export default function AdminShell({
       // ignore polling failures
     }
   }, [canSeeNotifs]);
+
+  useEffect(() => {
+    if (!notifOpen) return;
+    const onPointer = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (notifPopRef.current?.contains(target) || notifBtnRef.current?.contains(target)) return;
+      setNotifOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setNotifOpen(false);
+    };
+    document.addEventListener('mousedown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [notifOpen]);
 
   useEffect(() => {
     if (!canSeeNotifs) return;
@@ -271,12 +300,15 @@ export default function AdminShell({
             <div className="ad-top-spacer" />
             {canSeeNotifs && (
               <button
+                ref={notifBtnRef}
                 type="button"
-                className="ad-top-btn"
+                className={`ad-top-btn ad-top-btn--bell${notifOpen ? ' is-open' : ''}`}
                 aria-label="الإشعارات"
+                aria-expanded={notifOpen}
                 onClick={() => setNotifOpen((v) => !v)}
               >
-                ◉ <span style={{ fontSize: 12 }}>الإشعارات</span>
+                <span className="ad-bell-ico" aria-hidden="true">🔔</span>
+                <span style={{ fontSize: 12 }}>الإشعارات</span>
                 {unread > 0 && <span className="ad-dot">{unread > 99 ? '99+' : unread}</span>}
               </button>
             )}
@@ -286,12 +318,18 @@ export default function AdminShell({
           </header>
 
           {notifOpen && (
-            <div className="ad-notif-pop" role="dialog" aria-label="الإشعارات">
+            <div ref={notifPopRef} className="ad-notif-pop" role="dialog" aria-label="الإشعارات">
               <div className="ad-notif-head">
-                <span>الإشعارات {unread > 0 ? `(${unread})` : ''}</span>
+                <div className="ad-notif-title">
+                  <span className="ad-notif-head-ico" aria-hidden="true">🔔</span>
+                  <div>
+                    <b>الإشعارات</b>
+                    <small>{unread > 0 ? `${unread} غير مقروء` : 'كل الإشعارات مقروءة'}</small>
+                  </div>
+                </div>
                 <button
                   type="button"
-                  className="ad-btn ad-btn--ghost ad-btn--sm"
+                  className="ad-btn ad-btn--sm ad-notif-markall"
                   onClick={() => void markRead([], true)}
                   disabled={!unread}
                 >
@@ -299,25 +337,39 @@ export default function AdminShell({
                 </button>
               </div>
               <div className="ad-notif-list">
-                {notifs.length === 0 && <div className="ad-empty">لا توجد إشعارات حتى الآن.</div>}
-                {notifs.map((n) => (
-                  <button
-                    key={n.id}
-                    type="button"
-                    className={`ad-notif-item${n.read ? '' : ' is-unread'}`}
-                    onClick={() => openNotif(n)}
-                  >
-                    <div>
-                      <b>{n.title}</b>
-                      <p>{n.body}</p>
-                      <time>{new Date(n.createdAt).toLocaleString('ar-EG', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</time>
-                    </div>
-                  </button>
-                ))}
+                {notifs.length === 0 && (
+                  <div className="ad-notif-empty">
+                    <span aria-hidden="true">✓</span>
+                    <b>لا توجد إشعارات جديدة</b>
+                    <p>ستظهر هنا الطلبات والمدفوعات وتنبيهات المخزون.</p>
+                  </div>
+                )}
+                {notifs.map((n) => {
+                  const meta = NOTIF_TONE[n.category] || NOTIF_TONE.system;
+                  return (
+                    <button
+                      key={n.id}
+                      type="button"
+                      className={`ad-notif-item${n.read ? '' : ' is-unread'}`}
+                      onClick={() => openNotif(n)}
+                    >
+                      <span className={`ad-notif-ico ad-notif-ico--${meta.tone}`} aria-hidden="true">{meta.icon}</span>
+                      <span className="ad-notif-body">
+                        <b>
+                          {n.title}
+                          {!n.read && <span className="ad-notif-new">جديد</span>}
+                        </b>
+                        <p>{n.body}</p>
+                        <time>{new Date(n.createdAt).toLocaleString('ar-EG', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</time>
+                      </span>
+                      {!n.read && <span className="ad-notif-unread-dot" aria-hidden="true" />}
+                    </button>
+                  );
+                })}
               </div>
-              <div style={{ padding: 10, borderTop: '1px solid var(--ad-line)', textAlign: 'center' }}>
+              <div className="ad-notif-foot">
                 <Link href="/admin/notifications" className="ad-btn ad-btn--ghost ad-btn--sm" onClick={() => setNotifOpen(false)}>
-                  عرض جميع الإشعارات
+                  عرض جميع الإشعارات ←
                 </Link>
               </div>
             </div>

@@ -206,3 +206,26 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     return NextResponse.json({ ok: false, error: 'تعذّر تحديث بيانات العميل' }, { status: 500 });
   }
 }
+
+export async function DELETE(request: Request, ctx: { params: Promise<{ id: string }> }) {
+  const forbidden = requireMutationOrigin(request);
+  if (forbidden) return forbidden;
+  const { admin, response } = await requireAdminApi('customers.edit');
+  if (!admin) return response;
+  const { id } = await ctx.params;
+  const customer = await prisma.customer.findUnique({
+    where: { id },
+    select: { id: true, name: true, phone: true, _count: { select: { orders: true } } },
+  });
+  if (!customer) return NextResponse.json({ ok: false, error: 'العميل غير موجود' }, { status: 404 });
+  await prisma.customer.delete({ where: { id } });
+  await logActivity({
+    adminId: admin.id,
+    action: 'CUSTOMER_DELETED',
+    resourceType: 'Customer',
+    resourceId: id,
+    summary: `حذف العميل ${customer.name} نهائيًا`,
+    metadata: { phone: customer.phone, linkedOrdersKept: customer._count.orders },
+  });
+  return NextResponse.json({ ok: true, deleted: true });
+}

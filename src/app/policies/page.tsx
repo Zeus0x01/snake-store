@@ -1,4 +1,4 @@
-import StoreHeader from '@/components/StoreHeader';
+﻿import StoreHeader from '@/components/StoreHeader';
 import SiteFooter from '@/components/SiteFooter';
 import { instapayConfig } from '@/lib/instapay';
 import StoreStatusPage from '@/components/StoreStatusPage';
@@ -63,7 +63,7 @@ export default async function PoliciesPage() {
   return (
     <div className="st st-dark-page">
       <StoreHeader />
-      <main className="st-wrap">
+      <main id="main-content" className="st-wrap">
         <header className="lb-hero">
           <div className="st-kicker">POLICIES — SNAKE</div>
           <h1 className="lb-title">الوضوح أولًا.</h1>

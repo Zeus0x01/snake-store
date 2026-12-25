@@ -1,4 +1,4 @@
-import Link from 'next/link';
+﻿import Link from 'next/link';
 import StoreHeader from '@/components/StoreHeader';
 import SiteFooter from '@/components/SiteFooter';
 import StoreAccessForm from '@/components/StoreAccessForm';
@@ -51,7 +51,7 @@ export default function StoreStatusPage({
   return (
     <div className="st st-dark-page">
       <StoreHeader />
-      <main className="st-wrap">
+      <main id="main-content" className="st-wrap">
         <div className="lb-hero" style={{ textAlign: 'center' }}>
           <div className="st-kicker">SNAKE / {activeMode}</div>
           <h1 className="lb-title">{title}</h1>

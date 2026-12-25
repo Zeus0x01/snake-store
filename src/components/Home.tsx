@@ -2,8 +2,12 @@ import Link from 'next/link';
 import StoreHeader, { type HeaderNavItem, type HeaderSettings } from '@/components/StoreHeader';
 import CountdownTimer from '@/components/CountdownTimer';
 import { egp } from '@/lib/money';
+import { colorName } from '@/lib/colors';
 import { imageSrcSet, sizedImage } from '@/lib/images';
+import { paymentShortAr, paymentShortEn, paymentSummary, type CommerceConfig } from '@/lib/commerce';
 import type { PublicProduct } from '@/lib/product-types';
+import QuickAdd from '@/components/QuickAdd';
+import ProductCardImage from '@/components/ProductCardImage';
 
 const FALLBACK_IMAGE = '/img/shed/burgundy.webp';
 
@@ -45,10 +49,6 @@ function bool(v: unknown, fallback = true) {
   return typeof v === 'boolean' ? v : fallback;
 }
 
-function pieceImage(p: PublicProduct) {
-  return p.images[0] || FALLBACK_IMAGE;
-}
-
 function priceLabel(price: number) {
   return price > 0 ? egp(price) : 'السعر قريبًا';
 }
@@ -73,6 +73,7 @@ export default function Home({
   headerNav,
   footerNav,
   settings,
+  commerce,
   preview = false,
 }: {
   products: PublicProduct[];
@@ -83,6 +84,7 @@ export default function Home({
   headerNav?: HeaderNavItem[];
   footerNav?: { label: string; href: string }[];
   settings?: HeaderSettings;
+  commerce?: CommerceConfig;
   preview?: boolean;
 }) {
   const burgundySingle = products.find((p) => p.id === 'single-zip-hoodie');
@@ -139,6 +141,7 @@ export default function Home({
               sizes="(max-width: 960px) 100vw, 51vw"
               alt=""
               fetchPriority="high"
+              decoding="async"
             />
           </picture>
         </div>
@@ -170,7 +173,6 @@ export default function Home({
             {heroProduct && (
               <Link className="home-hero-product" href={`/product/${heroProduct.slug}`}>
                 <span>01 / {heroProduct.name}</span>
-                <b>{priceLabel(heroProduct.price)}</b>
               </Link>
             )}
           </div>
@@ -214,14 +216,7 @@ export default function Home({
           {shown.map((p, i) => (
             <article className="home-piece" key={p.id}>
               <Link className="home-piece-media" href={`/product/${p.slug}`} aria-label={`${p.name} — عرض المنتج`}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={sizedImage(pieceImage(p), 800)}
-                  srcSet={imageSrcSet(pieceImage(p))}
-                  sizes="(max-width: 900px) 100vw, 50vw"
-                  alt={`${p.name} — ${p.sub}`}
-                  loading={i === 0 ? 'eager' : 'lazy'}
-                />
+                <ProductCardImage product={p} sizes="(max-width: 900px) 100vw, 50vw" priority={i === 0} />
                 <span className="home-piece-badge">{p.badge || badgeFallback}</span>
               </Link>
 
@@ -237,10 +232,16 @@ export default function Home({
                     {p.sub}
                   </p>
                 </div>
-                <span className="home-piece-price">{priceLabel(p.price)}</span>
-                <Link className="home-piece-cta" href={`/product/${p.slug}`}>
-                  VIEW PIECE <span aria-hidden="true">→</span>
-                </Link>
+                <div className="home-piece-buy">
+                  <span className="home-piece-price">{priceLabel(p.price)}</span>
+                  {p.variants.length > 0 && (
+                    <span className="home-piece-colors" aria-label="الألوان المتاحة">
+                      {p.variants.map((c) => (
+                        <i key={c} style={{ background: c }} title={colorName(c)} />
+                      ))}
+                    </span>
+                  )}
+                </div>
                 {showColorHint && (
                   <Link className="home-piece-color-hint" href={`/product/${p.slug}`} lang="ar">
                     {p.variants.length > 1
@@ -248,6 +249,12 @@ export default function Home({
                       : 'شوف التفاصيل والألوان — دوس هنا'}
                   </Link>
                 )}
+                <div className="home-piece-actions">
+                  <QuickAdd product={p} />
+                  <Link className="home-piece-cta" href={`/product/${p.slug}`}>
+                    VIEW PIECE <span aria-hidden="true">→</span>
+                  </Link>
+                </div>
               </div>
             </article>
           ))}
@@ -370,9 +377,9 @@ export default function Home({
           <Link href="/admin/content">رجوع للمحرر</Link>
         </div>
       ) : null}
-      <StoreHeader overlay initialNav={headerNav} initialSettings={settings} />
+      <StoreHeader overlay initialNav={headerNav} initialSettings={settings} commerce={commerce} />
 
-      <main>
+      <main id="main-content">
         {sectionList.map((section, idx) => {
           if (section.type === 'hero') return renderHero(section, idx);
           if (section.type === 'products') return renderProducts(section, idx);
@@ -393,7 +400,7 @@ export default function Home({
                   <div className="home-collection-media">
                     {c.image ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={c.image} alt={c.name} loading="lazy" />
+                      <img src={c.image} alt={c.name} loading="lazy" decoding="async" />
                     ) : null}
                   </div>
                   <div className="home-collection-copy">
@@ -434,7 +441,7 @@ export default function Home({
                   {lb.images.map((im, i) => (
                     <figure key={i}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={im.url} alt={im.caption || lb.title} loading="lazy" />
+                      <img src={im.url} alt={im.caption || lb.title} loading="lazy" decoding="async" />
                       {im.caption ? <figcaption>{im.caption}</figcaption> : null}
                     </figure>
                   ))}
@@ -444,12 +451,32 @@ export default function Home({
           </section>
         )}
 
+        <section className="home-facts" aria-label="معلومات الشراء والشحن">
+          <div className="home-fact">
+            <b>توصيل خلال 24–48 ساعة</b>
+            <span>القاهرة والجيزة خلال 24–48 ساعة من تأكيد الدفع، وباقي المحافظات خلال 2–4 أيام عمل.</span>
+          </div>
+          <div className="home-fact">
+            <b>استبدال خلال 14 يومًا</b>
+            <span>القطعة بحالتها الأصلية، غير مستخدمة، مع البطاقة والغلاف.</span>
+          </div>
+          <div className="home-fact">
+            <b>{commerce ? paymentShortAr(commerce) : 'الدفع عبر InstaPay'}</b>
+            <span>{commerce ? paymentSummary(commerce) : 'يتم تأكيد الطلب بعد مراجعة التحويل.'}</span>
+          </div>
+        </section>
+
         <footer className="home-foot">
           <div className="home-foot-top">
-            <Link className="home-foot-brand" href="/" aria-label="SNAKE — الرئيسية">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img className="home-foot-logo" src="/img/brand/snake-logo-white.png" alt="SNAKE" width={1600} height={882} loading="lazy" />
-            </Link>
+            <div className="home-foot-brandcol">
+              <Link className="home-foot-brand" href="/" aria-label="SNAKE — الرئيسية">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img className="home-foot-logo" src="/img/brand/snake-logo-white.png" alt="SNAKE" width={1600} height={882} loading="lazy" decoding="async" />
+              </Link>
+              <p className="home-foot-tag" lang="ar" dir="rtl">
+                إصدارات محدودة من القاهرة.
+              </p>
+            </div>
             <nav className="home-foot-nav" aria-label="Footer">
               {footerLinks.map((item, i) =>
                 /^https?:\/\//i.test(item.href) ? (
@@ -476,7 +503,7 @@ export default function Home({
           </div>
           <div className="home-foot-row">
             <span>© 2026 SNAKE — CAIRO</span>
-            <span>INSTAPAY · 14 DAY EXCHANGE</span>
+            <span>{commerce ? paymentShortEn(commerce) : 'INSTAPAY'} · 14 DAY EXCHANGE</span>
           </div>
           <div className="home-foot-word" aria-hidden="true">
             SNAKE

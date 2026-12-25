@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { requireAdminApi } from '@/lib/auth';
+import { requireMutationOrigin } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,4 +27,29 @@ export async function GET(request: Request) {
     }),
   ]);
   return NextResponse.json({ ok: true, logs, total, page, pageSize, totalPages: Math.max(1, Math.ceil(total / pageSize)) });
+}
+
+export async function DELETE(request: Request) {
+  const forbidden = requireMutationOrigin(request);
+  if (forbidden) return forbidden;
+  const { admin, response } = await requireAdminApi('activity.view');
+  if (!admin) return response;
+  if (admin.role !== 'OWNER') {
+    return NextResponse.json({ ok: false, error: 'حذف سجل النشاط متاح للمالك فقط' }, { status: 403 });
+  }
+  const raw = await request.json().catch(() => null);
+  const body = (raw && typeof raw === 'object' ? raw : {}) as { ids?: unknown; all?: unknown };
+  let count = 0;
+  if (body.all) {
+    const result = await prisma.activityLog.deleteMany({});
+    count = result.count;
+  } else if (Array.isArray(body.ids)) {
+    const ids = [...new Set(body.ids.map(String).filter(Boolean))].slice(0, 500);
+    if (!ids.length) return NextResponse.json({ ok: false, error: 'معرّفات السجلات مطلوبة' }, { status: 400 });
+    const result = await prisma.activityLog.deleteMany({ where: { id: { in: ids } } });
+    count = result.count;
+  } else {
+    return NextResponse.json({ ok: false, error: 'معرّفات السجلات مطلوبة' }, { status: 400 });
+  }
+  return NextResponse.json({ ok: true, deleted: count });
 }

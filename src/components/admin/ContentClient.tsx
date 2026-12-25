@@ -34,8 +34,10 @@ type Tab = 'home' | 'pages' | 'nav' | 'media' | 'templates';
 type AnnouncementState = {
   publishedEnabled: boolean;
   publishedText: string;
+  publishedHref: string;
   draftEnabled: boolean;
   draftText: string;
+  draftHref: string;
   hasDraftFields: boolean;
   hasUnpublishedDraft: boolean;
 };
@@ -282,8 +284,16 @@ function SectionEditor({
               {products.map((p) => (<option key={p.id} value={p.id}>{p.name}</option>))}
             </select>
           </label>
-          <TextField label="صورة مخصصة (رابط)" value={str('image')} onChange={(v) => set('image', v)} ltr />
         </div>
+        <ImageField
+          label="صورة القسم"
+          field="cta-image"
+          value={str('image')}
+          onChange={(v) => set('image', v)}
+          canMedia={canMedia}
+          onUploadImage={onUploadImage}
+          hint="ارفع صورة لقسم البانر أو اتركها فارغة لاستخدام صورة المنتج المميز."
+        />
       </div>
     );
   }
@@ -318,7 +328,7 @@ export default function ContentClient({
   const [busy, setBusy] = useState(false);
 
   const [announcement, setAnnouncement] = useState<AnnouncementState | null>(null);
-  const [annDraft, setAnnDraft] = useState({ enabled: false, text: '' });
+  const [annDraft, setAnnDraft] = useState({ enabled: false, text: '', href: '' });
   const [annDirty, setAnnDirty] = useState(false);
   const annDirtyRef = useRef(false);
   const autoOpenedRef = useRef(false);
@@ -366,6 +376,7 @@ export default function ContentClient({
           setAnnDraft({
             enabled: res.data.announcement.draftEnabled,
             text: res.data.announcement.draftText,
+            href: res.data.announcement.draftHref || '',
           });
         }
       }
@@ -503,7 +514,7 @@ export default function ContentClient({
     return res.data.asset.url;
   }
 
-  function updateAnnouncementDraft(patch: Partial<{ enabled: boolean; text: string }>) {
+  function updateAnnouncementDraft(patch: Partial<{ enabled: boolean; text: string; href: string }>) {
     setAnnDraft((prev) => ({ ...prev, ...patch }));
     annDirtyRef.current = true;
     setAnnDirty(true);
@@ -518,7 +529,7 @@ export default function ContentClient({
     setBusy(true);
     const res = await adminFetch<{ announcement?: AnnouncementState }>('/api/admin/content', {
       method: 'PATCH',
-      json: { action: 'saveAnnouncement', draftEnabled: annDraft.enabled, draftText: annDraft.text, publish },
+      json: { action: 'saveAnnouncement', draftEnabled: annDraft.enabled, draftText: annDraft.text, draftHref: annDraft.href, publish },
     });
     setBusy(false);
     if (!res.ok) return toast(res.data.error || 'تعذّر حفظ الإعلان', true);
@@ -529,6 +540,7 @@ export default function ContentClient({
       setAnnDraft({
         enabled: res.data.announcement.draftEnabled,
         text: res.data.announcement.draftText,
+        href: res.data.announcement.draftHref || '',
       });
     }
     toast(publish ? 'تم نشر إعلان الصفحة الرئيسية' : 'تم حفظ مسودة الإعلان');
@@ -592,6 +604,32 @@ export default function ContentClient({
     setBusy(false);
     toast(publish ? 'تم حفظ الصفحة ونشرها' : 'تم حفظ الصفحة كمسودة');
     setEditingPage(null);
+    void load();
+  }
+
+  async function deletePage(p: Page) {
+    if (!window.confirm(`حذف صفحة «${p.title}» نهائيًا؟`)) return;
+    setBusy(true);
+    const res = await adminFetch('/api/admin/content', { method: 'PATCH', json: { action: 'deletePage', id: p.id } });
+    setBusy(false);
+    if (!res.ok) {
+      toast(res.data.error || 'تعذّر حذف الصفحة', true);
+      return;
+    }
+    toast('تم حذف الصفحة');
+    void load();
+  }
+
+  async function deleteTemplate(t: { key: string; name: string }) {
+    if (!window.confirm(`حذف قالب الرسالة «${t.name}» نهائيًا؟`)) return;
+    setBusy(true);
+    const res = await adminFetch('/api/admin/content', { method: 'PATCH', json: { action: 'deleteTemplate', key: t.key } });
+    setBusy(false);
+    if (!res.ok) {
+      toast(res.data.error || 'تعذّر حذف القالب', true);
+      return;
+    }
+    toast('تم حذف القالب');
     void load();
   }
 
@@ -790,10 +828,23 @@ export default function ContentClient({
                   style={{ minHeight: 70 }}
                 />
               </label>
+              <label className="ad-field">
+                <span>رابط الإعلان (اختياري)</span>
+                <input
+                  className="ad-input ad-input-ltr"
+                  data-announcement-href
+                  value={annDraft.href}
+                  maxLength={500}
+                  disabled={!canEdit}
+                  onChange={(e) => updateAnnouncementDraft({ href: e.target.value })}
+                  placeholder="/drops/drop-01 أو /shop"
+                />
+                <small>اتركه فارغًا إذا كان الإعلان نصًا فقط. المسار الداخلي يبدأ بـ / أو رابط https كامل.</small>
+              </label>
               <div className="ad-small ad-muted">
                 المنشور حاليًا للزوار:{' '}
                 {announcement?.publishedEnabled && announcement.publishedText
-                  ? `«${announcement.publishedText}»`
+                  ? `«${announcement.publishedText}»${announcement.publishedHref ? ` ← ${announcement.publishedHref}` : ''}`
                   : 'لا يوجد إعلان منشور.'}
               </div>
             </div>
@@ -900,7 +951,8 @@ export default function ContentClient({
                           <div className="ad-row" style={{ gap: 5, flexWrap: 'nowrap' }}>
                             {p.status === 'PUBLISHED' && <a className="ad-btn ad-btn--sm" href={`/pages/${p.slug}`} target="_blank">عرض ↗</a>}
                             {canEdit && <button type="button" className="ad-btn ad-btn--sm" onClick={() => openPage(p)}>تعديل</button>}
-                            {canEdit && p.status === 'PUBLISHED' && <button type="button" className="ad-btn ad-btn--red ad-btn--sm" onClick={() => unpublishPage(p)}>إلغاء النشر</button>}
+                            {canEdit && p.status === 'PUBLISHED' && <button type="button" className="ad-btn ad-btn--sm" onClick={() => unpublishPage(p)}>إلغاء النشر</button>}
+                            {canEdit && <button type="button" className="ad-btn ad-btn--red ad-btn--sm" disabled={busy} onClick={() => void deletePage(p)}>حذف</button>}
                           </div>
                         </td>
                       </tr>
@@ -1020,7 +1072,12 @@ export default function ContentClient({
                   <p><b>الموضوع:</b> {t.subject || '—'}</p>
                   <p style={{ whiteSpace: 'pre-wrap' }}>{t.body}</p>
                 </div>
-                {canEdit && <button type="button" className="ad-btn ad-btn--sm" onClick={() => setEditingTpl({ ...t })}>تعديل</button>}
+                {canEdit && (
+                  <div className="ad-row" style={{ gap: 5, flexWrap: 'nowrap' }}>
+                    <button type="button" className="ad-btn ad-btn--sm" onClick={() => setEditingTpl({ ...t })}>تعديل</button>
+                    <button type="button" className="ad-btn ad-btn--red ad-btn--sm" disabled={busy} onClick={() => void deleteTemplate({ key: t.key, name: t.name })}>حذف</button>
+                  </div>
+                )}
               </div>
             ))}
           </div>

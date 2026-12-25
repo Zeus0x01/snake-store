@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import {
   adminFetch,
@@ -103,6 +104,8 @@ function parseCartItems(cart: AbandonedCart): AbandonedCartItem[] {
 
 export default function CustomerDetailClient({ initial, canEdit }: { initial: CustomerDetail; canEdit: boolean }) {
   const toast = useAdminToast();
+  const router = useRouter();
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [customer, setCustomer] = useState(initial);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -254,6 +257,22 @@ export default function CustomerDetailClient({ initial, canEdit }: { initial: Cu
     void saveTags(next);
   }
 
+  async function deleteCustomer() {
+    if (!canEdit || deleteBusy) return;
+    const ok = window.confirm(`حذف العميل «${customer.name}» نهائيًا؟\nستُحذف ملاحظاته وبياناته الشخصية. طلباته تبقى محفوظة في الطلبات.`);
+    if (!ok) return;
+    setDeleteBusy(true);
+    const res = await adminFetch<{ error?: string }>(`/api/admin/customers/${customer.id}`, { method: 'DELETE' });
+    setDeleteBusy(false);
+    if (!res.ok) {
+      toast(res.data.error || 'تعذّر حذف العميل', true);
+      return;
+    }
+    toast('تم حذف العميل');
+    router.push('/admin/customers');
+    router.refresh();
+  }
+
   async function setVipOverride(value: boolean | null) {
     setBusy(true);
     const res = await adminFetch(`/api/admin/customers/${customer.id}`, {
@@ -293,6 +312,11 @@ export default function CustomerDetailClient({ initial, canEdit }: { initial: Cu
         <div className="ad-actions">
           <a className="ad-btn" href={`https://wa.me/${waPhone}?text=${encodeURIComponent(`مرحبًا ${customer.name}، من فريق SNAKE`)}`} target="_blank" rel="noreferrer">واتساب</a>
           <a className="ad-btn" href={`tel:${customer.phone}`}>اتصال</a>
+          {canEdit && (
+            <button type="button" className="ad-btn ad-btn--red" disabled={deleteBusy} onClick={() => void deleteCustomer()}>
+              {deleteBusy ? 'جاري الحذف…' : 'حذف العميل'}
+            </button>
+          )}
         </div>
       </div>
 

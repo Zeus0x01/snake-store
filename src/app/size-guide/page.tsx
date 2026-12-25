@@ -1,4 +1,4 @@
-import StoreHeader from '@/components/StoreHeader';
+﻿import StoreHeader from '@/components/StoreHeader';
 import SiteFooter from '@/components/SiteFooter';
 import { getProducts } from '@/lib/products';
 import { SIZE_GUIDE, SIZE_GUIDE_LABELS, SIZE_TIPS } from '@/lib/size-guide';
@@ -25,7 +25,7 @@ export default async function SizeGuidePage() {
   return (
     <div className="st st-dark-page">
       <StoreHeader />
-      <main className="st-wrap">
+      <main id="main-content" className="st-wrap">
         <div className="lb-hero">
           <div className="st-kicker">SIZE GUIDE — DROP 01</div>
           <h1 className="lb-title">جدول المقاسات.</h1>

@@ -1,4 +1,4 @@
-import Link from 'next/link';
+﻿import Link from 'next/link';
 import StoreHeader from '@/components/StoreHeader';
 import SiteFooter from '@/components/SiteFooter';
 import StoreStatusPage from '@/components/StoreStatusPage';
@@ -34,7 +34,7 @@ export default async function AboutPage() {
   return (
     <div className="st st-dark-page">
       <StoreHeader />
-      <main className="st-wrap">
+      <main id="main-content" className="st-wrap">
         <div className="lb-hero">
           <div className="st-kicker">ABOUT — SNAKE / CAIRO</div>
           <h1 className="lb-title">تصميم هادئ. تفاصيل مدروسة.</h1>

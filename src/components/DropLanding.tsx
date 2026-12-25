@@ -71,12 +71,12 @@ export default function DropLanding({
   return (
     <>
       <StoreHeader />
-      <main className="drop-landing">
+      <main id="main-content" className="drop-landing">
         <section className="drop-hero">
           {cover ? (
             <div className="drop-hero-media">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={cover} alt={drop.name} />
+              <img src={cover} alt={drop.name} fetchPriority="high" decoding="async" />
             </div>
           ) : null}
           <div className="drop-hero-copy">
@@ -141,7 +141,7 @@ export default function DropLanding({
                     <div className="drop-product-media">
                       {p.images[0] ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={p.images[0]} alt={p.name} loading="lazy" />
+                        <img src={p.images[0]} alt={p.name} loading="lazy" decoding="async" />
                       ) : null}
                     </div>
                     <div className="drop-product-copy">

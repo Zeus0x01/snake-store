@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { adminFetch, useAdminToast, Modal, fmtDate } from '@/components/admin/AdminUI';
+import AdminImageField from '@/components/admin/AdminImageField';
 
 type Drop = {
   id: string;
@@ -345,7 +346,7 @@ export default function DropsClient() {
               <label className="ad-field"><span>تاريخ ووقت الإطلاق</span><input className="ad-input ad-input-ltr" type="datetime-local" value={form.releaseDate} onChange={(e) => set('releaseDate', e.target.value)} /></label>
               <label className="ad-field"><span>بداية الوصول المبكر</span><input className="ad-input ad-input-ltr" type="datetime-local" value={form.earlyAccessAt} onChange={(e) => set('earlyAccessAt', e.target.value)} /></label>
               <label className="ad-field"><span>تاريخ ووقت الإغلاق</span><input className="ad-input ad-input-ltr" type="datetime-local" value={form.closeAt} onChange={(e) => set('closeAt', e.target.value)} /></label>
-              <label className="ad-field"><span>صورة الغلاف (رابط أو Media ID)</span><input className="ad-input ad-input-ltr" value={form.coverMediaId} onChange={(e) => set('coverMediaId', e.target.value)} placeholder="/img/..." /></label>
+              <AdminImageField label="صورة الغلاف" value={form.coverMediaId} onChange={(v) => set('coverMediaId', v)} folder="drops" hint="ارفع صورة غلاف للدروب. يُقبل أيضًا رابط مباشر أو مسار /img/." />
               <div className="ad-field"><span>الوصول</span><label className="ad-check" style={{ minHeight: 36 }}><input type="checkbox" checked={form.requireAccessCode} onChange={(e) => set('requireAccessCode', e.target.checked)} /> يتطلب كود وصول للدخول</label></div>
               <div className="ad-field"><span>الدروب الحالي</span><label className="ad-check" style={{ minHeight: 36 }}><input type="checkbox" checked={form.isCurrent} onChange={(e) => set('isCurrent', e.target.checked)} /> اجعله الدروب الحالي (سيتغيّر عن غيره)</label></div>
               <label className="ad-field ad-span-2"><span>الوصف</span><textarea className="ad-textarea" value={form.description} onChange={(e) => set('description', e.target.value)} /></label>

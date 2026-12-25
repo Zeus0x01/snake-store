@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { adminFetch, useAdminToast, Modal, fmtDateTime } from '@/components/admin/AdminUI';
+import AdminImageField from '@/components/admin/AdminImageField';
 
 type SettingsMap = Record<string, Record<string, unknown>>;
 type AdminUser = { id: string; email: string; name: string; role: string; active: boolean; lastLoginAt: string | null; createdAt: string };
 type GroupKey = 'general' | 'checkout' | 'orders' | 'website' | 'notifications';
 type Tab = GroupKey | 'users';
 
-type Field = { key: string; label: string; type?: 'text' | 'number' | 'textarea' | 'checkbox'; help?: string; ltr?: boolean };
+type Field = { key: string; label: string; type?: 'text' | 'number' | 'textarea' | 'checkbox' | 'image'; help?: string; ltr?: boolean; folder?: string };
 
 const GROUPS: { key: GroupKey; label: string; desc: string; fields: Field[] }[] = [
   {
@@ -17,7 +18,7 @@ const GROUPS: { key: GroupKey; label: string; desc: string; fields: Field[] }[] 
     desc: 'بيانات المتجر والتواصل والعملة والشحن الافتراضي.',
     fields: [
       { key: 'storeName', label: 'اسم المتجر', type: 'text' },
-      { key: 'logo', label: 'رابط الشعار', type: 'text', ltr: true },
+      { key: 'logo', label: 'شعار المتجر', type: 'image', folder: 'brand', help: 'ارفع صورة الشعار أو اترك الرابط الافتراضي.' },
       { key: 'contactPhone', label: 'هاتف التواصل', type: 'text', ltr: true },
       { key: 'supportEmail', label: 'بريد الدعم', type: 'text', ltr: true },
       { key: 'currency', label: 'العملة', type: 'text', ltr: true },
@@ -157,6 +158,21 @@ export default function SettingsClient({ isOwner, currentUserId }: { isOwner: bo
     void loadUsers();
   }
 
+  async function deleteUser(u: AdminUser) {
+    if (u.id === currentUserId) return;
+    const ok = window.confirm(`حذف المستخدم «${u.name}» (${u.email}) نهائيًا؟\nستُلغى جلساته وصلاحياته فورًا. لا يمكن التراجع.`);
+    if (!ok) return;
+    setUserBusy(true);
+    const res = await adminFetch<{ error?: string }>('/api/admin/users', { method: 'DELETE', json: { id: u.id } });
+    setUserBusy(false);
+    if (!res.ok) {
+      toast(res.data.error || 'تعذّر حذف المستخدم', true);
+      return;
+    }
+    toast('تم حذف المستخدم');
+    void loadUsers();
+  }
+
   const activeGroup = GROUPS.find((g) => g.key === tab);
 
   return (
@@ -206,7 +222,14 @@ export default function SettingsClient({ isOwner, currentUserId }: { isOwner: bo
                         <td data-label="الدور"><span className="ad-badge ad-badge--blue">{ROLES.find((r) => r.value === u.role)?.label || u.role}</span></td>
                         <td data-label="الحالة"><span className={`ad-badge ${u.active ? 'ad-badge--green' : 'ad-badge--red'}`}>{u.active ? 'نشط' : 'معطّل'}</span></td>
                         <td data-label="آخر دخول" className="ad-muted">{u.lastLoginAt ? fmtDateTime(u.lastLoginAt) : 'لم يدخل بعد'}</td>
-                        <td data-label=""><button type="button" className="ad-btn ad-btn--sm" onClick={() => openUser(u)}>تعديل</button></td>
+                        <td data-label="">
+                          <div className="ad-row" style={{ gap: 5, flexWrap: 'nowrap' }}>
+                            <button type="button" className="ad-btn ad-btn--sm" onClick={() => openUser(u)}>تعديل</button>
+                            {u.id !== currentUserId && (
+                              <button type="button" className="ad-btn ad-btn--red ad-btn--sm" disabled={userBusy} onClick={() => void deleteUser(u)}>حذف</button>
+                            )}
+                          </div>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -236,6 +259,19 @@ export default function SettingsClient({ isOwner, currentUserId }: { isOwner: bo
                         {f.help || 'مفعّل'}
                       </label>
                     </div>
+                  );
+                }
+                if (f.type === 'image') {
+                  return (
+                    <AdminImageField
+                      key={f.key}
+                      label={f.label}
+                      value={String(value ?? '')}
+                      onChange={(v) => setValue(activeGroup.key, f.key, v)}
+                      folder={f.folder || 'uploads'}
+                      hint={f.help}
+                      className="ad-span-2"
+                    />
                   );
                 }
                 if (f.type === 'textarea') {

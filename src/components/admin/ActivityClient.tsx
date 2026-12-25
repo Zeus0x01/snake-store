@@ -34,6 +34,15 @@ const RESOURCE_LABELS: Record<string, string> = {
   Newsletter: 'النشرة البريدية',
   PaymentSubmission: 'إثباتات الدفع',
   PushSubscription: 'إشعارات المتصفح',
+  StoreControl: 'التحكم في المتجر',
+  ScheduledTask: 'الجدولة',
+  AutomationRule: 'الأتمتة',
+  InternalTask: 'المهام الداخلية',
+  ShippingProvider: 'مزودو الشحن',
+  OrderReturn: 'المرتجعات',
+  OrderExchange: 'الاستبدالات',
+  Integration: 'التكاملات',
+  MetaConnection: 'Meta',
 };
 
 const ACTION_HINTS: [string, string][] = [
@@ -47,10 +56,20 @@ const ACTION_HINTS: [string, string][] = [
   ['ADMIN_USER', 'مستخدم'],
   ['LOGIN', 'دخول'],
   ['MEDIA', 'صور'],
+  ['STORE_CONTROL', 'تحكم المتجر'],
+  ['STORE_STATUS', 'حالة المتجر'],
+  ['SCHEDULER', 'جدولة'],
+  ['DROP', 'دروب'],
+  ['AUTOMATION', 'أتمتة'],
+  ['INTERNAL_TASK', 'مهمة'],
+  ['SHIPPING_PROVIDER', 'مزود شحن'],
+  ['INTEGRATION', 'تكامل'],
+  ['META', 'Meta'],
 ];
 
-export default function ActivityClient() {
+export default function ActivityClient({ canClear = false }: { canClear?: boolean }) {
   const toast = useAdminToast();
+  const [deletingId, setDeletingId] = useState('');
   const [logs, setLogs] = useState<LogRow[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -84,6 +103,32 @@ export default function ActivityClient() {
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { setPage(1); }, [resourceType, dq]);
 
+  async function deleteLog(id: string) {
+    if (!window.confirm('حذف هذا السجل نهائيًا؟')) return;
+    setDeletingId(id);
+    const res = await adminFetch<{ error?: string }>('/api/admin/activity', { method: 'DELETE', json: { ids: [id] } });
+    setDeletingId('');
+    if (!res.ok) {
+      toast(res.data.error || 'تعذّر حذف السجل', true);
+      return;
+    }
+    toast('تم حذف السجل');
+    void load();
+  }
+
+  async function clearLogs() {
+    if (!window.confirm('حذف جميع سجلات النشاط نهائيًا؟ لا يمكن التراجع.')) return;
+    setDeletingId('all');
+    const res = await adminFetch<{ error?: string; deleted?: number }>('/api/admin/activity', { method: 'DELETE', json: { all: true } });
+    setDeletingId('');
+    if (!res.ok) {
+      toast(res.data.error || 'تعذّر حذف السجل', true);
+      return;
+    }
+    toast(`تم حذف ${res.data.deleted || 0} سجل`);
+    void load();
+  }
+
   function actionKind(a: string) {
     const found = ACTION_HINTS.find(([prefix]) => a.startsWith(prefix));
     return found ? found[1] : 'نشاط';
@@ -98,6 +143,11 @@ export default function ActivityClient() {
         </div>
         <div className="ad-actions">
           <button type="button" className="ad-btn" onClick={() => void load()} disabled={loading}>⟳ تحديث</button>
+          {canClear && (
+            <button type="button" className="ad-btn ad-btn--red" disabled={deletingId === 'all'} onClick={() => void clearLogs()}>
+              {deletingId === 'all' ? 'جاري الحذف…' : 'حذف كل السجل'}
+            </button>
+          )}
         </div>
       </div>
 
@@ -118,7 +168,7 @@ export default function ActivityClient() {
           ) : (
             <div className="ad-table-wrap">
               <table className="ad-table ad-table--cards">
-                <thead><tr><th>الوقت</th><th>المستخدم</th><th>الإجراء</th><th>النوع</th><th>التفاصيل</th><th>المورد</th></tr></thead>
+                <thead><tr><th>الوقت</th><th>المستخدم</th><th>الإجراء</th><th>النوع</th><th>التفاصيل</th><th>المورد</th>{canClear && <th></th>}</tr></thead>
                 <tbody>
                   {logs.map((l) => (
                     <tr key={l.id}>
@@ -142,6 +192,13 @@ export default function ActivityClient() {
                         )}
                       </td>
                       <td className="ad-small ad-muted" style={{ direction: 'ltr', textAlign: 'right' }} data-label="المورد">{l.resourceId || '—'}</td>
+                      {canClear && (
+                        <td data-label="">
+                          <button type="button" className="ad-btn ad-btn--red ad-btn--sm" disabled={deletingId === l.id} onClick={() => void deleteLog(l.id)}>
+                            {deletingId === l.id ? '…' : 'حذف'}
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

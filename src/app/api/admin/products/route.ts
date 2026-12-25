@@ -46,10 +46,13 @@ const imageSchema = z
   .string()
   .trim()
   .min(1)
-  .max(3_000_000)
+  .max(2048)
   .refine(
-    (v) => v.startsWith('/img/') || /^https?:\/\//i.test(v) || /^data:image\/(png|jpeg|webp|gif);base64,/i.test(v),
-    'invalid image',
+    (v) =>
+      v.startsWith('/img/') ||
+      v.startsWith('/uploads/') ||
+      /^https?:\/\//i.test(v),
+    'invalid image — upload the image file instead of pasting base64 data',
   );
 
 const hexColorSchema = z
@@ -101,6 +104,7 @@ const patchSchema = z.object({
   sizes: sizesSchema.optional(),
   collectionIds: z.array(z.string().trim().min(1)).max(20).optional(),
   dropIds: z.array(z.string().trim().min(1)).max(50).optional(),
+  recommendationIds: z.array(z.string().trim().min(1)).max(8).optional(),
   scheduledFor: z.string().trim().nullable().optional(),
 });
 
@@ -130,8 +134,30 @@ const createSchema = z.object({
   sizes: sizesSchema,
   collectionIds: z.array(z.string().trim().min(1)).max(20).optional(),
   dropIds: z.array(z.string().trim().min(1)).max(50).optional(),
+  recommendationIds: z.array(z.string().trim().min(1)).max(8).optional(),
   scheduledFor: z.string().trim().nullable().optional(),
 });
+
+async function validateRecommendationIds(
+  ids: string[] | undefined,
+  selfId?: string,
+): Promise<{ ok: true; ids: string[] } | { ok: false; error: string }> {
+  if (ids === undefined) return { ok: true, ids: [] };
+  const unique = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
+  if (unique.length > 8) {
+    return { ok: false, error: 'يمكن اختيار 8 منتجات كحد أقصى في Complete the Look' };
+  }
+  if (selfId && unique.includes(selfId)) {
+    return { ok: false, error: 'لا يمكن اقتراح المنتج نفسه ضمن Complete the Look' };
+  }
+  if (unique.length) {
+    const found = await prisma.product.count({ where: { id: { in: unique } } });
+    if (found !== unique.length) {
+      return { ok: false, error: 'أحد المنتجات المقترحة غير موجود — حدّث الصفحة وحاول مرة أخرى' };
+    }
+  }
+  return { ok: true, ids: unique };
+}
 
 function parseStringArray(raw: string): string[] {
   try {
@@ -185,17 +211,25 @@ export async function GET(request: Request) {
   if (stockFilter === 'LOW') where.sizes = { some: { stock: { gt: 0, lte: 3 } } };
   if (collectionId) where.collections = { some: { collectionId } };
 
-  const products = await prisma.product.findMany({
-    where,
-    orderBy: [{ active: 'desc' }, { hot: 'desc' }, { updatedAt: 'desc' }],
-    include: {
-      sizes: true,
-      collections: { include: { collection: true } },
-      drops: { include: { drop: { select: { id: true, name: true, status: true } } } },
-      costHistory: { orderBy: { createdAt: 'desc' }, take: 20 },
-    },
-    ...(format === 'csv' ? {} : { skip: (page - 1) * pageSize, take: pageSize }),
-  });
+  const [products, total] = await Promise.all([
+    prisma.product.findMany({
+      where,
+      orderBy: [{ active: 'desc' }, { hot: 'desc' }, { updatedAt: 'desc' }],
+      include: {
+        sizes: true,
+        collections: { include: { collection: true } },
+        drops: { include: { drop: { select: { id: true, name: true, status: true } } } },
+        recommendations: {
+          where: { kind: 'COMPLETE_THE_LOOK' },
+          orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
+          select: { recommendedProductId: true },
+        },
+        costHistory: { orderBy: { createdAt: 'desc' }, take: 20 },
+      },
+      ...(format === 'csv' ? {} : { skip: (page - 1) * pageSize, take: pageSize }),
+    }),
+    format === 'csv' ? Promise.resolve(0) : prisma.product.count({ where }),
+  ]);
 
   if (format === 'csv') {
     const header = ['Name', 'Name AR', 'SKU', 'Status', 'Price', 'Cost', 'Compare At', 'Stock', 'Colors', 'Slug', 'Updated At'];
@@ -227,7 +261,6 @@ export async function GET(request: Request) {
     });
   }
 
-  const total = await prisma.product.count({ where });
   return NextResponse.json({
     ok: true,
     products: products.map((p) => ({
@@ -242,6 +275,7 @@ export async function GET(request: Request) {
       sizeDetails: p.sizes,
       dropIds: p.drops.map((d) => d.dropId),
       drops: p.drops.map((d) => d.drop),
+      recommendationIds: p.recommendations.map((r) => r.recommendedProductId),
       scheduledFor: p.scheduledFor ? p.scheduledFor.toISOString() : null,
       costHistory: p.costHistory.map((h) => ({
         id: h.id,
@@ -276,6 +310,9 @@ export async function POST(request: Request) {
 
   const fields = parsed.data;
   const slugBase = fields.slug ? slugify(fields.slug) : slugify(fields.name);
+  if (fields.recommendationIds !== undefined && fields.recommendationIds.length > 8) {
+    return NextResponse.json({ ok: false, error: 'يمكن اختيار 8 منتجات كحد أقصى في Complete the Look' }, { status: 400 });
+  }
   if (fields.slug && !slugBase) {
     return NextResponse.json({ ok: false, error: 'الرابط المختصر يجب أن يحتوي على حروف إنجليزية أو أرقام' }, { status: 400 });
   }
@@ -288,6 +325,8 @@ export async function POST(request: Request) {
   if (existing) {
     return NextResponse.json({ ok: false, error: 'الرابط المختصر مستخدم بالفعل — جرّب رابطًا آخر' }, { status: 409 });
   }
+  const recCheck = await validateRecommendationIds(fields.recommendationIds, slug);
+  if (!recCheck.ok) return NextResponse.json({ ok: false, error: recCheck.error }, { status: 400 });
   if (fields.sku) {
     const skuOwner = await prisma.product.findUnique({ where: { sku: fields.sku } });
     if (skuOwner) return NextResponse.json({ ok: false, error: 'كود SKU مستخدم بالفعل' }, { status: 409 });
@@ -353,6 +392,17 @@ export async function POST(request: Request) {
             : {}),
           ...(fields.dropIds?.length
             ? { drops: { create: [...new Set(fields.dropIds)].map((dropId, position) => ({ dropId, position })) } }
+            : {}),
+          ...(recCheck.ids.length
+            ? {
+                recommendations: {
+                  create: recCheck.ids.map((recommendedProductId, position) => ({
+                    recommendedProductId,
+                    position,
+                    kind: 'COMPLETE_THE_LOOK',
+                  })),
+                },
+              }
             : {}),
         },
         include: { sizes: true },
@@ -431,17 +481,27 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ ok: false, error: 'بيانات غير صالحة — راجع الحقول وحاول مرة أخرى' }, { status: 400 });
   }
 
-  const { id, sizes, collectionIds, dropIds, scheduledFor, ...fields } = parsed.data as typeof parsed.data & {
+  const { id, sizes, collectionIds, dropIds, recommendationIds, scheduledFor, ...fields } = parsed.data as typeof parsed.data & {
     collectionIds?: string[];
     dropIds?: string[];
+    recommendationIds?: string[];
     scheduledFor?: string | null;
   };
-  if (sizes === undefined && Object.keys(fields).length === 0 && collectionIds === undefined && dropIds === undefined && scheduledFor === undefined) {
+  if (
+    sizes === undefined &&
+    Object.keys(fields).length === 0 &&
+    collectionIds === undefined &&
+    dropIds === undefined &&
+    recommendationIds === undefined &&
+    scheduledFor === undefined
+  ) {
     return NextResponse.json({ ok: false, error: 'لا توجد تعديلات للحفظ' }, { status: 400 });
   }
 
   const existing = await prisma.product.findUnique({ where: { id }, include: { sizes: true } });
   if (!existing) return NextResponse.json({ ok: false, error: 'المنتج غير موجود' }, { status: 404 });
+  const recCheck = await validateRecommendationIds(recommendationIds, id);
+  if (!recCheck.ok) return NextResponse.json({ ok: false, error: recCheck.error }, { status: 400 });
 
   const parsedScheduledFor = scheduledFor ? new Date(scheduledFor) : null;
   if (scheduledFor && (!parsedScheduledFor || Number.isNaN(parsedScheduledFor.getTime()))) {
@@ -668,6 +728,19 @@ export async function PATCH(request: Request) {
           }
         }
       }
+      if (recommendationIds !== undefined) {
+        await tx.productRecommendation.deleteMany({ where: { productId: id, kind: 'COMPLETE_THE_LOOK' } });
+        if (recCheck.ids.length) {
+          await tx.productRecommendation.createMany({
+            data: recCheck.ids.map((recommendedProductId, position) => ({
+              productId: id,
+              recommendedProductId,
+              position,
+              kind: 'COMPLETE_THE_LOOK',
+            })),
+          });
+        }
+      }
       const updatedProduct = await tx.product.update({
         where: { id },
         data,
@@ -714,6 +787,7 @@ export async function PATCH(request: Request) {
       metadata: {
         fields: Object.keys(fields),
         sizesUpdated: sizes !== undefined,
+        recommendationsUpdated: recommendationIds !== undefined,
         price: { before: existing.price, after: fields.price ?? existing.price },
         cost: {
           before: existing.cost != null ? moneyText(existing.cost) : null,

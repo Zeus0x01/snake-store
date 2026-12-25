@@ -181,6 +181,16 @@ export default function SchedulerClient() {
     void load();
   }
 
+  async function deleteTask(task: Task) {
+    if (!window.confirm(`حذف المهمة «${TYPE_LABELS[task.type] || task.type}» نهائيًا؟`)) return;
+    setBusyId(task.id);
+    const res = await adminFetch('/api/admin/scheduler', { method: 'POST', json: { action: 'delete', id: task.id } });
+    setBusyId('');
+    if (!res.ok) return toast(res.data.error || 'تعذّر حذف المهمة', true);
+    toast('تم حذف المهمة');
+    void load();
+  }
+
   async function retryTask(task: Task) {
     setBusyId(task.id);
     const res = await adminFetch('/api/admin/scheduler', { method: 'POST', json: { action: 'retry', id: task.id } });
@@ -374,12 +384,12 @@ export default function SchedulerClient() {
                             آخر خطأ: {task.lastError}
                           </div>
                         )}
-                        {(canCancel || canRetry) && (
+                        {(canCancel || canRetry || task.status !== 'RUNNING') && (
                           <div className="ad-row">
                             {canCancel && (
                               <button
                                 type="button"
-                                className="ad-btn ad-btn--red ad-btn--sm"
+                                className="ad-btn ad-btn--sm"
                                 onClick={() => void cancelTask(task)}
                                 disabled={busyId === task.id}
                               >
@@ -394,6 +404,16 @@ export default function SchedulerClient() {
                                 disabled={busyId === task.id}
                               >
                                 {busyId === task.id ? 'جاري الإعادة…' : 'إعادة المحاولة'}
+                              </button>
+                            )}
+                            {task.status !== 'RUNNING' && (
+                              <button
+                                type="button"
+                                className="ad-btn ad-btn--red ad-btn--sm"
+                                onClick={() => void deleteTask(task)}
+                                disabled={busyId === task.id}
+                              >
+                                {busyId === task.id ? '…' : 'حذف نهائي'}
                               </button>
                             )}
                           </div>

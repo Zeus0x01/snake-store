@@ -14,6 +14,7 @@ import { getPreviewSettings, getPublicSettings } from '@/server/settings';
 import StoreStatusPage from '@/components/StoreStatusPage';
 import { toPublicStoreControlShape } from '@/lib/store-control';
 import { getStorefrontGate } from '@/server/store-control';
+import { getCommerceConfig } from '@/server/commerce';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,25 +32,29 @@ export default async function HomePage({
 }: {
   searchParams?: Promise<{ preview?: string | string[] }>;
 }) {
-  const gate = await getStorefrontGate();
-  if (!gate.allowed) return <StoreStatusPage mode={gate.mode} control={toPublicStoreControlShape(gate.control)} />;
-
   const params = searchParams ? await searchParams : {};
   const previewParam = Array.isArray(params.preview) ? params.preview[0] : params.preview;
   const wantsPreview = previewParam === '1' || previewParam === 'true';
+  // Start the gate check together with the data loads so the store-control
+  // query does not sit in front of every other read.
+  const gatePromise = getStorefrontGate();
   const admin = wantsPreview ? await getCurrentAdmin() : null;
   const preview = Boolean(admin && hasPermission(admin.role, 'content.view'));
 
-  const [products, sections, rawCollections, rawDrop, rawLookbooks, headerNav, footerNav, settings] = await Promise.all([
-    getProducts(),
-    preview ? getPreviewHomeSections() : getPublicHomeSections(),
-    getActiveCollections(),
-    getCurrentDrop(),
-    getPublishedLookbooks(),
-    getPublicNav('header'),
-    getPublicNav('footer'),
-    preview ? getPreviewSettings() : getPublicSettings(),
-  ]);
+  const [gate, products, sections, rawCollections, rawDrop, rawLookbooks, headerNav, footerNav, settings, commerce] =
+    await Promise.all([
+      gatePromise,
+      getProducts(),
+      preview ? getPreviewHomeSections() : getPublicHomeSections(),
+      getActiveCollections(),
+      getCurrentDrop(),
+      getPublishedLookbooks(),
+      getPublicNav('header'),
+      getPublicNav('footer'),
+      preview ? getPreviewSettings() : getPublicSettings(),
+      getCommerceConfig(),
+    ]);
+  if (!gate.allowed) return <StoreStatusPage mode={gate.mode} control={toPublicStoreControlShape(gate.control)} />;
 
   const collections: HomeCollection[] = rawCollections
     .map((c) => {
@@ -97,6 +102,7 @@ export default async function HomePage({
       headerNav={headerNav}
       footerNav={footerNav.map((n) => ({ label: n.label, href: n.href }))}
       settings={settings}
+      commerce={commerce}
       preview={preview}
     />
   );

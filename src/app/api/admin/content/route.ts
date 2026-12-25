@@ -7,6 +7,7 @@ import { logActivity } from '@/lib/audit';
 import { isSafeCmsHref, sanitizeAnnouncementText, sanitizeSectionContent } from '@/lib/content-validation';
 import {
   getAnnouncementAdminState,
+  normalizeAnnouncementHref,
   publishAnnouncement,
   saveAnnouncementDraft,
 } from '@/server/settings';
@@ -106,23 +107,32 @@ export async function PATCH(request: Request) {
         body.draftEnabled !== undefined || body.draftText !== undefined;
       const enabled = usesProvidedDraft ? Boolean(body.draftEnabled) : existing.draftEnabled;
       const text = sanitizeAnnouncementText(usesProvidedDraft ? body.draftText : existing.draftText);
+      const rawHref = body.draftHref !== undefined || body.href !== undefined
+        ? body.draftHref !== undefined
+          ? body.draftHref
+          : body.href
+        : existing.draftHref;
+      if (typeof rawHref === 'string' && rawHref.trim() && !normalizeAnnouncementHref(rawHref)) {
+        return NextResponse.json({ ok: false, error: 'رابط الإعلان غير صالح — استخدم مسارًا داخليًا يبدأ بـ / أو رابط https كامل' }, { status: 400 });
+      }
+      const href = normalizeAnnouncementHref(rawHref);
       const shouldPublish = action === 'publishAnnouncement' || Boolean(body.publish);
       if (enabled && !text) {
         return NextResponse.json({ ok: false, error: 'نص الإعلان مطلوب قبل تفعيله أو نشره' }, { status: 400 });
       }
       if (shouldPublish) {
-        await publishAnnouncement({ enabled, text }, admin.id);
-        await snapshot('Announcement', 'website', { enabled, text }, admin.id);
+        await publishAnnouncement({ enabled, text, href }, admin.id);
+        await snapshot('Announcement', 'website', { enabled, text, href }, admin.id);
         await logActivity({
           adminId: admin.id,
           action: 'CONTENT_ANNOUNCEMENT_PUBLISHED',
           resourceType: 'StoreSetting',
           resourceId: 'announcement',
           summary: 'نشر إعلان الصفحة الرئيسية',
-          metadata: { enabled, textLength: text.length },
+          metadata: { enabled, textLength: text.length, hasHref: Boolean(href) },
         });
       } else {
-        await saveAnnouncementDraft({ enabled, text }, admin.id);
+        await saveAnnouncementDraft({ enabled, text, href }, admin.id);
         await logActivity({
           adminId: admin.id,
           action: 'CONTENT_ANNOUNCEMENT_SAVED',
@@ -268,6 +278,27 @@ export async function PATCH(request: Request) {
       });
       await logActivity({ adminId: admin.id, action: 'TEMPLATE_SAVED', resourceType: 'MessageTemplate', resourceId: key, summary: `تحديث قالب ${template.name}` });
       return NextResponse.json({ ok: true, template });
+    }
+
+    if (action === 'deletePage') {
+      const id = String(body.id || '').trim();
+      if (!id) return NextResponse.json({ ok: false, error: 'معرّف الصفحة مطلوب' }, { status: 400 });
+      const page = await prisma.contentPage.findUnique({ where: { id } });
+      if (!page) return NextResponse.json({ ok: false, error: 'الصفحة غير موجودة' }, { status: 404 });
+      await prisma.contentRevision.deleteMany({ where: { entityType: 'ContentPage', entityId: id } });
+      await prisma.contentPage.delete({ where: { id } });
+      await logActivity({ adminId: admin.id, action: 'CONTENT_PAGE_DELETED', resourceType: 'ContentPage', resourceId: id, summary: `حذف صفحة المحتوى «${page.title}» نهائيًا`, metadata: { slug: page.slug } });
+      return NextResponse.json({ ok: true, deleted: true });
+    }
+
+    if (action === 'deleteTemplate') {
+      const key = String(body.key || '').trim();
+      if (!key) return NextResponse.json({ ok: false, error: 'مفتاح القالب مطلوب' }, { status: 400 });
+      const template = await prisma.messageTemplate.findUnique({ where: { key } });
+      if (!template) return NextResponse.json({ ok: false, error: 'القالب غير موجود' }, { status: 404 });
+      await prisma.messageTemplate.delete({ where: { key } });
+      await logActivity({ adminId: admin.id, action: 'TEMPLATE_DELETED', resourceType: 'MessageTemplate', resourceId: key, summary: `حذف قالب الرسالة «${template.name}» نهائيًا` });
+      return NextResponse.json({ ok: true, deleted: true });
     }
 
     return NextResponse.json({ ok: false, error: 'إجراء غير معروف' }, { status: 400 });

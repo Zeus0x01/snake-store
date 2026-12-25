@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { adminFetch, Modal, useAdminToast } from '@/components/admin/AdminUI';
+import AdminImageField from '@/components/admin/AdminImageField';
 
 type StoreMode = 'ONLINE' | 'OFFLINE' | 'MAINTENANCE' | 'COMING_SOON' | 'PASSWORD_PROTECTED' | 'EMERGENCY';
 
@@ -340,10 +341,13 @@ export default function StoreControlClient() {
               <span>عنوان "قريبًا"</span>
               <input className="ad-input" value={form.comingSoonTitle} onChange={(e) => update('comingSoonTitle', e.target.value)} placeholder="قريبًا في SNAKE" />
             </label>
-            <label className="ad-field">
-              <span>رابط صورة "قريبًا" (http(s) أو مسار بالموقع)</span>
-              <input className="ad-input ad-input-ltr" value={form.comingSoonMediaUrl} onChange={(e) => update('comingSoonMediaUrl', e.target.value)} placeholder="https://… أو /img/…" />
-            </label>
+            <AdminImageField
+              label={'صورة صفحة "قريبًا"'}
+              value={form.comingSoonMediaUrl}
+              onChange={(v) => update('comingSoonMediaUrl', v)}
+              folder="store-control"
+              hint="ارفع صورة تظهر في صفحة «قريبًا». يُقبل أيضًا رابط https أو مسار /img/."
+            />
             <label className="ad-field ad-span-2">
               <span>رسالة "قريبًا"</span>
               <textarea className="ad-textarea" rows={2} value={form.comingSoonMessage} onChange={(e) => update('comingSoonMessage', e.target.value)} placeholder="نجهّز شيئًا جديدًا…" />

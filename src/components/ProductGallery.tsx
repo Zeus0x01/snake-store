@@ -48,6 +48,8 @@ export default function ProductGallery({ images, name }: { images: string[]; nam
           srcSet={imageSrcSet(main)}
           sizes="(max-width: 900px) 100vw, 50vw"
           alt={`${name} — SNAKE DROP 01`}
+          fetchPriority="high"
+          decoding="async"
           role="button"
           tabIndex={0}
           aria-label={zoomed ? 'إغلاق التكبير' : 'تكبير الصورة'}
@@ -110,7 +112,7 @@ export default function ProductGallery({ images, name }: { images: string[]; nam
               }}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={sizedImage(src, 800)} alt="" loading="lazy" />
+              <img src={sizedImage(src, 800)} alt="" loading="lazy" decoding="async" />
             </button>
           ))}
         </div>

@@ -5,8 +5,15 @@ import ProductGallery from './ProductGallery';
 import AddToCartPanel from './AddToCartPanel';
 import { trackMetaEvent } from '@/lib/meta-client';
 import type { PublicProduct } from '@/lib/product-types';
+import type { CommerceConfig } from '@/lib/commerce';
 
-export default function ProductExperience({ product }: { product: PublicProduct }) {
+export default function ProductExperience({
+  product,
+  commerce,
+}: {
+  product: PublicProduct;
+  commerce: CommerceConfig;
+}) {
   const [color, setColor] = useState(product.variants?.[0] || '');
   const selectedIndex = product.variants.indexOf(color);
 
@@ -44,7 +51,7 @@ export default function ProductExperience({ product }: { product: PublicProduct 
           </p>
         </div>
 
-        <AddToCartPanel product={product} color={color} onColorChange={setColor} />
+        <AddToCartPanel product={product} color={color} onColorChange={setColor} commerce={commerce} />
       </aside>
     </div>
   );

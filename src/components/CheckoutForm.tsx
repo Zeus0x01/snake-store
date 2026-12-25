@@ -7,6 +7,14 @@ import { cartSubtotal, clearCart, getCart, getCartToken, subscribeCart, type Car
 import { EGP, egp, shippingFor, type ShippingConfig } from '@/lib/money';
 import { colorName } from '@/lib/colors';
 import { getAttribution, trackMetaEvent } from '@/lib/meta-client';
+import { useValidatedCart } from '@/lib/use-validated-cart';
+import {
+  CHECKOUT_FIELD_IDS,
+  firstCheckoutError,
+  validateCheckoutFields,
+  type CheckoutField,
+  type CheckoutFieldErrors,
+} from '@/lib/checkout-validation';
 
 const FALLBACK_IMAGE = '/img/brand/snake-logo-white-mark.png';
 
@@ -74,9 +82,12 @@ export default function CheckoutForm({
   const [notes, setNotes] = useState('');
   const [trap, setTrap] = useState('');
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<CheckoutFieldErrors>({});
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState<'INSTAPAY' | 'COD'>('INSTAPAY');
+  const [paymentMethod, setPaymentMethod] = useState<'INSTAPAY' | 'COD'>(
+    instapayEnabled || !codEnabled ? 'INSTAPAY' : 'COD',
+  );
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null);
   const [autoCoupon, setAutoCoupon] = useState<AppliedCoupon | null>(null);
@@ -102,6 +113,14 @@ export default function CheckoutForm({
       currency: 'EGP',
     });
   }, [lines]);
+
+  const {
+    issues: cartIssues,
+    unavailableKeys: cartUnavailableKeys,
+    error: cartValidationError,
+    clearIssues: clearCartIssues,
+  } = useValidatedCart(lines);
+  const cartBlocked = cartUnavailableKeys.size > 0;
 
   const cartKey = useMemo(
     () => (lines || []).map((l) => `${l.productId}|${l.size}|${l.color || ''}|${l.qty}`).join(';'),
@@ -236,11 +255,25 @@ export default function CheckoutForm({
     setCouponError('');
   }
 
+  function clearFieldError(field: CheckoutField) {
+    setFieldErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
+    setError((prev) => (prev === 'راجع الحقول المطلوبة أدناه.' ? '' : prev));
+  }
+
+  function validateOnBlur(field: CheckoutField) {
+    const errs = validateCheckoutFields({ name, phone, email, city, address, notes });
+    setFieldErrors((prev) => ({ ...prev, [field]: errs[field] }));
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
     if (!lines?.length) {
       setError('السلة فارغة.');
+      return;
+    }
+    if (cartBlocked) {
+      setError('بعض القطع في سلتك لم تعد متاحة. راجع السلة أولًا.');
       return;
     }
     if (trap) return;
@@ -252,8 +285,15 @@ export default function CheckoutForm({
       setError('الدفع عند الاستلام غير متاح حاليًا.');
       return;
     }
-    if (!/^01[0125]\d{8}$/.test(phone.replace(/\s|-/g, ''))) {
-      setError('رقم الهاتف يجب أن يبدأ بـ 01 وأن يكون 11 رقمًا.');
+    const validation = validateCheckoutFields({ name, phone, email, city, address, notes });
+    setFieldErrors(validation);
+    const firstInvalid = firstCheckoutError(validation);
+    if (firstInvalid) {
+      setError('راجع الحقول المطلوبة أدناه.');
+      window.requestAnimationFrame(() => {
+        const el = document.getElementById(CHECKOUT_FIELD_IDS[firstInvalid]) as HTMLElement | null;
+        el?.focus();
+      });
       return;
     }
     setBusy(true);
@@ -311,7 +351,11 @@ export default function CheckoutForm({
     return (
       <div className="st-empty">
         <h2>جارٍ تحويلك إلى صفحة الطلب…</h2>
-        <p>ستظهر في صفحة الطلب تعليمات الدفع عبر InstaPay.</p>
+        <p>
+          {paymentMethod === 'INSTAPAY'
+            ? 'ستظهر في صفحة الطلب تعليمات الدفع عبر InstaPay.'
+            : 'تم استلام طلبك وسيتم تجهيزه للدفع عند الاستلام.'}
+        </p>
       </div>
     );
   }
@@ -329,14 +373,44 @@ export default function CheckoutForm({
   }
 
   return (
-    <form className="st-two" onSubmit={submit} noValidate>
-      <div>
+    <form className="st-co" onSubmit={submit} noValidate>
+      <div className="st-co-main">
+        {cartIssues.length > 0 && (
+          <div className="cart-notices" role="status">
+            <div className="cart-notices-head">
+              <span>تحديث السلة</span>
+              <button type="button" onClick={clearCartIssues}>
+                إخفاء
+              </button>
+            </div>
+            <ul>
+              {cartIssues.map((issue) => (
+                <li key={`${issue.key}-${issue.kind}`}>{issue.message}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {cartValidationError && (
+          <p className="cart-block-msg" role="alert">
+            {cartValidationError}
+          </p>
+        )}
+        {cartBlocked && (
+          <p className="cart-block-msg" role="alert">
+            بعض القطع لم تعد متاحة.{' '}
+            <Link href="/cart" style={{ textDecoration: 'underline' }}>
+              راجع السلة
+            </Link>{' '}
+            لإزالتها قبل تأكيد الطلب.
+          </p>
+        )}
         <div className="st-section" style={{ paddingTop: 0 }}>
           <div className="st-kicker">CHECKOUT / 01</div>
           <h1 className="st-h1">إتمام الطلب.</h1>
           <p className="st-lead">
-            نستخدم بياناتك لتجهيز الطلب والتوصيل فقط. الدفع عبر InstaPay فقط: بعد تأكيد الطلب ستنتقل إلى صفحة
-            الطلب لعرض تعليمات التحويل.
+            {codEnabled
+              ? 'نستخدم بياناتك لتجهيز الطلب والتوصيل فقط. اختر طريقة الدفع المناسبة ثم أكّد الطلب.'
+              : 'نستخدم بياناتك لتجهيز الطلب والتوصيل فقط. الدفع عبر InstaPay فقط: بعد تأكيد الطلب ستنتقل إلى صفحة الطلب لعرض تعليمات التحويل.'}
           </p>
         </div>
 
@@ -347,13 +421,26 @@ export default function CheckoutForm({
             </label>
             <input
               id="co-name"
+              name="name"
               className="st-input"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value);
+                clearFieldError('name');
+              }}
+              onBlur={() => validateOnBlur('name')}
               autoComplete="name"
               placeholder="مثال: أحمد سيد"
+              maxLength={80}
               required
+              aria-invalid={fieldErrors.name ? true : undefined}
+              aria-describedby={fieldErrors.name ? 'co-name-error' : undefined}
             />
+            {fieldErrors.name && (
+              <p className="st-field-error" id="co-name-error" role="alert">
+                {fieldErrors.name}
+              </p>
+            )}
           </div>
           <div className="st-field">
             <label className="st-label" htmlFor="co-phone">
@@ -361,14 +448,27 @@ export default function CheckoutForm({
             </label>
             <input
               id="co-phone"
+              name="phone"
               className="st-input"
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              onChange={(e) => {
+                setPhone(e.target.value);
+                clearFieldError('phone');
+              }}
+              onBlur={() => validateOnBlur('phone')}
               autoComplete="tel"
               inputMode="numeric"
               placeholder="01xxxxxxxxx"
+              maxLength={16}
               required
+              aria-invalid={fieldErrors.phone ? true : undefined}
+              aria-describedby={fieldErrors.phone ? 'co-phone-error' : undefined}
             />
+            {fieldErrors.phone && (
+              <p className="st-field-error" id="co-phone-error" role="alert">
+                {fieldErrors.phone}
+              </p>
+            )}
           </div>
           <div className="st-field">
             <label className="st-label" htmlFor="co-email">
@@ -376,25 +476,55 @@ export default function CheckoutForm({
             </label>
             <input
               id="co-email"
+              name="email"
               className="st-input"
               type="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                clearFieldError('email');
+              }}
+              onBlur={() => validateOnBlur('email')}
               autoComplete="email"
               placeholder="name@example.com"
+              maxLength={160}
+              aria-invalid={fieldErrors.email ? true : undefined}
+              aria-describedby={fieldErrors.email ? 'co-email-error' : undefined}
             />
+            {fieldErrors.email && (
+              <p className="st-field-error" id="co-email-error" role="alert">
+                {fieldErrors.email}
+              </p>
+            )}
           </div>
           <div className="st-field">
             <label className="st-label" htmlFor="co-city">
               المحافظة
             </label>
-            <select id="co-city" className="st-select" value={city} onChange={(e) => setCity(e.target.value)}>
+            <select
+              id="co-city"
+              name="city"
+              className="st-select"
+              value={city}
+              onChange={(e) => {
+                setCity(e.target.value);
+                clearFieldError('city');
+              }}
+              onBlur={() => validateOnBlur('city')}
+              aria-invalid={fieldErrors.city ? true : undefined}
+              aria-describedby={fieldErrors.city ? 'co-city-error' : undefined}
+            >
               {CITIES.map((c) => (
                 <option key={c} value={c}>
                   {c}
                 </option>
               ))}
             </select>
+            {fieldErrors.city && (
+              <p className="st-field-error" id="co-city-error" role="alert">
+                {fieldErrors.city}
+              </p>
+            )}
           </div>
           <div className="st-field">
             <label className="st-label" htmlFor="co-notes">
@@ -402,11 +532,24 @@ export default function CheckoutForm({
             </label>
             <input
               id="co-notes"
+              name="notes"
               className="st-input"
               value={notes}
-              onChange={(e) => setNotes(e.target.value)}
+              onChange={(e) => {
+                setNotes(e.target.value);
+                clearFieldError('notes');
+              }}
+              onBlur={() => validateOnBlur('notes')}
               placeholder="ملاحظات التوصيل، رقم عملية InstaPay"
+              maxLength={1000}
+              aria-invalid={fieldErrors.notes ? true : undefined}
+              aria-describedby={fieldErrors.notes ? 'co-notes-error' : undefined}
             />
+            {fieldErrors.notes && (
+              <p className="st-field-error" id="co-notes-error" role="alert">
+                {fieldErrors.notes}
+              </p>
+            )}
           </div>
           <div className="st-field st-field--full">
             <label className="st-label" htmlFor="co-address">
@@ -414,13 +557,26 @@ export default function CheckoutForm({
             </label>
             <textarea
               id="co-address"
+              name="address"
               className="st-textarea"
               value={address}
-              onChange={(e) => setAddress(e.target.value)}
+              onChange={(e) => {
+                setAddress(e.target.value);
+                clearFieldError('address');
+              }}
+              onBlur={() => validateOnBlur('address')}
               autoComplete="street-address"
               placeholder="الشارع، رقم العقار، الدور، علامة مميزة"
+              maxLength={500}
               required
+              aria-invalid={fieldErrors.address ? true : undefined}
+              aria-describedby={fieldErrors.address ? 'co-address-error' : undefined}
             />
+            {fieldErrors.address && (
+              <p className="st-field-error" id="co-address-error" role="alert">
+                {fieldErrors.address}
+              </p>
+            )}
           </div>
           <div className="st-hp" aria-hidden="true">
             <label>
@@ -509,35 +665,43 @@ export default function CheckoutForm({
                 style={{ flex: 1, direction: 'ltr', textTransform: 'uppercase' }}
                 value={couponCode}
                 onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (!couponBusy && couponCode.trim()) void applyCoupon();
+                  }
+                }}
                 placeholder="SNAKE10"
                 aria-label="كود الخصم"
+                maxLength={40}
+                aria-invalid={couponError ? true : undefined}
+                aria-describedby={couponError ? 'co-coupon-error' : undefined}
               />
-              <button type="button" className="st-btn st-btn--ghost" style={{ paddingInline: 18 }} onClick={applyCoupon} disabled={couponBusy || !couponCode.trim()}>
+              <button
+                type="button"
+                className="st-btn st-btn--ghost"
+                style={{ paddingInline: 14, whiteSpace: 'nowrap', flexShrink: 0 }}
+                onClick={applyCoupon}
+                disabled={couponBusy || !couponCode.trim()}
+              >
                 {couponBusy ? 'جاري التحقق…' : 'تطبيق'}
               </button>
             </div>
           </>
         )}
-        {couponError && <div className="st-error">{couponError}</div>}
-        {couponMsg && !couponError && <p className="st-note" style={{ color: 'var(--paid, #1f7a4d)' }}>{couponMsg}</p>}
-
-        {error && <div className="st-error">{error}</div>}
-
-        <button
-          className="st-btn st-btn--block"
-          type="submit"
-          disabled={busy || !methodAvailable}
-          style={{ marginTop: 18 }}
-        >
-          {busy ? 'جاري تأكيد الطلب…' : `تأكيد الطلب — ${egp(total)}`}
-        </button>
-        <p className="st-note">
-          {checkoutNote ||
-            'بالضغط على «تأكيد الطلب» أنت توافق على سياسة الاستبدال خلال 14 يومًا، ويُحدد الشحن حسب المحافظة. يُسجّل الطلب بحالة «بانتظار الدفع» ولا يتأكد تلقائيًا.'}
-        </p>
+        {couponError && (
+          <div className="st-error" id="co-coupon-error" role="alert">
+            {couponError}
+          </div>
+        )}
+        {couponMsg && !couponError && (
+          <p className="st-note" role="status" aria-live="polite" style={{ color: 'var(--paid, #1f7a4d)' }}>
+            {couponMsg}
+          </p>
+        )}
       </div>
 
-      <aside className="st-summary">
+      <aside className="st-summary st-co-summary" aria-label="ملخص الطلب">
         <h2 className="st-h2">ملخص الطلب</h2>
         {lines.map((l) => (
           <div className="st-sum-row" key={`${l.productId}|${l.size}|${l.color || ''}`}>
@@ -546,6 +710,7 @@ export default function CheckoutForm({
               className="sum-thumb"
               src={l.image || FALLBACK_IMAGE}
               alt=""
+              decoding="async"
               onError={(e) => {
                 if (e.currentTarget.src.endsWith(FALLBACK_IMAGE)) return;
                 e.currentTarget.src = FALLBACK_IMAGE;
@@ -597,9 +762,25 @@ export default function CheckoutForm({
           تعديل السلة
         </Link>
         <p className="st-note">
-          {shippingInfo || 'توصيل خلال 24–48 ساعة داخل القاهرة والجيزة، و2–4 أيام عمل لباقي المحافظات.'}
+          {shippingInfo || 'توصيل خلال 24–48 ساعة داخل القاهرة، و2–4 أيام عمل لباقي المحافظات.'}
         </p>
       </aside>
+
+      <div className="st-co-submit">
+        {error && (
+          <div className="st-error" role="alert">
+            {error}
+          </div>
+        )}
+
+        <button className="st-btn st-btn--block" type="submit" disabled={busy || !methodAvailable || cartBlocked}>
+          {busy ? 'جاري تأكيد الطلب…' : cartBlocked ? 'راجع السلة أولًا' : `تأكيد الطلب — ${egp(total)}`}
+        </button>
+        <p className="st-note">
+          {checkoutNote ||
+            'بالضغط على «تأكيد الطلب» أنت توافق على سياسة الاستبدال خلال 14 يومًا، ويُحدد الشحن حسب المحافظة. يُسجّل الطلب بحالة «بانتظار الدفع» ولا يتأكد تلقائيًا.'}
+        </p>
+      </div>
     </form>
   );
 }

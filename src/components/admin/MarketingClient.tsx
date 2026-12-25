@@ -347,6 +347,7 @@ export default function MarketingClient({
           </p>
         </div>
         <div className="ad-actions">
+          <Link href="/admin/integrations#ads-platforms" className="ad-btn ad-btn--sm">Google / TikTok / Snapchat ↗</Link>
           <Link href="/admin/finance" className="ad-btn ad-btn--sm">← العودة إلى المالية</Link>
         </div>
       </div>
