@@ -129,6 +129,7 @@ export async function getPublicSettings() {
     comingSoonTitle: null as string | null,
     comingSoonMessage: null as string | null,
     comingSoonMediaUrl: null as string | null,
+    comingSoonDropAt: null as string | null,
     emergencyTitle: null as string | null,
     emergencyMessage: null as string | null,
   };

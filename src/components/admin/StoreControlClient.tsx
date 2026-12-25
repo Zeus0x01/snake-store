@@ -27,6 +27,7 @@ type Control = {
   comingSoonTitle: string | null;
   comingSoonMessage: string | null;
   comingSoonMediaUrl: string | null;
+  comingSoonDropAt: string | null;
   emergencyTitle: string | null;
   emergencyMessage: string | null;
   updatedAt: string;
@@ -49,6 +50,7 @@ type FormState = {
   comingSoonTitle: string;
   comingSoonMessage: string;
   comingSoonMediaUrl: string;
+  comingSoonDropAt: string;
   emergencyTitle: string;
   emergencyMessage: string;
   password: string;
@@ -64,6 +66,7 @@ function formFromControl(c: Control): FormState {
     comingSoonTitle: c.comingSoonTitle || '',
     comingSoonMessage: c.comingSoonMessage || '',
     comingSoonMediaUrl: c.comingSoonMediaUrl || '',
+    comingSoonDropAt: c.comingSoonDropAt || '',
     emergencyTitle: c.emergencyTitle || '',
     emergencyMessage: c.emergencyMessage || '',
     password: '',
@@ -170,6 +173,7 @@ export default function StoreControlClient() {
           comingSoonTitle: form.comingSoonTitle,
           comingSoonMessage: form.comingSoonMessage,
           comingSoonMediaUrl: form.comingSoonMediaUrl,
+          comingSoonDropAt: form.comingSoonDropAt,
           emergencyTitle: form.emergencyTitle,
           emergencyMessage: form.emergencyMessage,
           ...(form.password ? { password: form.password } : {}),
@@ -348,6 +352,10 @@ export default function StoreControlClient() {
               folder="store-control"
               hint="ارفع صورة تظهر في صفحة «قريبًا». يُقبل أيضًا رابط https أو مسار /img/."
             />
+            <label className="ad-field">
+              <span>تاريخ الدروب (countdown)</span>
+              <input className="ad-input ad-input-ltr" type="datetime-local" value={form.comingSoonDropAt} onChange={(e) => update('comingSoonDropAt', e.target.value)} />
+            </label>
             <label className="ad-field ad-span-2">
               <span>رسالة "قريبًا"</span>
               <textarea className="ad-textarea" rows={2} value={form.comingSoonMessage} onChange={(e) => update('comingSoonMessage', e.target.value)} placeholder="نجهّز شيئًا جديدًا…" />

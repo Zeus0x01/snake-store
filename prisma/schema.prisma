@@ -952,11 +952,21 @@ model StoreControl {
   comingSoonTitle    String?
   comingSoonMessage  String?  @db.Text
   comingSoonMediaUrl String?
+  comingSoonDropAt   DateTime?
   emergencyTitle     String?
   emergencyMessage   String?  @db.Text
   updatedById        String?
   createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+    updatedAt          DateTime  @updatedAt
+}
+
+model ComingSoonSignup {
+  id        String   @id @default(cuid())
+  contact   String   @unique
+  createdAt DateTime @default(now())
+  ipHash    String?
+
+  @@index([createdAt])
 }
 
 model ScheduledTask {
