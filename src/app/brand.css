@@ -4860,4 +4860,70 @@
   }
 }
 
+/* ============================================================
+   QUICK ADD — popup (not inline)
+   ============================================================ */
+.qa-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(18, 17, 15, 0.42);
+  backdrop-filter: blur(2px);
+  animation: qa-backdrop-in 0.18s ease-out;
+}
+
+.qa-backdrop .qa-panel {
+  margin-top: 0;
+  width: min(460px, 100%);
+  max-height: min(86vh, 720px);
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--snk-line-strong);
+  background: var(--snk-field);
+  color: var(--snk-ink);
+  box-shadow: 0 28px 70px -28px rgba(18, 17, 15, 0.55);
+  animation: qa-panel-in 0.22s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@keyframes qa-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes qa-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (max-width: 680px) {
+  .qa-backdrop {
+    padding: 12px;
+  }
+  .qa-backdrop .qa-panel {
+    width: 100%;
+    max-height: 90vh;
+    padding: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qa-backdrop,
+  .qa-backdrop .qa-panel {
+    animation: none;
+  }
+}
+
 /* end of brand.css */

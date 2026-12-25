@@ -57,6 +57,20 @@ export default function QuickAdd({ product }: { product: PublicProduct }) {
     return () => window.clearTimeout(timer);
   }, [open]);
 
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
   const sizePrice = (s: string) =>
     product.sizePrices && product.sizePrices[s] !== undefined ? product.sizePrices[s] : product.price;
   const sizeInfo = product.sizes.map((s) => {
@@ -217,7 +231,15 @@ export default function QuickAdd({ product }: { product: PublicProduct }) {
       )}
 
       {open && anyPurchasable && (
-        <div id={panelId} className="qa-panel" role="group" aria-label={`إضافة سريعة — ${product.name}`}>
+        <div className="qa-backdrop" onClick={() => setOpen(false)}>
+          <div
+            id={panelId}
+            className="qa-panel"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`إضافة سريعة — ${product.name}`}
+            onClick={(event) => event.stopPropagation()}
+          >
           {variants.length > 1 && (
             <div className="qa-row">
               <span className="qa-label">
@@ -317,6 +339,7 @@ export default function QuickAdd({ product }: { product: PublicProduct }) {
               {busy ? 'Checking…' : 'ADD — أضف'}
             </button>
           </div>
+        </div>
         </div>
       )}
 
