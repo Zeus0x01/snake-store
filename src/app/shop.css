@@ -678,7 +678,7 @@
 .st-pdp-page .pdp {
   display: grid;
   grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
-  gap: clamp(28px, 5vw, 78px);
+  gap: clamp(24px, 4vw, 56px);
   align-items: start;
   padding: clamp(20px, 3vw, 34px) 0 clamp(64px, 8vw, 112px);
   direction: ltr;
@@ -847,10 +847,13 @@
 }
 
 .pdp-info {
+  min-width: 0;
+}
+
+.pdp-gallery {
   position: sticky;
   top: 96px;
   min-width: 0;
-  animation: pdp-rise 0.6s 0.08s var(--ease) both;
 }
 
 .pdp-heading {
@@ -1483,6 +1486,9 @@
   .pdp-info {
     position: static;
   }
+  .pdp-gallery {
+    position: static;
+  }
 }
 
 @media (max-width: 620px) {
@@ -1528,6 +1534,7 @@
   }
 
   .pdp-gallery {
+    position: static;
     margin-inline: -14px;
   }
 
