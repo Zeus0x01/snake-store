@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { del, put } from '@vercel/blob';
 import {
   sanitizeUploadFolder,
   validateImageBuffer,
@@ -16,6 +17,10 @@ const MIME_EXT: Record<AllowedImageMime, string> = {
   'image/webp': 'webp',
   'image/gif': 'gif',
 };
+
+function useBlobStorage() {
+  return Boolean(process.env.BLOB_READ_WRITE_TOKEN);
+}
 
 export function uploadsRoot() {
   return path.join(process.cwd(), 'public', 'uploads');
@@ -39,9 +44,21 @@ export async function saveStoredImageBuffer(
   opts: { folder?: string | null; mime: AllowedImageMime },
 ): Promise<{ url: string; storageKey: string; sizeBytes: number }> {
   const folder = sanitizeUploadFolder(opts.folder, 'uploads');
-  // A random name keeps every upload as its own file. Deleting one asset can
-  // then never remove a file that another asset still uses.
   const filename = `${randomUUID().replace(/-/g, '').slice(0, 20)}.${MIME_EXT[opts.mime]}`;
+
+  if (useBlobStorage()) {
+    const pathname = `${folder}/${filename}`;
+    const blob = await put(pathname, buffer, {
+      access: 'public',
+      contentType: opts.mime,
+    });
+    return {
+      url: blob.url,
+      storageKey: blob.pathname,
+      sizeBytes: buffer.length,
+    };
+  }
+
   const relativeKey = safeRelativeKey(folder, filename);
   const full = resolveUploadPath(relativeKey);
   if (!full) throw new Error('Invalid upload path');
@@ -103,18 +120,30 @@ export async function deleteStoredImage(asset: {
   url?: string | null;
   storageKey?: string | null;
 }): Promise<void> {
-  let relativeKey = '';
-  if (asset.storageKey && !asset.storageKey.includes('..')) {
-    relativeKey = asset.storageKey.replace(/^\/+/, '');
-  } else if (asset.url && isUploadUrl(asset.url)) {
-    relativeKey = asset.url.slice(UPLOADS_URL_PREFIX.length + 1);
+  const url = asset.url || '';
+  if (isUploadUrl(url)) {
+    let relativeKey = '';
+    if (asset.storageKey && !asset.storageKey.includes('..')) {
+      relativeKey = asset.storageKey.replace(/^\/+/, '');
+    } else {
+      relativeKey = url.slice(UPLOADS_URL_PREFIX.length + 1);
+    }
+    if (!relativeKey) return;
+    const full = resolveUploadPath(relativeKey);
+    if (!full) return;
+    try {
+      await fs.unlink(full);
+    } catch {
+      // Missing file is fine; the DB row is already gone.
+    }
+    return;
   }
-  if (!relativeKey) return;
-  const full = resolveUploadPath(relativeKey);
-  if (!full) return;
-  try {
-    await fs.unlink(full);
-  } catch {
-    // Missing file is fine; the DB row is already gone.
+
+  if (useBlobStorage() && url.startsWith('http')) {
+    try {
+      await del(url);
+    } catch {
+      // Missing blob is fine; the DB row is already gone.
+    }
   }
 }
