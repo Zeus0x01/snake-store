@@ -8,6 +8,11 @@ import PaymentProofForm from '@/components/PaymentProofForm';
 import { prisma } from '@/lib/db';
 import { EGP, egp } from '@/lib/money';
 import { instapayConfig } from '@/lib/instapay';
+import { getTelegramConfig } from '@/server/telegram';
+import { getOrCreateOrderTelegramLink } from '@/server/payment-telegram';
+import { telegramDeepLink } from '@/lib/payment-telegram';
+import { TelegramPaymentPanel } from '@/components/TelegramPaymentPanel';
+import { OrderPaymentPoller } from '@/components/OrderPaymentPoller';
 import { ORDER_STATUS_LABELS, PAYMENT_STATUS_LABELS } from '@/lib/order-status';
 import { trackingUrl } from '@/lib/operations';
 import StoreStatusPage from '@/components/StoreStatusPage';
@@ -125,7 +130,10 @@ export default async function OrderPage({
   const showInstapay = order.paymentMethod === 'INSTAPAY' && !paid && !cancelled && order.paymentStatus !== 'REFUNDED';
   const underReview = ['PAYMENT_SUBMITTED', 'UNDER_VERIFICATION'].includes(order.paymentStatus);
   const canSubmitProof = ['UNPAID', 'REJECTED', 'FAILED'].includes(order.paymentStatus);
-  const payConfig = showInstapay && canSubmitProof ? instapayConfig() : null;
+  const tgConfig = showInstapay ? getTelegramConfig() : null;
+  const tgLink = tgConfig ? await getOrCreateOrderTelegramLink(order.id) : null;
+  const tgDeepLink = tgConfig && tgLink ? telegramDeepLink(tgConfig.username, tgLink.token) : null;
+  const payConfig = showInstapay && canSubmitProof && !tgConfig ? instapayConfig() : null;
   const latestSubmission = order.paymentSubmissions[0] || null;
   const lastRejection =
     latestSubmission?.rejectionReason || (order.paymentStatus === 'REJECTED' || order.paymentStatus === 'FAILED' ? 'لم يتم توثيق التحويل' : '');
@@ -155,7 +163,9 @@ export default async function OrderPage({
           </p>
 
           {showInstapay && (
-            <div className="st-pay-instapay">
+            <>
+              <OrderPaymentPoller orderId={order.id} token={token} active initialPaymentStatus={order.paymentStatus} initialLinkState={tgLink?.state ?? null} />
+              <div className="st-pay-instapay">
               <div className="st-pay-instapay-top">
                 <span className="st-kicker">PAYMENT / INSTAPAY</span>
                 <span dir="ltr">{EGP.format(order.total)} EGP</span>
@@ -172,9 +182,16 @@ export default async function OrderPage({
                       <span dir="ltr">{fmtDateTime(latestSubmission.submittedAt)}</span>
                     </p>
                   )}
+                  {tgConfig && tgDeepLink && (
+                    <TelegramPaymentPanel orderNumber={order.number} total={order.total} instapay={instapayConfig()} deepLink={tgDeepLink} linkState={tgLink?.state ?? null} botUsername={tgConfig.username} />
+                  )}
                 </>
               ) : (
                 <>
+                  {tgConfig && tgDeepLink && (
+                    <TelegramPaymentPanel orderNumber={order.number} total={order.total} instapay={instapayConfig()} deepLink={tgDeepLink} linkState={tgLink?.state ?? null} botUsername={tgConfig.username} />
+                  )}
+
                   {(order.paymentStatus === 'REJECTED' || order.paymentStatus === 'FAILED') && (
                     <div className="st-error">
                       تعذّر توثيق الدفعة السابقة{lastRejection ? `: ${lastRejection}` : ''}. يرجى مراجعة البيانات
@@ -229,6 +246,7 @@ export default async function OrderPage({
                 </>
               )}
             </div>
+            </>
           )}
 
           {paid && (
