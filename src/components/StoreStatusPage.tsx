@@ -1,5 +1,4 @@
-﻿import Link from 'next/link';
-import StoreHeader from '@/components/StoreHeader';
+﻿import StoreHeader from '@/components/StoreHeader';
 import SiteFooter from '@/components/SiteFooter';
 import StoreAccessForm from '@/components/StoreAccessForm';
 import { toPublicStoreControlShape, type PublicStoreControl, type StoreMode } from '@/lib/store-control';
@@ -51,28 +50,96 @@ export default function StoreStatusPage({
   return (
     <div className="st st-dark-page">
       <StoreHeader />
-      <main id="main-content" className="st-wrap">
-        <div className="lb-hero" style={{ textAlign: 'center' }}>
-          <div className="st-kicker">SNAKE / {activeMode}</div>
-          <h1 className="lb-title">{title}</h1>
-          <p className="lb-lead" style={{ whiteSpace: 'pre-line', marginInline: 'auto' }}>
+      <main
+        id="main-content"
+        className="st-wrap"
+        style={{
+          minHeight: '82vh',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          background:
+            'radial-gradient(circle at 20% 10%, rgba(23,22,19,0.05), transparent 42%), radial-gradient(circle at 80% 90%, rgba(23,22,19,0.04), transparent 46%)',
+        }}
+      >
+        <div
+          style={{
+          width: '100%',
+          maxWidth: 640,
+          padding: 'clamp(40px, 7vw, 72px)',
+          border: '1px solid var(--snk-line)',
+          background: 'var(--snk-paper)',
+          boxShadow: '0 32px 80px rgba(23,22,19,0.07)',
+          textAlign: 'center',
+          position: 'relative',
+        }}
+      >
+          <div
+            aria-hidden
+            style={{
+              position: 'absolute',
+              inset: 0,
+              pointerEvents: 'none',
+              background:
+                'radial-gradient(circle at 50% 0%, rgba(23,22,19,0.04), transparent 55%)',
+            }}
+          />
+          <div style={{ position: 'relative' }}>
+          <div className="st-kicker" style={{ marginBottom: 22 }}>SNAKE / {activeMode}</div>
+          <h1 className="lb-title" style={{ fontSize: 'clamp(40px, 9vw, 72px)', lineHeight: 0.9, letterSpacing: '-0.02em' }}>
+            {title}
+          </h1>
+          <div
+            style={{
+              width: 48,
+              height: 1,
+              background: 'var(--snk-line)',
+              margin: '22px auto 0',
+            }}
+          />
+          <p
+            className="lb-lead"
+            style={{ whiteSpace: 'pre-line', margin: '18px auto 0', maxWidth: '44ch', color: 'var(--snk-ink-2)' }}
+          >
             {message}
           </p>
-        </div>
 
-        {mediaUrl && (
-          <div style={{ maxWidth: 640, margin: '0 auto 8px' }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={mediaUrl} alt="" style={{ width: '100%', height: 'auto', display: 'block' }} />
+          {mediaUrl && (
+            <div
+              style={{
+                maxWidth: 460,
+                margin: '30px auto 0',
+                padding: 10,
+                border: '1px solid var(--snk-line)',
+                background: 'var(--snk-paper-2)',
+              }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={mediaUrl} alt="" style={{ width: '100%', height: 'auto', display: 'block' }} />
+            </div>
+          )}
+
+          {activeMode === 'PASSWORD_PROTECTED' ? (
+            <div style={{ marginTop: 26 }}>
+              <StoreAccessForm />
+            </div>
+          ) : null}
+
+          <div
+            style={{
+              marginTop: 30,
+              paddingTop: 16,
+              borderTop: '1px solid var(--snk-line)',
+              fontFamily: 'var(--snk-mono)',
+              fontSize: 10,
+              letterSpacing: '0.18em',
+              color: 'var(--snk-muted)',
+              textTransform: 'uppercase',
+            }}
+          >
+            SNAKE — TEMPORARILY OFFLINE
           </div>
-        )}
-
-        {activeMode === 'PASSWORD_PROTECTED' ? <StoreAccessForm /> : null}
-
-        <div className="st-section" style={{ textAlign: 'center' }}>
-          <Link className="st-btn st-btn--ghost" href="/admin/login">
-            دخول الإدارة
-          </Link>
+          </div>
         </div>
       </main>
       <SiteFooter />

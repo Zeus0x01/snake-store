@@ -346,6 +346,7 @@ export default function FinanceClient({
   const [feeFixed, setFeeFixed] = useState('0');
   const [feeBusy, setFeeBusy] = useState(false);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
 
   const rangeQuery = useMemo(() => {
     const p = new URLSearchParams();
@@ -564,7 +565,36 @@ export default function FinanceClient({
             والتدفق النقدي على أساس التحصيل والمدفوعات الفعلية. ضخ رأس المال ليس إيرادًا، والمخزون ليس نقدية.
           </p>
         </div>
-        {rangeBar}
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          {rangeBar}
+          <div style={{ position: 'relative' }}>
+            <button type="button" className="ad-btn ad-btn--dark" onClick={() => setAddMenuOpen((v) => !v)}>
+              + إضافة
+            </button>
+            {addMenuOpen && (
+              <div className="ad-card" style={{ position: 'absolute', top: '100%', right: 0, zIndex: 20, minWidth: 220, marginTop: 6, padding: 6 }}>
+                {permissions.canCapital && (
+                  <button type="button" className="ad-btn ad-btn--sm" style={{ width: '100%', justifyContent: 'flex-start' }} onClick={() => { setCapitalModal({ open: true, editing: null }); setAddMenuOpen(false); }}>
+                    إضافة رأس مال
+                  </button>
+                )}
+                {permissions.canExpenses && (
+                  <button type="button" className="ad-btn ad-btn--sm" style={{ width: '100%', justifyContent: 'flex-start', marginTop: 4 }} onClick={() => { setExpenseModal({ open: true, editing: null }); setAddMenuOpen(false); }}>
+                    إضافة مصروف
+                  </button>
+                )}
+                {permissions.canExpenses && (
+                  <button type="button" className="ad-btn ad-btn--sm" style={{ width: '100%', justifyContent: 'flex-start', marginTop: 4 }} onClick={() => { setAdModal({ open: true, editing: null }); setAddMenuOpen(false); }}>
+                    إضافة إنفاق إعلاني
+                  </button>
+                )}
+                <button type="button" className="ad-btn ad-btn--sm" style={{ width: '100%', justifyContent: 'flex-start', marginTop: 4 }} onClick={() => { window.location.href = '/admin/products'; }}>
+                  إدارة تكلفة المنتجات (الخامات)
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
       <div className="ad-tabs" role="tablist" style={{ marginBottom: 14 }}>
