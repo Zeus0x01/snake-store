@@ -10,9 +10,7 @@ import { EGP, egp } from '@/lib/money';
 import { instapayConfig } from '@/lib/instapay';
 import { ORDER_STATUS_LABELS, PAYMENT_STATUS_LABELS } from '@/lib/order-status';
 import { trackingUrl } from '@/lib/operations';
-import StoreStatusPage from '@/components/StoreStatusPage';
-import { toPublicStoreControlShape } from '@/lib/store-control';
-import { getStorefrontGate } from '@/server/store-control';
+
 
 export const dynamic = 'force-dynamic';
 export const metadata = {
@@ -77,9 +75,6 @@ export default async function OrderPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ t?: string }>;
 }) {
-  const gate = await getStorefrontGate();
-  if (!gate.allowed) return <StoreStatusPage mode={gate.mode} control={toPublicStoreControlShape(gate.control)} />;
-
   const { id } = await params;
   const { t } = await searchParams;
   const token = (t || '').trim();
