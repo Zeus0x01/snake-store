@@ -30,6 +30,7 @@ function sanitizeControl(control: Awaited<ReturnType<typeof getStoreControl>>) {
     comingSoonTitle: control.comingSoonTitle,
     comingSoonMessage: control.comingSoonMessage,
     comingSoonMediaUrl: control.comingSoonMediaUrl,
+    comingSoonDropAt: control.comingSoonDropAt ? control.comingSoonDropAt.toISOString() : null,
     emergencyTitle: control.emergencyTitle,
     emergencyMessage: control.emergencyMessage,
     updatedById: control.updatedById,
@@ -91,6 +92,16 @@ function parseUpdatePatch(body: Record<string, unknown>): { patch: UpdateStoreCo
     } catch {
       return { error: 'رابط صورة "قريبًا" يجب أن يكون http(s) صالحًا أو مسارًا من الموقع' };
     }
+  }
+  if (rawPatch.comingSoonDropAt !== undefined) {
+    if (rawPatch.comingSoonDropAt !== null && typeof rawPatch.comingSoonDropAt !== 'string') {
+      return { error: 'comingSoonDropAt يجب أن يكون نصًا' };
+    }
+    if (typeof rawPatch.comingSoonDropAt === 'string' && rawPatch.comingSoonDropAt.trim()) {
+      const parsed = new Date(rawPatch.comingSoonDropAt);
+      if (Number.isNaN(parsed.getTime())) return { error: 'تاريخ الدروب غير صالح' };
+    }
+    patch.comingSoonDropAt = rawPatch.comingSoonDropAt === null ? null : (rawPatch.comingSoonDropAt as string);
   }
   if (rawPatch.password !== undefined && rawPatch.password !== null && rawPatch.password !== '') {
     if (typeof rawPatch.password !== 'string') return { error: 'كلمة المرور يجب أن تكون نصًا' };

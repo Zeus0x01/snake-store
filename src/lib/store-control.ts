@@ -153,6 +153,7 @@ export type PublicStoreControl = {
   comingSoonTitle: string | null;
   comingSoonMessage: string | null;
   comingSoonMediaUrl: string | null;
+  comingSoonDropAt: string | null;
   emergencyTitle: string | null;
   emergencyMessage: string | null;
 };
@@ -165,12 +166,25 @@ type PublicStoreControlInput = {
   comingSoonTitle?: unknown;
   comingSoonMessage?: unknown;
   comingSoonMediaUrl?: unknown;
+  comingSoonDropAt?: unknown;
   emergencyTitle?: unknown;
   emergencyMessage?: unknown;
 };
 
 function textOrNull(value: unknown): string | null {
   return typeof value === 'string' && value ? value : null;
+}
+
+function dateOrNull(value: unknown): string | null {
+  if (!value) return null;
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString();
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    const parsed = new Date(trimmed);
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  }
+  return null;
 }
 
 export function toPublicStoreControlShape(control: PublicStoreControlInput | null | undefined): PublicStoreControl {
@@ -183,6 +197,7 @@ export function toPublicStoreControlShape(control: PublicStoreControlInput | nul
       comingSoonTitle: null,
       comingSoonMessage: null,
       comingSoonMediaUrl: null,
+      comingSoonDropAt: null,
       emergencyTitle: null,
       emergencyMessage: null,
     };
@@ -198,6 +213,7 @@ export function toPublicStoreControlShape(control: PublicStoreControlInput | nul
     comingSoonTitle: textOrNull(control.comingSoonTitle),
     comingSoonMessage: textOrNull(control.comingSoonMessage),
     comingSoonMediaUrl: textOrNull(control.comingSoonMediaUrl),
+    comingSoonDropAt: dateOrNull(control.comingSoonDropAt),
     emergencyTitle: textOrNull(control.emergencyTitle),
     emergencyMessage: textOrNull(control.emergencyMessage),
   };

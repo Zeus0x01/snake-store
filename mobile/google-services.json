@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "608697496241",
+    "project_id": "snake-admin-c2889",
+    "storage_bucket": "snake-admin-c2889.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:608697496241:android:3becc7890c5986c529a890",
+        "android_client_info": {
+          "package_name": "com.snake.admin"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAjj4hIunoO80ID6c6eSQyEhZYiNmxq__g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

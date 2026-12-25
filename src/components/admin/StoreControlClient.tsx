@@ -27,6 +27,7 @@ type Control = {
   comingSoonTitle: string | null;
   comingSoonMessage: string | null;
   comingSoonMediaUrl: string | null;
+  comingSoonDropAt: string | null;
   emergencyTitle: string | null;
   emergencyMessage: string | null;
   updatedAt: string;
@@ -49,6 +50,7 @@ type FormState = {
   comingSoonTitle: string;
   comingSoonMessage: string;
   comingSoonMediaUrl: string;
+  comingSoonDropAt: string;
   emergencyTitle: string;
   emergencyMessage: string;
   password: string;
@@ -64,6 +66,7 @@ function formFromControl(c: Control): FormState {
     comingSoonTitle: c.comingSoonTitle || '',
     comingSoonMessage: c.comingSoonMessage || '',
     comingSoonMediaUrl: c.comingSoonMediaUrl || '',
+    comingSoonDropAt: c.comingSoonDropAt || '',
     emergencyTitle: c.emergencyTitle || '',
     emergencyMessage: c.emergencyMessage || '',
     password: '',
@@ -170,6 +173,7 @@ export default function StoreControlClient() {
           comingSoonTitle: form.comingSoonTitle,
           comingSoonMessage: form.comingSoonMessage,
           comingSoonMediaUrl: form.comingSoonMediaUrl,
+          comingSoonDropAt: form.comingSoonDropAt,
           emergencyTitle: form.emergencyTitle,
           emergencyMessage: form.emergencyMessage,
           ...(form.password ? { password: form.password } : {}),
@@ -340,6 +344,11 @@ export default function StoreControlClient() {
             <label className="ad-field">
               <span>عنوان "قريبًا"</span>
               <input className="ad-input" value={form.comingSoonTitle} onChange={(e) => update('comingSoonTitle', e.target.value)} placeholder="قريبًا في SNAKE" />
+            </label>
+            <label className="ad-field">
+              <span>تاريخ الدروب (countdown)</span>
+              <input className="ad-input ad-input-ltr" type="datetime-local" value={form.comingSoonDropAt} onChange={(e) => update('comingSoonDropAt', e.target.value)} />
+              <small style={{ color: 'var(--ad-muted)' }}>إذا تركته فارغًا، countdown يُخفى.</small>
             </label>
             <AdminImageField
               label={'صورة صفحة "قريبًا"'}

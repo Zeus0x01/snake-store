@@ -123,6 +123,7 @@ export type UpdateStoreControlPatch = {
   comingSoonTitle?: string;
   comingSoonMessage?: string;
   comingSoonMediaUrl?: string;
+  comingSoonDropAt?: string | null;
   emergencyTitle?: string;
   emergencyMessage?: string;
 };
@@ -140,6 +141,11 @@ export async function updateStoreControl(adminId: string, patch: UpdateStoreCont
   if (patch.checkoutEnabled !== undefined && typeof patch.checkoutEnabled !== 'boolean') {
     throw new Error('checkoutEnabled must be a boolean');
   }
+  if (patch.comingSoonDropAt !== undefined && patch.comingSoonDropAt !== null && patch.comingSoonDropAt !== '') {
+    if (typeof patch.comingSoonDropAt !== 'string') throw new Error('comingSoonDropAt must be a string');
+    const parsed = new Date(patch.comingSoonDropAt);
+    if (Number.isNaN(parsed.getTime())) throw new Error('comingSoonDropAt is invalid');
+  }
   if (patch.password !== undefined && patch.password !== null && patch.password !== '') {
     if (typeof patch.password !== 'string' || patch.password.length < 6) {
       throw new Error('Store password must be at least 6 characters');
@@ -151,6 +157,13 @@ export async function updateStoreControl(adminId: string, patch: UpdateStoreCont
   }
 
   const data: Prisma.StoreControlUpdateInput = { updatedById: adminId || null };
+  if (patch.comingSoonDropAt !== undefined) {
+    if (patch.comingSoonDropAt === null || patch.comingSoonDropAt === '') {
+      data.comingSoonDropAt = null;
+    } else {
+      data.comingSoonDropAt = new Date(patch.comingSoonDropAt);
+    }
+  }
   if (nextMode) data.mode = nextMode;
   if (typeof patch.checkoutEnabled === 'boolean') data.checkoutEnabled = patch.checkoutEnabled;
   for (const field of TEXT_FIELDS) {

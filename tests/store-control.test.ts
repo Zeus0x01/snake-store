@@ -149,11 +149,12 @@ async function main() {
     comingSoonTitle: null,
     comingSoonMessage: null,
     comingSoonMediaUrl: null,
+    comingSoonDropAt: null,
     emergencyTitle: null,
     emergencyMessage: null,
   } as never);
   assert.deepEqual(Object.keys(pub).sort(), [
-    'checkoutEnabled', 'comingSoonMediaUrl', 'comingSoonMessage', 'comingSoonTitle',
+    'checkoutEnabled', 'comingSoonDropAt', 'comingSoonMediaUrl', 'comingSoonMessage', 'comingSoonTitle',
     'emergencyMessage', 'emergencyTitle', 'maintenanceMessage', 'maintenanceTitle', 'mode',
   ]);
   assert.equal('passwordHash' in pub, false);
@@ -163,7 +164,7 @@ async function main() {
   assert.equal(pub.maintenanceTitle, 'صيانة');
   assert.deepEqual(toPublicStoreControlShape(null), {
     mode: 'ONLINE', checkoutEnabled: true, maintenanceTitle: null, maintenanceMessage: null,
-    comingSoonTitle: null, comingSoonMessage: null, comingSoonMediaUrl: null,
+    comingSoonTitle: null, comingSoonMessage: null, comingSoonMediaUrl: null, comingSoonDropAt: null,
     emergencyTitle: null, emergencyMessage: null,
   });
 

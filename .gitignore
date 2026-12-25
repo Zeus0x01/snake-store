@@ -51,7 +51,6 @@ mobile/dist/
 mobile/credentials/
 mobile/*.jks
 mobile/*.keystore
-mobile/google-services.json
 mobile/.env
-google-services.json
 *.aab
+mobile/firebase-service-account.json
