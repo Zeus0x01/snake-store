@@ -1,9 +1,4 @@
-import crypto from 'crypto';
-
-/**
- * Pure helpers for the Telegram payment intake flow. No I/O: safe to import
- * from route handlers, server modules and unit tests alike.
- */
+import crypto from 'node:crypto';
 
 export const TELEGRAM_LINK_TTL_MS = 72 * 60 * 60 * 1000;
 
@@ -14,119 +9,107 @@ export type TelegramUpdateEvent =
   | { kind: 'other'; chatId: string; messageId: number }
   | { kind: 'ignore' };
 
-const TOKEN_RE = /^[A-Za-z0-9_-]{16,64}$/;
-const USERNAME_RE = /^[A-Za-z0-9_]{4,32}$/;
-const START_RE = /^\/start(?:@[A-Za-z0-9_]+)?(?:\s+(\S+))?$/;
-const IMAGE_DOCUMENT_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const AMP = String.fromCharCode(38);
-
 export function generateTelegramLinkToken(): string {
   return crypto.randomBytes(18).toString('base64url');
 }
 
 export function isValidTelegramLinkToken(value: unknown): value is string {
-  return typeof value === 'string' && TOKEN_RE.test(value);
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(value);
 }
 
 export function telegramDeepLink(username: string, token: string): string | null {
-  if (typeof username !== 'string' || typeof token !== 'string') return null;
-  const clean = username.trim().replace(/^@+/, '');
-  if (!USERNAME_RE.test(clean)) return null;
+  const u = String(username || '').trim().replace(/^@+/, '');
+  if (!/^[A-Za-z0-9_]{4,32}$/.test(u)) return null;
   if (!isValidTelegramLinkToken(token)) return null;
-  return `https://t.me/${clean}?start=${token}`;
+  return `https://t.me/${u}?start=${token}`;
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-}
-
-function validNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
-}
-
-function pickLargestPhoto(photos: unknown): string | null {
-  if (!Array.isArray(photos)) return null;
-  let bestId: string | null = null;
-  let bestScore = -1;
-  for (const raw of photos) {
-    const photo = asRecord(raw);
-    if (!photo || typeof photo.file_id !== 'string' || !photo.file_id) continue;
-    const width = validNumber(photo.width) ? photo.width : 0;
-    const height = validNumber(photo.height) ? photo.height : 0;
-    const score = validNumber(photo.file_size) ? photo.file_size : width * height;
-    if (bestId === null || score > bestScore) {
-      bestId = photo.file_id;
-      bestScore = score;
-    }
-  }
-  return bestId;
-}
-
-export function parseTelegramUpdate(update: unknown): TelegramUpdateEvent {
-  const updateRecord = asRecord(update);
-  if (!updateRecord) return { kind: 'ignore' };
-  const message = asRecord(updateRecord.message);
-  if (!message) return { kind: 'ignore' };
-  const chat = asRecord(message.chat);
-  if (!chat || !validNumber(chat.id)) return { kind: 'ignore' };
-  if (!validNumber(message.message_id)) return { kind: 'ignore' };
-
-  const chatId = String(chat.id);
-  const messageId = message.message_id;
-
-  if (typeof message.text === 'string') {
-    const text = message.text.trim();
-    const match = START_RE.exec(text);
-    if (match) {
-      const payload = match[1];
-      return {
-        kind: 'start',
-        chatId,
-        messageId,
-        token: isValidTelegramLinkToken(payload) ? payload : null,
-      };
-    }
-    return { kind: 'text', chatId, messageId, text: message.text };
-  }
-
-  const largestPhotoId = pickLargestPhoto(message.photo);
-  if (largestPhotoId) {
-    return { kind: 'photo', chatId, messageId, fileId: largestPhotoId };
-  }
-
-  const document = asRecord(message.document);
-  if (document && typeof document.file_id === 'string' && document.file_id) {
-    const mime = typeof document.mime_type === 'string' ? document.mime_type.toLowerCase() : '';
-    if (IMAGE_DOCUMENT_MIMES.has(mime)) {
-      return { kind: 'photo', chatId, messageId, fileId: document.file_id };
-    }
-  }
-
-  return { kind: 'other', chatId, messageId };
-}
-
-export function verifyWebhookSecret(
-  provided: string | null | undefined,
-  expected: string | null | undefined,
-): boolean {
+export function verifyWebhookSecret(provided: string | null | undefined, expected: string | null | undefined): boolean {
   if (typeof provided !== 'string' || typeof expected !== 'string') return false;
-  if (!provided || !expected) return false;
-  const providedBuffer = Buffer.from(provided, 'utf8');
-  const expectedBuffer = Buffer.from(expected, 'utf8');
-  if (providedBuffer.length !== expectedBuffer.length) return false;
-  return crypto.timingSafeEqual(providedBuffer, expectedBuffer);
+  if (provided.length === 0 || expected.length === 0) return false;
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  if (a.length !== b.length) return false;
+  try {
+    return crypto.timingSafeEqual(a, b);
+  } catch {
+    return false;
+  }
 }
 
 export function escapeTelegramHtml(value: unknown): string {
-  const text = value === null || value === undefined ? '' : String(value);
-  return text
-    .replaceAll(AMP, `${AMP}amp;`)
-    .replaceAll('<', `${AMP}lt;`)
-    .replaceAll('>', `${AMP}gt;`);
+  const AMP = String.fromCharCode(38);
+  const LT = String.fromCharCode(60);
+  const GT = String.fromCharCode(62);
+  return String(value ?? '')
+    .replace(/&/g, AMP + 'amp;')
+    .replace(/</g, AMP + 'lt;')
+    .replace(/>/g, AMP + 'gt;');
 }
 
 export function telegramUpdateKey(chatId: string, messageId: number | string): string {
   return `tg:${chatId}:${messageId}`;
+}
+
+function isImageMime(mime: unknown): boolean {
+  return mime === 'image/jpeg' || mime === 'image/png' || mime === 'image/webp';
+}
+
+export function parseTelegramUpdate(update: unknown): TelegramUpdateEvent {
+  const u = (update && typeof update === 'object') ? (update as Record<string, unknown>) : {};
+  const message = u.message && typeof u.message === 'object' ? (u.message as Record<string, unknown>) : null;
+  if (!message) {
+    return { kind: 'ignore' };
+  }
+  const chat = message.chat && typeof message.chat === 'object' ? (message.chat as Record<string, unknown>) : null;
+  const chatIdRaw = chat ? chat.id : undefined;
+  if (typeof chatIdRaw !== 'number' || !Number.isFinite(chatIdRaw)) {
+    return { kind: 'ignore' };
+  }
+  const chatId = String(chatIdRaw);
+  const messageIdRaw = message.message_id;
+  if (typeof messageIdRaw !== 'number' || !Number.isFinite(messageIdRaw)) {
+    return { kind: 'ignore' };
+  }
+  const messageId = messageIdRaw;
+
+  // photo array
+  const photo = Array.isArray(message.photo) ? message.photo : null;
+  if (photo && photo.length) {
+    let best: any = photo[0];
+    for (const p of photo) {
+      const sizeA = (best && typeof best.file_size === 'number') ? best.file_size : (best?.width ?? 0) * (best?.height ?? 0);
+      const sizeB = (p && typeof p.file_size === 'number') ? p.file_size : (p?.width ?? 0) * (p?.height ?? 0);
+      if (sizeB >= sizeA) best = p;
+    }
+    if (best && typeof best.file_id === 'string') {
+      return { kind: 'photo', chatId, messageId, fileId: best.file_id };
+    }
+  }
+
+  // document
+  const doc = message.document && typeof message.document === 'object' ? (message.document as Record<string, unknown>) : null;
+  if (doc && typeof doc.file_id === 'string') {
+    if (isImageMime(doc.mime_type)) {
+      return { kind: 'photo', chatId, messageId, fileId: doc.file_id };
+    }
+    return { kind: 'other', chatId, messageId };
+  }
+
+  const text = typeof message.text === 'string' ? message.text : null;
+  if (text !== null) {
+    const startMatch = text.match(/^\/start(?:@[A-Za-z0-9_]+)?(?:\s+(\S+))?$/);
+    if (startMatch) {
+      const payload = startMatch[1] ?? null;
+      const token = payload && isValidTelegramLinkToken(payload) ? payload : null;
+      // If payload present but invalid, token null (per test: '/start@... abc' -> token null)
+      if (payload && !isValidTelegramLinkToken(payload)) {
+        return { kind: 'start', chatId, messageId, token: null };
+      }
+      return { kind: 'start', chatId, messageId, token };
+    }
+    return { kind: 'text', chatId, messageId, text };
+  }
+
+  return { kind: 'other', chatId, messageId };
 }
