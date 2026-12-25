@@ -53,3 +53,4 @@ mobile/*.jks
 mobile/*.keystore
 mobile/.env
 *.aab
+mobile/firebase-service-account.json
