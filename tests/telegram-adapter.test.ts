@@ -25,11 +25,12 @@ async function main() {
   }) as typeof fetch;
   const sent = await sendTelegramMessage('123', '<b>hi</b>', { replyMarkup: { inline_keyboard: [] } });
   assert.equal(sent, true);
-  assert.ok(captured && captured.url.endsWith('/sendMessage'));
-  assert.equal(captured!.body.chat_id, '123');
-  assert.equal(captured!.body.parse_mode, 'HTML');
-  assert.equal(captured!.body.disable_web_page_preview, true);
-  assert.equal(captured!.body.reply_markup.inline_keyboard.length, 0);
+  const c = captured as unknown as { url: string; body: any };
+  assert.ok(c && c.url.endsWith('/sendMessage'));
+  assert.equal(c.body.chat_id, '123');
+  assert.equal(c.body.parse_mode, 'HTML');
+  assert.equal(c.body.disable_web_page_preview, true);
+  assert.equal(c.body.reply_markup.inline_keyboard.length, 0);
 
   globalThis.fetch = (async () => { throw new Error('network down'); }) as typeof fetch;
   assert.equal(await sendTelegramMessage('123', 'x'), false);
