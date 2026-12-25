@@ -7,8 +7,6 @@ import Link from 'next/link';
 export default function AdminLoginForm() {
   const router = useRouter();
   const [password, setPassword] = useState('');
-  const [email, setEmail] = useState('');
-  const [showEmail, setShowEmail] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -25,7 +23,7 @@ export default function AdminLoginForm() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
-        body: JSON.stringify(showEmail ? { email, password } : { password }),
+        body: JSON.stringify({ password }),
       });
       const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
       if (!res.ok || !data.ok) {
@@ -51,19 +49,6 @@ export default function AdminLoginForm() {
           <p>ادخل بكلمة السر لإدارة الطلبات والمنتجات والمتجر.</p>
         </div>
         <form onSubmit={submit}>
-          {showEmail && (
-            <label className="ad-field">
-              <span>البريد الإلكتروني</span>
-              <input
-                className="ad-input ad-input-ltr"
-                type="email"
-                autoComplete="username"
-                placeholder="name@snake.local"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </label>
-          )}
           <label className="ad-field">
             <span>كلمة السر</span>
             <input
@@ -82,13 +67,6 @@ export default function AdminLoginForm() {
           </button>
         </form>
         <div className="ad-login-foot">
-          <button
-            type="button"
-            className="ad-btn ad-btn--ghost ad-btn--sm"
-            onClick={() => setShowEmail((v) => !v)}
-          >
-            {showEmail ? 'الدخول بكلمة السر فقط' : 'لدي حساب ببريد إلكتروني'}
-          </button>
           <div style={{ marginTop: 8 }}>
             <Link href="/">← العودة إلى المتجر</Link>
           </div>
