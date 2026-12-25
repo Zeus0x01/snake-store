@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { prisma } from '../src/lib/db';
+import { requireIsolatedTestDatabase } from './helpers/isolated-db';
 import { generateTelegramLinkToken } from '../src/lib/payment-telegram';
 import {
   getOrCreateOrderTelegramLink,
@@ -58,6 +59,7 @@ function fakeDeps(overrides: Partial<PaymentTelegramDeps> = {}) {
   const sent: { chatId: string; text: string }[] = [];
   const admin: string[] = [];
   const deps: PaymentTelegramDeps = {
+    pushNotifications: false,
     now: () => NOW,
     sendMessage: async (chatId, text) => {
       sent.push({ chatId, text });
@@ -208,6 +210,9 @@ async function testPhotoAutoVerify() {
     where: { dedupeKey: `payment-verified:${order.id}` },
   });
   assert.equal(notification?.type, 'PAYMENT_VERIFIED');
+  const deliveries = await prisma.notificationDelivery.findMany({ where: { notificationId: notification!.id } });
+  assert.ok(deliveries.length > 0);
+  assert.deepEqual([...new Set(deliveries.map((d) => d.channel))], ['IN_APP']);
 
   const events = await prisma.orderEvent.findMany({ where: { orderId: order.id } });
   const eventTypes = events.map((e) => e.type);
@@ -573,6 +578,7 @@ async function testVerifyWebSubmission() {
 }
 
 async function main() {
+  requireIsolatedTestDatabase();
   try {
     await testLinkLifecycle();
     await testStartBinding();

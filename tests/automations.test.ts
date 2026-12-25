@@ -1,3 +1,4 @@
+import { requireIsolatedTestDatabase } from './helpers/isolated-db';
 import assert from 'node:assert/strict';
 import {
   AUTOMATION_ACTIONS,
@@ -15,6 +16,7 @@ import {
 } from '../src/server/automations';
 
 async function main() {
+  requireIsolatedTestDatabase();
   // ---------- Pure validation ----------
   assert.ok(AUTOMATION_TRIGGERS.includes('NEW_ORDER_CREATED'));
   assert.ok(AUTOMATION_TRIGGERS.includes('ORDER_DELIVERED'));

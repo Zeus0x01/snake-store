@@ -1,3 +1,4 @@
+import { requireIsolatedTestDatabase } from './helpers/isolated-db';
 import assert from 'node:assert/strict';
 import { PrismaClient } from '@prisma/client';
 import {
@@ -33,6 +34,7 @@ let originalLogIds = new Set<string>();
 let adminIdForTest = 'store-control-test-admin';
 
 async function main() {
+  requireIsolatedTestDatabase();
   // ---------- Pure: evaluateStoreAccess matrix ----------
   const base = { checkoutEnabled: true, hasAccessCookie: false, accessVersion: 3, cookieVersion: null as number | null };
 

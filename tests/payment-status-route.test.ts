@@ -1,9 +1,11 @@
+import { requireIsolatedTestDatabase } from './helpers/isolated-db';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { prisma } from '../src/lib/db';
 import { GET } from '../src/app/api/orders/[id]/payment-status/route';
 
 async function main() {
+  requireIsolatedTestDatabase();
   const token = 'a'.repeat(48);
   const order = await prisma.order.create({
     data: {

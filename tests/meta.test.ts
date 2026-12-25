@@ -1,3 +1,4 @@
+import { requireIsolatedTestDatabase } from './helpers/isolated-db';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {
@@ -54,6 +55,7 @@ function jsonResponse(body: unknown, status = 200, headers: Record<string, strin
 }
 
 async function main() {
+  requireIsolatedTestDatabase();
   setEnv('META_APP_ID', '123456789');
   setEnv('META_APP_SECRET', 'app-secret-value');
   setEnv('META_REDIRECT_URI', 'https://snake.test/api/admin/meta/oauth/callback');

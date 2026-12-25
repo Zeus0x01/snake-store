@@ -485,7 +485,7 @@ export async function notifyNewOrder(order: { id: string; number: string; total:
 
 export async function notifyPaymentSubmitted(
   order: { id: string; number: string; total?: number },
-  options?: { inAppBody?: string; dedupeKey?: string },
+  options?: { inAppBody?: string; dedupeKey?: string; push?: boolean },
 ) {
   return createNotification({
     type: 'PAYMENT_SUBMITTED',
@@ -500,7 +500,7 @@ export async function notifyPaymentSubmitted(
       `إثبات دفع جديد — ${order.number}`,
       `تم إرسال إثبات دفع للطلب ${order.number} ويحتاج إلى مراجعة.`,
     ),
-  });
+  }, { push: options?.push !== false });
 }
 
 export function paymentVerificationDedupeKey(orderId: string, status = 'UNDER_VERIFICATION') {
@@ -511,7 +511,10 @@ export function orderAttentionDedupeKey(orderId: string, status = 'ATTENTION') {
   return `order-attention:${orderId}:${status}`;
 }
 
-export async function notifyPaymentVerificationRequired(order: { id: string; number: string; status?: string }) {
+export async function notifyPaymentVerificationRequired(
+  order: { id: string; number: string; status?: string },
+  options?: { push?: boolean },
+) {
   return createNotification({
     type: 'PAYMENT_VERIFICATION_REQUIRED',
     category: 'payments',
@@ -525,7 +528,7 @@ export async function notifyPaymentVerificationRequired(order: { id: string; num
       `مراجعة دفع مطلوبة — ${order.number}`,
       `راجع بيانات الدفع للطلب ${order.number}.`,
     ),
-  });
+  }, { push: options?.push !== false });
 }
 
 export async function notifyOrderRequiresAttention(

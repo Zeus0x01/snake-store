@@ -351,7 +351,7 @@ export default function OrdersClient({ canEdit }: { canEdit: boolean }) {
                           />
                         </label>
                       )}
-                      <Link href={`/admin/orders/${o.id}`} className="ad-code ad-strong">{o.number}</Link>
+                      <Link href={`/admin/orders/${o.id}`} prefetch={false} className="ad-code ad-strong">{o.number}</Link>
                       <span className="ad-top-spacer" />
                       <span className={`ad-badge ${statusBadgeClass(o.status)}`}>{ORDER_STATUS_LABELS[o.status] || o.status}</span>
                     </div>
@@ -373,7 +373,7 @@ export default function OrdersClient({ canEdit }: { canEdit: boolean }) {
                     <div className="ad-order-card-foot">
                       <b className="ad-num">{egp(o.total)}</b>
                       <div className="ad-row" style={{ gap: 5 }}>
-                        <Link href={`/admin/orders/${o.id}`} className="ad-btn ad-btn--dark ad-btn--sm">فتح الطلب</Link>
+                        <Link href={`/admin/orders/${o.id}`} prefetch={false} className="ad-btn ad-btn--dark ad-btn--sm">فتح الطلب</Link>
                         {canEdit && (
                           <button type="button" className="ad-btn ad-btn--red ad-btn--sm" disabled={deletingId === o.id} onClick={() => void deleteOrder(o)}>
                             {deletingId === o.id ? '…' : 'حذف'}
@@ -423,7 +423,7 @@ export default function OrdersClient({ canEdit }: { canEdit: boolean }) {
                         </td>
                       )}
                       <td data-label="الطلب">
-                        <Link href={`/admin/orders/${o.id}`} className="ad-code ad-strong">
+                        <Link href={`/admin/orders/${o.id}`} prefetch={false} className="ad-code ad-strong">
                           {o.number}
                         </Link>
                       </td>
@@ -457,7 +457,7 @@ export default function OrdersClient({ canEdit }: { canEdit: boolean }) {
                       <td className="ad-muted" data-label="التجهيز">{FULFILLMENT_LABELS[o.fulfillmentStatus] || o.fulfillmentStatus}</td>
                       <td data-label="">
                         <div className="ad-row" style={{ gap: 5, flexWrap: 'nowrap' }}>
-                          <Link href={`/admin/orders/${o.id}`} className="ad-btn ad-btn--sm">
+                          <Link href={`/admin/orders/${o.id}`} prefetch={false} className="ad-btn ad-btn--sm">
                             تفاصيل
                           </Link>
                           {canEdit && (

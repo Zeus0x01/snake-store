@@ -257,6 +257,7 @@ export default function AdminShell({
                   <Link
                     key={item.href}
                     href={item.href}
+                    prefetch={false}
                     className={`ad-nav-link${active(item) ? ' is-active' : ''}`}
                     onClick={() => setMenuOpen(false)}
                   >
@@ -396,7 +397,7 @@ export default function AdminShell({
 
         <nav className="ad-mobile-nav" aria-label="التنقل السريع">
           {MOBILE_NAV.filter((i) => has(i.permission)).map((item) => (
-            <Link key={item.href} href={item.href} className={`ad-mobile-link${active(item) ? ' is-active' : ''}`}>
+            <Link key={item.href} href={item.href} prefetch={false} className={`ad-mobile-link${active(item) ? ' is-active' : ''}`}>
               <span aria-hidden="true">{item.icon}</span>
               <span>{item.label}</span>
             </Link>

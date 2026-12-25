@@ -7,19 +7,21 @@ export function OrderPaymentPoller({
   orderId,
   token,
   active,
+  initialOrderStatus,
   initialPaymentStatus,
   initialLinkState,
 }: {
   orderId: string;
   token: string;
   active: boolean;
+  initialOrderStatus: string;
   initialPaymentStatus: string;
   initialLinkState: string | null;
 }) {
   const router = useRouter();
   const paymentRef = useRef(initialPaymentStatus);
   const linkRef = useRef(initialLinkState);
-  const orderStatusRef = useRef<string | null>(null);
+  const orderStatusRef = useRef<string>(initialOrderStatus);
 
   useEffect(() => {
     if (!active) return;

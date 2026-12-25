@@ -1,3 +1,4 @@
+import { requireIsolatedTestDatabase } from './helpers/isolated-db';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { prisma } from '../src/lib/db';
@@ -14,6 +15,7 @@ import {
 import { hasPermission, permissionsFor } from '../src/lib/permissions';
 
 async function main() {
+  requireIsolatedTestDatabase();
   assert.equal(ACCESS_TOKEN_TTL_MS, 60 * 60 * 1000);
   assert.equal(REFRESH_TOKEN_TTL_MS, 30 * 24 * 60 * 60 * 1000);
 

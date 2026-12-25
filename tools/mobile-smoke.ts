@@ -1,3 +1,4 @@
+import { requireIsolatedTestDatabase } from '../tests/helpers/isolated-db';
 import crypto from 'crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -160,6 +161,7 @@ async function getPageServiceWorker(context: BrowserContext, page: Page): Promis
 }
 
 async function main() {
+  requireIsolatedTestDatabase();
   const startedAt = new Date();
   const stamp = `${Date.now().toString(36)}${crypto.randomBytes(2).toString('hex')}`;
   const ownerEmail = `smoke-mobile-owner-${stamp}@snake.local`;

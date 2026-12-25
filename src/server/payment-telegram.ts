@@ -42,6 +42,9 @@ export type PaymentTelegramDeps = {
 
   notifyAdmin?: (text: string, orderId?: string) => Promise<void>;
 
+  /** Set false in tests to keep notifications in-app without external push delivery. */
+  pushNotifications?: boolean;
+
 };
 
 
@@ -436,7 +439,7 @@ async function applyOcrOutcome(params: ApplyParams): Promise<{ applied: boolean;
 
         push: { title: `تم تأكيد الدفع — ${order.number}`, body: `تم توثيق دفع الطلب ${order.number} بمبلغ ${order.total} EGP.`, url: `/admin/orders/${order.id}`, data: { orderId: order.id } },
 
-      });
+      }, { push: deps.pushNotifications !== false });
 
       const automationPayload = {
 
@@ -472,7 +475,7 @@ async function applyOcrOutcome(params: ApplyParams): Promise<{ applied: boolean;
 
   } else {
 
-    await notifyPaymentVerificationRequired({ id: order.id, number: order.number, status: 'UNDER_VERIFICATION' });
+    await notifyPaymentVerificationRequired({ id: order.id, number: order.number, status: 'UNDER_VERIFICATION' }, { push: deps.pushNotifications !== false });
 
     await deps.notifyAdmin(`⚠️ محتاج تأكيد يدوي — أوردر ${order.number} — ${order.total} EGP\n${ocrFailed ? 'تعذر قراءة الصورة' : (evaluation.reasons.join(', ') || 'مراجعة مطلوبة')}`, order.id);
 
@@ -790,7 +793,7 @@ export async function handleTelegramUpdate(update: unknown, deps?: PaymentTelegr
 
 
 
-  await notifyPaymentSubmitted({ id: order.id, number: order.number, total: order.total }, { inAppBody: `استلمنا دفع ${order.customerName} عبر InstaPay بمبلغ ${order.total} EGP — إثبات: تيليجرام`, dedupeKey: `payment-submitted:${submissionId}` });
+  await notifyPaymentSubmitted({ id: order.id, number: order.number, total: order.total }, { inAppBody: `استلمنا دفع ${order.customerName} عبر InstaPay بمبلغ ${order.total} EGP — إثبات: تيليجرام`, dedupeKey: `payment-submitted:${submissionId}`, push: d.pushNotifications !== false });
 
 
 

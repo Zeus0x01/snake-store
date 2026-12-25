@@ -159,7 +159,7 @@ export default async function OrderPage({
 
           {showInstapay && (
             <>
-              <OrderPaymentPoller orderId={order.id} token={token} active initialPaymentStatus={order.paymentStatus} initialLinkState={tgLink?.state ?? null} />
+              <OrderPaymentPoller orderId={order.id} token={token} active initialOrderStatus={order.status} initialPaymentStatus={order.paymentStatus} initialLinkState={tgLink?.state ?? null} />
               <div className="st-pay-instapay">
               <div className="st-pay-instapay-top">
                 <span className="st-kicker">PAYMENT / INSTAPAY</span>

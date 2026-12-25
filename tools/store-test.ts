@@ -1,3 +1,4 @@
+import { requireIsolatedTestDatabase } from '../tests/helpers/isolated-db';
 import { chromium, type Browser } from 'playwright';
 import { PrismaClient } from '@prisma/client';
 
@@ -40,6 +41,7 @@ async function cleanupOrder(orderId: string | null) {
 }
 
 async function main() {
+  requireIsolatedTestDatabase();
   let browser: Browser | null = null;
   let createdOrderId: string | null = null;
   let goodEmail = '';

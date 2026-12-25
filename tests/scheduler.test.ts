@@ -1,3 +1,4 @@
+import { requireIsolatedTestDatabase } from './helpers/isolated-db';
 import assert from 'node:assert/strict';
 import { PrismaClient } from '@prisma/client';
 import {
@@ -22,6 +23,7 @@ function uid(prefix: string) {
 }
 
 async function main() {
+  requireIsolatedTestDatabase();
   // Isolation comes from the `ids` filter on runDueScheduledTasks, never from a
   // far-future logical clock: a future `now` would claim every real SCHEDULED
   // task in this shared dev DB and execute it prematurely. All direct runs

@@ -8,66 +8,87 @@ import {
 import { getAnnouncementAdminState } from '@/server/settings';
 
 let seeded = false;
+let seedInFlight: Promise<void> | null = null;
+let seedRetryAfter = 0;
+const SEED_RETRY_BACKOFF_MS = 30_000;
 
 export async function ensureCmsSeeded(force = false) {
   if (seeded && !force) return;
-  try {
-    const sectionCount = await prisma.homepageSection.count();
-    if (sectionCount === 0) {
-      for (const s of HOME_SECTION_DEFAULTS) {
-        await prisma.homepageSection.upsert({
-          where: { key: s.key },
+  if (!force) {
+    if (seedInFlight) return seedInFlight;
+    if (Date.now() < seedRetryAfter) return;
+  }
+  const run = (async () => {
+    try {
+      const sectionCount = await prisma.homepageSection.count();
+      if (sectionCount === 0) {
+        for (const s of HOME_SECTION_DEFAULTS) {
+          await prisma.homepageSection.upsert({
+            where: { key: s.key },
+            create: {
+              key: s.key,
+              type: s.type,
+              name: s.name,
+              position: s.position,
+              visible: true,
+              draftContent: s.content as never,
+              publishedContent: s.content as never,
+              publishedAt: new Date(),
+            },
+            update: {},
+          });
+        }
+      }
+      for (const p of PAGE_DEFAULTS) {
+        await prisma.contentPage.upsert({
+          where: { slug: p.slug },
           create: {
-            key: s.key,
-            type: s.type,
-            name: s.name,
-            position: s.position,
-            visible: true,
-            draftContent: s.content as never,
-            publishedContent: s.content as never,
+            slug: p.slug,
+            title: p.title,
+            seoTitle: p.seoTitle,
+            seoDescription: p.seoDescription,
+            draftBody: p.body,
+            publishedBody: p.body,
+            status: 'PUBLISHED',
             publishedAt: new Date(),
           },
           update: {},
         });
       }
-    }
-    for (const p of PAGE_DEFAULTS) {
-      await prisma.contentPage.upsert({
-        where: { slug: p.slug },
-        create: {
-          slug: p.slug,
-          title: p.title,
-          seoTitle: p.seoTitle,
-          seoDescription: p.seoDescription,
-          draftBody: p.body,
-          publishedBody: p.body,
-          status: 'PUBLISHED',
-          publishedAt: new Date(),
-        },
-        update: {},
-      });
-    }
-    const navCount = await prisma.navItem.count();
-    if (navCount === 0) {
-      for (const n of NAV_DEFAULTS) {
-        const id = `default-${n.location}-${n.position}`;
-        await prisma.navItem.upsert({
-          where: { id },
-          create: { id, ...n, labelAr: n.labelAr || null },
+      const navCount = await prisma.navItem.count();
+      if (navCount === 0) {
+        for (const n of NAV_DEFAULTS) {
+          const id = `default-${n.location}-${n.position}`;
+          await prisma.navItem.upsert({
+            where: { id },
+            create: { id, ...n, labelAr: n.labelAr || null },
+            update: {},
+          });
+        }
+      }
+      for (const t of TEMPLATE_DEFAULTS) {
+        await prisma.messageTemplate.upsert({
+          where: { key: t.key },
+          create: { ...t, enabled: true },
           update: {},
         });
       }
+      seeded = true;
+      seedRetryAfter = 0;
+    } catch (e) {
+      seedRetryAfter = Date.now() + SEED_RETRY_BACKOFF_MS;
+      console.error('CMS seed failed', e);
     }
-    for (const t of TEMPLATE_DEFAULTS) {
-      await prisma.messageTemplate.upsert({
-        where: { key: t.key },
-        create: { ...t, enabled: true },
-        update: {},
-      });
-    }
-    seeded = true;
-  } catch (e) {
-    console.error('CMS seed failed', e);
+  })();
+  if (force) {
+    await run;
+    return;
+  }
+  seedInFlight = run;
+  try {
+    await run;
+  } finally {
+    if (seedInFlight === run) seedInFlight = null;
   }
 }
 

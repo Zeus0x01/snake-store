@@ -1,3 +1,4 @@
+import { requireIsolatedTestDatabase } from './helpers/isolated-db';
 import assert from 'node:assert/strict';
 import { prisma } from '../src/lib/db';
 import { createOrder, OrderError } from '../src/lib/orders';
@@ -12,6 +13,7 @@ type CheckoutRow = Awaited<ReturnType<typeof prisma.storeSetting.findUnique>>;
 type CustomerRow = Awaited<ReturnType<typeof prisma.customer.findUnique>>;
 
 async function main() {
+  requireIsolatedTestDatabase();
   // Only an isolated database/schema may have its checkout settings mutated by
   // this fixture. Never enable COD via upsert on the shared/default database.
   const isolatedDb = process.env.COD_REGRESSION_ISOLATED_DB === '1';

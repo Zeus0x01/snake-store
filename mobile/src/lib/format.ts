@@ -4,10 +4,14 @@ export const ORDER_STATUS_LABELS: Record<string, string> = {
   AWAITING_PAYMENT: 'بانتظار الدفع',
   PLACED: 'تم الطلب',
   CONFIRMED: 'مؤكد',
+  PROCESSING: 'قيد التجهيز',
+  READY_FOR_SHIPMENT: 'جاهز للشحن',
   SHIPPED: 'تم الشحن',
+  OUT_FOR_DELIVERY: 'خارج للتوصيل',
   DELIVERED: 'تم التوصيل',
   CANCELLED: 'ملغي',
   RETURNED: 'مرتجع',
+  REFUNDED: 'مسترد',
 };
 
 export const PAYMENT_STATUS_LABELS: Record<string, string> = {
@@ -23,12 +27,12 @@ export const PAYMENT_STATUS_LABELS: Record<string, string> = {
 
 export const FULFILLMENT_STATUS_LABELS: Record<string, string> = {
   UNFULFILLED: 'لم يُجهَّز',
-  PARTIALLY_FULFILLED: 'مجهَّز جزئيًا',
-  FULFILLED: 'تم التجهيز',
+  PROCESSING: 'قيد التجهيز',
+  READY: 'جاهز',
   SHIPPED: 'تم الشحن',
+  OUT_FOR_DELIVERY: 'خارج للتوصيل',
   DELIVERED: 'تم التوصيل',
   RETURNED: 'مرتجع',
-  CANCELLED: 'ملغي',
 };
 
 export const PAYMENT_METHOD_LABELS: Record<string, string> = {
