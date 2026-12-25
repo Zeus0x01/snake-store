@@ -345,6 +345,11 @@ export default function StoreControlClient() {
               <span>عنوان "قريبًا"</span>
               <input className="ad-input" value={form.comingSoonTitle} onChange={(e) => update('comingSoonTitle', e.target.value)} placeholder="قريبًا في SNAKE" />
             </label>
+            <label className="ad-field">
+              <span>تاريخ الدروب (countdown)</span>
+              <input className="ad-input ad-input-ltr" type="datetime-local" value={form.comingSoonDropAt} onChange={(e) => update('comingSoonDropAt', e.target.value)} />
+              <small style={{ color: 'var(--ad-muted)' }}>إذا تركته فارغًا، countdown يُخفى.</small>
+            </label>
             <AdminImageField
               label={'صورة صفحة "قريبًا"'}
               value={form.comingSoonMediaUrl}
@@ -352,10 +357,6 @@ export default function StoreControlClient() {
               folder="store-control"
               hint="ارفع صورة تظهر في صفحة «قريبًا». يُقبل أيضًا رابط https أو مسار /img/."
             />
-            <label className="ad-field">
-              <span>تاريخ الدروب (countdown)</span>
-              <input className="ad-input ad-input-ltr" type="datetime-local" value={form.comingSoonDropAt} onChange={(e) => update('comingSoonDropAt', e.target.value)} />
-            </label>
             <label className="ad-field ad-span-2">
               <span>رسالة "قريبًا"</span>
               <textarea className="ad-textarea" rows={2} value={form.comingSoonMessage} onChange={(e) => update('comingSoonMessage', e.target.value)} placeholder="نجهّز شيئًا جديدًا…" />
