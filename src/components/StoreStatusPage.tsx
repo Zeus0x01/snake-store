@@ -107,15 +107,50 @@ export default function StoreStatusPage({
           {mediaUrl && (
             <div
               style={{
-                maxWidth: 460,
+                position: 'relative',
+                maxWidth: 640,
                 margin: '30px auto 0',
-                padding: 10,
                 border: '1px solid var(--snk-line)',
-                background: 'var(--snk-paper-2)',
+                background: 'transparent',
+                overflow: 'hidden',
               }}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={mediaUrl} alt="" style={{ width: '100%', height: 'auto', display: 'block' }} />
+              <img
+                src={mediaUrl}
+                alt=""
+                style={{
+                  width: '100%',
+                  height: 'auto',
+                  display: 'block',
+                  background: 'transparent',
+                }}
+              />
+              <div
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  textAlign: 'center',
+                  padding: '24px',
+                  pointerEvents: 'none',
+                }}
+              >
+                <span
+                  style={{
+                    fontFamily: 'var(--snk-display)',
+                    fontSize: 'clamp(28px, 6vw, 52px)',
+                    lineHeight: 0.9,
+                    color: 'var(--snk-ink)',
+                    textShadow: '0 2px 12px rgba(247,244,238,0.85)',
+                    mixBlendMode: 'multiply',
+                  }}
+                >
+                  {title}
+                </span>
+              </div>
             </div>
           )}
 
