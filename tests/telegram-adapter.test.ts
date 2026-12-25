@@ -18,19 +18,18 @@ async function main() {
   assert.equal(cfg?.username, 'SNAKE0x01_BOT');
   assert.equal(cfg?.siteUrl, 'https://snake-store-drab.vercel.app');
 
-  const captured: { url: string | null; body: any } = { url: null, body: null };
+  let captured: { url: string; body: any } | null = null;
   globalThis.fetch = (async (url: any, init: any) => {
-    captured.url = String(url);
-    captured.body = JSON.parse(String(init?.body || '{}'));
+    captured = { url: String(url), body: JSON.parse(String(init?.body || '{}')) };
     return new Response(JSON.stringify({ ok: true, result: true }), { status: 200, headers: { 'content-type': 'application/json' } });
   }) as typeof fetch;
   const sent = await sendTelegramMessage('123', '<b>hi</b>', { replyMarkup: { inline_keyboard: [] } });
   assert.equal(sent, true);
-  assert.ok(captured.url && captured.url.endsWith('/sendMessage'));
-  assert.equal(captured.body.chat_id, '123');
-  assert.equal(captured.body.parse_mode, 'HTML');
-  assert.equal(captured.body.disable_web_page_preview, true);
-  assert.equal(captured.body.reply_markup.inline_keyboard.length, 0);
+  assert.ok(captured && captured.url.endsWith('/sendMessage'));
+  assert.equal(captured!.body.chat_id, '123');
+  assert.equal(captured!.body.parse_mode, 'HTML');
+  assert.equal(captured!.body.disable_web_page_preview, true);
+  assert.equal(captured!.body.reply_markup.inline_keyboard.length, 0);
 
   globalThis.fetch = (async () => { throw new Error('network down'); }) as typeof fetch;
   assert.equal(await sendTelegramMessage('123', 'x'), false);
