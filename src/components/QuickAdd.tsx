@@ -1,5 +1,6 @@
 'use client';
 
+import { createPortal } from 'react-dom';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
   addToCart,
@@ -41,9 +42,14 @@ export default function QuickAdd({ product }: { product: PublicProduct }) {
   const [error, setError] = useState('');
   const [added, setAdded] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const firstAvailableRef = useRef<HTMLButtonElement | null>(null);
   const addedTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -230,16 +236,17 @@ export default function QuickAdd({ product }: { product: PublicProduct }) {
         </button>
       )}
 
-      {open && anyPurchasable && (
-        <div className="qa-backdrop" onClick={() => setOpen(false)}>
-          <div
-            id={panelId}
-            className="qa-panel"
-            role="dialog"
-            aria-modal="true"
-            aria-label={`إضافة سريعة — ${product.name}`}
-            onClick={(event) => event.stopPropagation()}
-          >
+      {open && anyPurchasable && mounted &&
+        createPortal(
+          <div className="qa-backdrop" onClick={() => setOpen(false)}>
+            <div
+              id={panelId}
+              className="qa-panel"
+              role="dialog"
+              aria-modal="true"
+              aria-label={`إضافة سريعة — ${product.name}`}
+              onClick={(event) => event.stopPropagation()}
+            >
           {variants.length > 1 && (
             <div className="qa-row">
               <span className="qa-label">
@@ -340,7 +347,8 @@ export default function QuickAdd({ product }: { product: PublicProduct }) {
             </button>
           </div>
         </div>
-        </div>
+        </div>,
+        document.body,
       )}
 
       <SizeGuideDialog
