@@ -10,6 +10,7 @@ import {
 } from '../mobile/src/lib/linking';
 import { canSeeModule, canSeeTab, firstAllowedTab } from '../mobile/src/lib/navigation';
 import {
+  FULFILLMENT_STATUS_OPTIONS,
   buildOrderQuery,
   getOrderActions,
   statusOptionsFor,
@@ -156,9 +157,17 @@ async function main() {
   await check('statusOptionsFor keeps cancelled terminal and trims delivered', () => {
     assert.deepEqual(statusOptionsFor('CANCELLED'), ['CANCELLED']);
     const delivered = statusOptionsFor('DELIVERED');
-    assert.equal(delivered.includes('AWAITING_PAYMENT'), false);
-    assert.equal(delivered.includes('CANCELLED'), true);
-    assert.equal(statusOptionsFor('PLACED').length, 6);
+    assert.deepEqual(delivered, ['DELIVERED', 'RETURNED', 'REFUNDED']);
+    assert.deepEqual(statusOptionsFor('PLACED'), ['PLACED', 'CONFIRMED', 'CANCELLED']);
+    assert.deepEqual(FULFILLMENT_STATUS_OPTIONS, [
+      'UNFULFILLED',
+      'PROCESSING',
+      'READY',
+      'SHIPPED',
+      'OUT_FOR_DELIVERY',
+      'DELIVERED',
+      'RETURNED',
+    ]);
   });
 
   // ---- notification deep links --------------------------------------------

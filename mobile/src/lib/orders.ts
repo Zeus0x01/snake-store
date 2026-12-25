@@ -28,23 +28,58 @@ export const ORDER_STATUS_FILTERS: { value: string; label: string }[] = [
   { value: 'AWAITING_PAYMENT', label: 'بانتظار الدفع' },
   { value: 'PLACED', label: 'تم الطلب' },
   { value: 'CONFIRMED', label: 'مؤكد' },
+  { value: 'PROCESSING', label: 'قيد التجهيز' },
+  { value: 'READY_FOR_SHIPMENT', label: 'جاهز للشحن' },
   { value: 'SHIPPED', label: 'تم الشحن' },
+  { value: 'OUT_FOR_DELIVERY', label: 'خارج للتوصيل' },
   { value: 'DELIVERED', label: 'تم التوصيل' },
   { value: 'CANCELLED', label: 'ملغي' },
+  { value: 'RETURNED', label: 'مرتجع' },
+  { value: 'REFUNDED', label: 'مسترد' },
 ];
 
 export const ORDER_STATUS_OPTIONS = [
   'AWAITING_PAYMENT',
   'PLACED',
   'CONFIRMED',
+  'PROCESSING',
+  'READY_FOR_SHIPMENT',
   'SHIPPED',
+  'OUT_FOR_DELIVERY',
   'DELIVERED',
   'CANCELLED',
+  'RETURNED',
+  'REFUNDED',
 ] as const;
 
-export const PAYMENT_STATUS_OPTIONS = ['UNPAID', 'PAID', 'FAILED', 'REFUNDED'] as const;
+export const PAYMENT_STATUS_OPTIONS = ['UNPAID', 'PAID', 'FAILED', 'REJECTED', 'REFUNDED'] as const;
 
-export const FULFILLMENT_STATUS_OPTIONS = ['UNFULFILLED', 'PARTIALLY_FULFILLED', 'FULFILLED', 'SHIPPED', 'DELIVERED'] as const;
+// Must stay in sync with FULFILLMENT_STATUSES in src/lib/order-status.ts.
+export const FULFILLMENT_STATUS_OPTIONS = [
+  'UNFULFILLED',
+  'PROCESSING',
+  'READY',
+  'SHIPPED',
+  'OUT_FOR_DELIVERY',
+  'DELIVERED',
+  'RETURNED',
+] as const;
+
+// Must stay in sync with TRANSITIONS in src/lib/order-status.ts so the app never
+// offers a state the server will reject.
+const ORDER_TRANSITIONS: Record<string, string[]> = {
+  AWAITING_PAYMENT: ['PLACED', 'CONFIRMED', 'CANCELLED'],
+  PLACED: ['CONFIRMED', 'CANCELLED'],
+  CONFIRMED: ['PROCESSING', 'READY_FOR_SHIPMENT', 'SHIPPED', 'OUT_FOR_DELIVERY', 'CANCELLED'],
+  PROCESSING: ['READY_FOR_SHIPMENT', 'SHIPPED', 'OUT_FOR_DELIVERY', 'CANCELLED'],
+  READY_FOR_SHIPMENT: ['SHIPPED', 'OUT_FOR_DELIVERY', 'CANCELLED'],
+  SHIPPED: ['OUT_FOR_DELIVERY', 'DELIVERED', 'RETURNED'],
+  OUT_FOR_DELIVERY: ['DELIVERED', 'RETURNED'],
+  DELIVERED: ['RETURNED', 'REFUNDED'],
+  RETURNED: ['REFUNDED'],
+  CANCELLED: [],
+  REFUNDED: [],
+};
 
 export type OrderPermissions = {
   canEdit: boolean;
@@ -63,10 +98,11 @@ export function getOrderActions(permissions: string[], order: { status?: string 
   };
 }
 
-/** Filters the selectable next statuses so cancelled orders stay terminal in the UI. */
+/** Shows the current status plus the transitions the server actually allows. */
 export function statusOptionsFor(current: string | null | undefined): string[] {
   const status = (current || '').toUpperCase();
-  if (status === 'CANCELLED') return ['CANCELLED'];
-  if (status === 'DELIVERED') return ORDER_STATUS_OPTIONS.filter((s) => s !== 'AWAITING_PAYMENT' && s !== 'PLACED');
-  return [...ORDER_STATUS_OPTIONS];
+  const transitions = ORDER_TRANSITIONS[status];
+  if (!transitions) return [...ORDER_STATUS_OPTIONS];
+  if (!transitions.length) return [status];
+  return [status, ...transitions];
 }

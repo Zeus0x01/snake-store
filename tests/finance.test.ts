@@ -1,3 +1,4 @@
+import { requireIsolatedTestDatabase } from './helpers/isolated-db';
 import assert from 'node:assert/strict';
 import { Prisma, PrismaClient } from '@prisma/client';
 import {
@@ -34,6 +35,7 @@ function assertThrowsStatus(fn: () => Promise<unknown>, status: number) {
 }
 
 async function main() {
+  requireIsolatedTestDatabase();
   // ---------- Pure helpers ----------
   assert.equal(moneyText(roundMoney('1.005')), '1.01');
   assert.equal(parseMoneyInput('1,234.50', { max: '2000' })?.toFixed(2), '1234.50');

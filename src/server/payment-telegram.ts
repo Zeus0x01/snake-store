@@ -39,6 +39,8 @@ export type PaymentTelegramDeps = {
   getFile?: (fileId: string) => Promise<{ filePath: string; fileSize?: number | null } | null>;
   downloadFile?: (filePath: string) => Promise<Buffer | null>;
   notifyAdmin?: (text: string, orderId?: string) => Promise<void>;
+  /** Set false in tests to keep notifications in-app without external push delivery. */
+  pushNotifications?: boolean;
 };
 
 export type TelegramOcrSummary = {
@@ -77,6 +79,7 @@ type ResolvedDeps = {
   getFile: (fileId: string) => Promise<{ filePath: string; fileSize?: number | null } | null>;
   downloadFile: (filePath: string) => Promise<Buffer | null>;
   notifyAdmin: (text: string, orderId?: string) => Promise<void>;
+  pushNotifications: boolean;
 };
 
 const MAX_PROOF_BYTES = 4 * 1024 * 1024;
@@ -91,6 +94,7 @@ function resolveDeps(deps?: PaymentTelegramDeps): ResolvedDeps {
       deps?.downloadFile ??
       ((filePath: string) => downloadTelegramFile(filePath, { maxBytes: MAX_PROOF_BYTES })),
     notifyAdmin: deps?.notifyAdmin ?? notifyAdminTelegram,
+    pushNotifications: deps?.pushNotifications !== false,
   };
 }
 
@@ -536,7 +540,7 @@ async function applyOcrOutcome(input: ApplyOcrOutcomeInput): Promise<ApplyOcrOut
           url: `/admin/orders/${order.id}`,
           data: { orderId: order.id },
         },
-      });
+      }, { push: deps.pushNotifications });
       await dispatchAutomationTrigger(
         'PAYMENT_VERIFIED',
         `order.payment.verified:${order.id}`,
@@ -574,7 +578,7 @@ async function applyOcrOutcome(input: ApplyOcrOutcomeInput): Promise<ApplyOcrOut
       id: order.id,
       number: order.number,
       status: 'UNDER_VERIFICATION',
-    });
+    }, { push: deps.pushNotifications });
     const detail = ocrFailed
       ? 'تعذر قراءة الصورة'
       : evaluation.reasons.join(', ') || 'مراجعة مطلوبة';
@@ -731,6 +735,7 @@ async function handlePhotoEvent(
     {
       inAppBody: `استلمنا دفع ${order.customerName} عبر InstaPay بمبلغ ${order.total} EGP — إثبات: تيليجرام`,
       dedupeKey: `payment-submitted:${submission.id}`,
+      push: deps.pushNotifications,
     },
   );
 

@@ -1,3 +1,4 @@
+import { requireIsolatedTestDatabase } from './helpers/isolated-db';
 import assert from 'node:assert/strict';
 import { PrismaClient } from '@prisma/client';
 import {
@@ -30,6 +31,7 @@ const productSlug = `test-drop-product-${suffix}`;
 let originalCurrentIds: string[] = [];
 
 async function main() {
+  requireIsolatedTestDatabase();
   // Pure lifecycle matrix.
   const now = new Date('2026-12-22T12:00:00.000Z');
   const base = {

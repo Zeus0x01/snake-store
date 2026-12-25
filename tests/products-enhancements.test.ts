@@ -1,3 +1,4 @@
+import { requireIsolatedTestDatabase } from './helpers/isolated-db';
 import assert from 'node:assert/strict';
 import { PrismaClient } from '@prisma/client';
 import { toPublic } from '../src/lib/products';
@@ -21,6 +22,7 @@ import { bulkOrderUpdatePayload, canTransition } from '../src/lib/order-status';
 const prisma = new PrismaClient();
 
 async function main() {
+  requireIsolatedTestDatabase();
   // Effective price / per-size override exposure.
   const fakeProduct = {
     id: 'p1',
