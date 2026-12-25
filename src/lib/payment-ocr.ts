@@ -1,21 +1,10 @@
 export type PaymentReceiptReason =
-  | 'AMOUNT_MISSING'
-  | 'AMOUNT_MISMATCH'
-  | 'RECIPIENT_UNVERIFIED'
-  | 'DATE_MISSING'
-  | 'DATE_OUT_OF_RANGE';
+  | 'AMOUNT_MISSING' | 'AMOUNT_MISMATCH' | 'RECIPIENT_UNVERIFIED'
+  | 'DATE_MISSING' | 'DATE_OUT_OF_RANGE';
 
-export type PaymentReceiptChecks = {
-  amount: boolean;
-  recipient: boolean;
-  date: boolean;
-};
+export type PaymentReceiptChecks = { amount: boolean; recipient: boolean; date: boolean };
 
-export type PaymentReceiptExtraction = {
-  amount: number | null;
-  date: string | null;
-  reference: string | null;
-};
+export type PaymentReceiptExtraction = { amount: number | null; date: string | null; reference: string | null };
 
 export type PaymentReceiptEvaluation = {
   decision: 'AUTO_VERIFY' | 'NEEDS_REVIEW';
@@ -24,272 +13,180 @@ export type PaymentReceiptEvaluation = {
   reasons: PaymentReceiptReason[];
 };
 
-const CAIRO_TIME_ZONE = 'Africa/Cairo';
+const ARABIC_INDIC = '٠١٢٣٤٥٦٧٨٩';
+const EASTERN_ARABIC = '۰۱۲۳۴۵۶۷۸۹';
 
-/**
- * Normalize OCR output: Arabic-Indic digits to ASCII, Arabic decimal/thousands
- * separators, drop tatweel, collapse whitespace.
- */
 export function normalizeOcrText(raw: string): string {
-  return raw
-    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (digit) => {
-      const code = digit.charCodeAt(0);
-      const base = code >= 0x06f0 ? 0x06f0 : 0x0660;
-      return String(code - base);
-    })
-    .replace(/\u066B/g, '.')
-    .replace(/\u066C/g, ',')
-    .replace(/\u0640/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function normalizeRecipient(value: string): string {
-  return value
-    .toLowerCase()
-    .replace(/[\u064B-\u065F\u0670\u0640\u200B-\u200D\uFEFF]/g, '')
-    .replace(/[\u0623\u0625\u0622]/g, '\u0627')
-    .replace(/\u0649/g, '\u064A')
-    .replace(/\u0629/g, '\u0647')
-    .replace(/\s+/g, '');
-}
-
-const AMOUNT_LABEL_RE =
-  /(?:(?<![A-Za-z])(?:Amount|Total|Sent|Transferred)(?![A-Za-z])|\u0627\u0644\u0645\u0628\u0644\u063A(?:\s+\u0627\u0644\u0645\u062D\u0648\u0644)?|\u0642\u064A\u0645\u0629\s+\u0627\u0644\u062A\u062D\u0648\u064A\u0644|\u0645\u0628\u0644\u063A\s+\u0627\u0644\u062A\u062D\u0648\u064A\u0644|\u0627\u0644\u0645\u0628\u0644\u063A\s+\u0627\u0644\u0645\u062D\u0648\u0644)\s*[:\uFF1A\-]?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)/i;
-
-const DATE_LIKE_RE = /\b\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}\b/g;
-const TIME_TOKEN_RE = /\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:AM|PM|\u0635|\u0645))?/gi;
-
-function maskMatches(text: string, pattern: RegExp): string {
-  return text.replace(pattern, (matched) => ' '.repeat(matched.length));
-}
-
-/**
- * Mask dates, times, and reference ids so unlabeled-amount fallback never
- * mistakes their digits for money.
- */
-function maskNonAmountTokens(text: string): string {
-  let masked = maskMatches(text, new RegExp(DATE_RE.source, 'gi'));
-  masked = maskMatches(masked, TIME_TOKEN_RE);
-  masked = maskMatches(masked, DATE_LIKE_RE);
-  masked = maskMatches(masked, new RegExp(REFERENCE_RE.source, 'gi'));
-  return masked;
-}
-
-function extractAmount(text: string, orderTotal: number): number | null {
-  const labeled = AMOUNT_LABEL_RE.exec(text);
-  if (labeled) {
-    const value = Number(labeled[1].replace(/,/g, ''));
-    if (Number.isFinite(value)) return value;
+  let s = String(raw ?? '');
+  for (let i = 0; i < 10; i++) {
+    s = s.split(ARABIC_INDIC[i]).join(String(i));
+    s = s.split(EASTERN_ARABIC[i]).join(String(i));
   }
+  s = s.replace(/٫/g, '.').replace(/٬/g, ',');
+  s = s.replace(/ـ/g, '');
+  s = s.replace(/\s+/g, ' ').trim();
+  return s;
+}
 
-  const tokens: number[] = [];
-  const tokenRe = /[0-9][0-9,]*(?:\.[0-9]{1,2})?/g;
-  const fallbackText = maskNonAmountTokens(text);
-  let match: RegExpExecArray | null;
-  while ((match = tokenRe.exec(fallbackText)) !== null) {
-    const integerPart = match[0].split('.')[0].replace(/,/g, '');
-    if (integerPart.length === 0 || integerPart.length > 7) continue;
-    const value = Number(match[0].replace(/,/g, ''));
-    if (Number.isFinite(value)) tokens.push(value);
+function normalizeRecipientText(v: string): string {
+  let s = String(v ?? '').toLowerCase();
+  s = s.replace(/[\u064B-\u065F\u0670]/g, '');
+  s = s.replace(/ـ/g, '');
+  s = s.replace(/[\u200B-\u200D\uFEFF]/g, '');
+  s = s.replace(/\s+/g, '');
+  s = s.replace(/[أإآ]/g, 'ا');
+  s = s.replace(/ى/g, 'ي');
+  s = s.replace(/ة/g, 'ه');
+  return s;
+}
+
+// Cairo offset helpers
+function cairoOffsetMs(date: Date): number {
+  // returns offset in ms to add to UTC to get Cairo wall time? We compute by formatting.
+  const fmt = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+  const parts = fmt.formatToParts(date);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value || '0';
+  const y = Number(get('year'));
+  const mo = Number(get('month'));
+  const d = Number(get('day'));
+  const h = Number(get('hour'));
+  const mi = Number(get('minute'));
+  const se = Number(get('second'));
+  const cairoWall = Date.UTC(y, mo - 1, d, h, mi, se);
+  return cairoWall - date.getTime();
+}
+
+function cairoLocalToUtc(y: number, mo: number, d: number, h: number, mi: number, se: number = 0): Date {
+  // iterate offset
+  let utc = Date.UTC(y, mo - 1, d, h, mi, se);
+  for (let i = 0; i < 3; i++) {
+    const off = cairoOffsetMs(new Date(utc));
+    const newUtc = Date.UTC(y, mo - 1, d, h, mi, se) - off;
+    if (newUtc === utc) break;
+    utc = newUtc;
   }
-
-  if (tokens.length === 0) return null;
-  const exact = tokens.find((token) => Math.abs(token - orderTotal) <= 0.5);
-  if (exact !== undefined) return exact;
-  if (tokens.length === 1) return tokens[0];
-  return Math.max(...tokens);
-}
-
-function checkRecipient(
-  text: string,
-  instapayHandle: string | null | undefined,
-  recipientName: string | null | undefined,
-): boolean {
-  const haystack = normalizeRecipient(text);
-  const handle = normalizeRecipient(instapayHandle ?? '');
-  if (handle.length > 0 && haystack.includes(handle)) return true;
-  const name = normalizeRecipient(recipientName ?? '');
-  if (name.length > 0 && haystack.includes(name)) return true;
-  return false;
-}
-
-const REFERENCE_RE =
-  /(?:\u0631\u0642\u0645\s+\u0627\u0644\u0639\u0645\u0644\u064A\u0629|\u0631\u0642\u0645\s+\u0627\u0644\u062A\u062D\u0648\u064A\u0644|\u0627\u0644\u0645\u0631\u062C\u0639|Reference|Ref|Transaction\s+ID|Transaction)\s*[:\uFF1A#\-]?\s*([A-Za-z0-9][A-Za-z0-9-]{3,39})/i;
-
-function extractReference(text: string): string | null {
-  const match = REFERENCE_RE.exec(text);
-  return match ? match[1] : null;
-}
-
-const cairoFormatter = new Intl.DateTimeFormat('en-CA', {
-  timeZone: CAIRO_TIME_ZONE,
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  hourCycle: 'h23',
-});
-
-type CairoParts = {
-  year: number;
-  month: number;
-  day: number;
-  hour: number;
-  minute: number;
-  second: number;
-};
-
-function cairoParts(date: Date): CairoParts {
-  const parts: Record<string, number> = {};
-  for (const part of cairoFormatter.formatToParts(date)) {
-    if (part.type !== 'literal') parts[part.type] = Number(part.value);
-  }
-  return {
-    year: parts.year,
-    month: parts.month,
-    day: parts.day,
-    hour: parts.hour === 24 ? 0 : parts.hour,
-    minute: parts.minute,
-    second: parts.second,
-  };
-}
-
-function pad2(value: number): string {
-  return String(value).padStart(2, '0');
+  return new Date(utc);
 }
 
 function cairoDayString(date: Date): string {
-  const parts = cairoParts(date);
-  return `${parts.year}-${pad2(parts.month)}-${pad2(parts.day)}`;
+  const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' });
+  return fmt.format(date); // YYYY-MM-DD
 }
 
-function wallDayString(year: number, month: number, day: number): string {
-  return `${year}-${pad2(month)}-${pad2(day)}`;
+function validDateParts(y: number, mo: number, d: number, h?: number, mi?: number): boolean {
+  if (mo < 1 || mo > 12) return false;
+  if (d < 1 || d > 31) return false;
+  if (h !== undefined && (h < 0 || h > 23)) return false;
+  if (mi !== undefined && (mi < 0 || mi > 59)) return false;
+  // calendar validity
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return false;
+  return true;
 }
 
-function cairoOffsetMs(utcMs: number): number {
-  const parts = cairoParts(new Date(utcMs));
-  const asUtc = Date.UTC(
-    parts.year,
-    parts.month - 1,
-    parts.day,
-    parts.hour,
-    parts.minute,
-    parts.second,
-  );
-  return asUtc - utcMs;
-}
+type ParsedDate = { token: string; utc: Date; hasTime: boolean };
 
-function cairoLocalToUtc(
-  year: number,
-  month: number,
-  day: number,
-  hour: number,
-  minute: number,
-): Date {
-  const target = Date.UTC(year, month - 1, day, hour, minute, 0);
-  let utcMs = target - cairoOffsetMs(target);
-  utcMs = target - cairoOffsetMs(utcMs);
-  return new Date(utcMs);
-}
-
-function daysInMonth(year: number, month: number): number {
-  return new Date(Date.UTC(year, month, 0)).getUTCDate();
-}
-
-const DATE_RE =
-  /(?:(\d{1,2})[/.-](\d{1,2})[/.-](20\d{2})|(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2}))(?:\s*(?:T|\u0627\u0644\u0633\u0627\u0639\u0629)?\s*(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM|\u0635|\u0645)?)?/gi;
-
-type DateEvaluation = {
-  parsed: boolean;
-  matched: boolean;
-  token: string | null;
-};
-
-function evaluateDate(text: string, orderCreatedAt: Date, now: Date): DateEvaluation {
-  const lowerBound = orderCreatedAt.getTime() - 15 * 60 * 1000;
-  const upperBound = now.getTime() + 10 * 60 * 1000;
-  const startDay = cairoDayString(orderCreatedAt);
-  const endDay = cairoDayString(now);
-
-  const re = new RegExp(DATE_RE.source, 'gi');
-  let firstValidToken: string | null = null;
-  let match: RegExpExecArray | null;
-
-  while ((match = re.exec(text)) !== null) {
-    const token = match[0].trim();
-    const readings: Array<{ year: number; month: number; day: number }> = [];
-
-    if (match[3] !== undefined) {
-      const year = Number(match[3]);
-      const first = Number(match[1]);
-      const second = Number(match[2]);
-      readings.push({ year, month: second, day: first });
-      readings.push({ year, month: first, day: second });
-    } else if (match[6] !== undefined) {
-      readings.push({ year: Number(match[4]), month: Number(match[5]), day: Number(match[6]) });
+function parseDates(text: string): ParsedDate[] {
+  const results: ParsedDate[] = [];
+  // ISO: 2026-12-24 or 2026/12/24 or 2026.12.24
+  const isoRe = /\b(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})\b/g;
+  let m: RegExpExecArray | null;
+  while ((m = isoRe.exec(text)) !== null) {
+    const y = Number(m[1]); const mo = Number(m[2]); const d = Number(m[3]);
+    if (!validDateParts(y, mo, d)) continue;
+    // look for time immediately after
+    const after = text.slice(m.index + m[0].length);
+    const timeMatch = after.match(/^\s*(?:T|الساعة)?\s*(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM|ص|م)?/i);
+    let h: number | undefined; let mi: number | undefined; let hasTime = false;
+    let token = m[0];
+    if (timeMatch) {
+      h = Number(timeMatch[1]); mi = Number(timeMatch[2]);
+      const ampm = (timeMatch[3] || '').toLowerCase();
+      if (ampm === 'pm' || ampm === 'م') { if (h < 12) h += 12; }
+      if (ampm === 'am' || ampm === 'ص') { if (h === 12) h = 0; }
+      if (h > 23 || (mi ?? 0) > 59) { h = undefined; mi = undefined; }
+      else { hasTime = true; token = m[0] + timeMatch[0]; }
     }
-
-    const validReadings = readings.filter(
-      (reading, index, all) =>
-        reading.month >= 1 &&
-        reading.month <= 12 &&
-        reading.day >= 1 &&
-        reading.day <= daysInMonth(reading.year, reading.month) &&
-        all.findIndex(
-          (other) =>
-            other.year === reading.year &&
-            other.month === reading.month &&
-            other.day === reading.day,
-        ) === index,
-    );
-    if (validReadings.length === 0) continue;
-
-    const hasTime = match[7] !== undefined && match[8] !== undefined;
-    let hour = 0;
-    let minute = 0;
-    if (hasTime) {
-      hour = Number(match[7]);
-      minute = Number(match[8]);
-      const meridiem = match[9];
-      if (meridiem) {
-        const upper = meridiem.toUpperCase();
-        if (upper === 'AM' || upper === '\u0635') {
-          if (hour === 12) hour = 0;
-        } else if (upper === 'PM' || upper === '\u0645') {
-          if (hour < 12) hour += 12;
-        }
-      }
-      if (hour > 23 || minute > 59) continue;
+    if (h === undefined) {
+      const utc = cairoLocalToUtc(y, mo, d, 0, 0, 0);
+      // date-only: we still create a utc midnight placeholder? We'll handle separately by hasTime false.
+      results.push({ token, utc, hasTime: false });
+    } else {
+      const utc = cairoLocalToUtc(y, mo, d, h, mi ?? 0, 0);
+      results.push({ token, utc, hasTime: true });
     }
+  }
 
-    if (firstValidToken === null) firstValidToken = token;
-
-    for (const reading of validReadings) {
-      if (hasTime) {
-        const instant = cairoLocalToUtc(
-          reading.year,
-          reading.month,
-          reading.day,
-          hour,
-          minute,
-        ).getTime();
-        if (instant >= lowerBound && instant <= upperBound) {
-          return { parsed: true, matched: true, token };
-        }
+  // DMY: dd/mm/yyyy etc
+  const dmyRe = /\b(\d{1,2})[/.-](\d{1,2})[/.-](20\d{2})\b/g;
+  while ((m = dmyRe.exec(text)) !== null) {
+    const a = Number(m[1]); const b = Number(m[2]); const y = Number(m[3]);
+    const after = text.slice(m.index + m[0].length);
+    const timeMatch = after.match(/^\s*(?:T|الساعة)?\s*(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM|ص|م)?/i);
+    let h: number | undefined; let mi: number | undefined; let hasTime = false;
+    let token = m[0];
+    if (timeMatch) {
+      h = Number(timeMatch[1]); mi = Number(timeMatch[2]);
+      const ampm = (timeMatch[3] || '').toLowerCase();
+      if (ampm === 'pm' || ampm === 'م') { if (h < 12) h += 12; }
+      if (ampm === 'am' || ampm === 'ص') { if (h === 12) h = 0; }
+      if (h > 23 || (mi ?? 0) > 59) { h = undefined; mi = undefined; }
+      else { hasTime = true; token = m[0] + timeMatch[0]; }
+    }
+    // try dd/mm and mm/dd
+    const candidates: { mo: number; d: number }[] = [];
+    if (validDateParts(y, b, a)) candidates.push({ mo: b, d: a }); // dd=a, mm=b
+    if (a !== b && validDateParts(y, a, b)) candidates.push({ mo: a, d: b }); // mm=a, dd=b
+    if (candidates.length === 0) {
+      // maybe a/b as mo/d already? try a as month
+      if (validDateParts(y, a, b)) candidates.push({ mo: a, d: b });
+    }
+    for (const c of candidates) {
+      if (h === undefined) {
+        results.push({ token, utc: cairoLocalToUtc(y, c.mo, c.d, 0, 0, 0), hasTime: false });
       } else {
-        const day = wallDayString(reading.year, reading.month, reading.day);
-        if (day >= startDay && day <= endDay) {
-          return { parsed: true, matched: true, token };
-        }
+        results.push({ token, utc: cairoLocalToUtc(y, c.mo, c.d, h, mi ?? 0, 0), hasTime: true });
       }
     }
   }
 
-  return { parsed: firstValidToken !== null, matched: false, token: firstValidToken };
+  return results;
+}
+
+function extractAmount(text: string, orderTotal: number): number | null {
+  const labelRe = /(?:المبلغ(?:\s+المحول)?|قيمة\s+التحويل|مبلغ\s+التحويل|المبلغ\s+المحول|Amount|Total|Sent|Transferred)\s*[:：\-]?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)/gi;
+  let m: RegExpExecArray | null;
+  const labeled: number[] = [];
+  while ((m = labelRe.exec(text)) !== null) {
+    const raw = m[1].replace(/,/g, '');
+    const n = parseFloat(raw);
+    if (!Number.isNaN(n)) { labeled.push(n); }
+  }
+  if (labeled.length) return labeled[0];
+
+  // fallback: numeric tokens
+  const tokenRe = /\b\d[\d,]*(?:\.\d{1,2})?\b/g;
+  const tokens: number[] = [];
+  let tm: RegExpExecArray | null;
+  while ((tm = tokenRe.exec(text)) !== null) {
+    const raw = tm[0].replace(/,/g, '');
+    if (raw.replace(/\./g, '').length > 7) continue;
+    const n = parseFloat(raw);
+    if (!Number.isNaN(n)) tokens.push(n);
+  }
+  if (tokens.length === 0) return null;
+  // if one equals orderTotal
+  const match = tokens.find((t) => Math.abs(t - orderTotal) <= 0.5);
+  if (match !== undefined && tokens.filter((t) => Math.abs(t - orderTotal) <= 0.5).length === 1) return match;
+  if (tokens.length === 1) return tokens[0];
+  // largest
+  return Math.max(...tokens);
+}
+
+function extractReference(text: string): string | null {
+  const re = /(?:رقم\s+العملية|رقم\s+التحويل|المرجع|Reference|Ref|Transaction\s+ID|Transaction)\s*[:：#\-]?\s*([A-Za-z0-9][A-Za-z0-9-]{3,39})/i;
+  const m = text.match(re);
+  return m ? m[1] : null;
 }
 
 export function evaluatePaymentReceipt(input: {
@@ -300,34 +197,85 @@ export function evaluatePaymentReceipt(input: {
   instapayHandle?: string | null;
   recipientName?: string | null;
 }): PaymentReceiptEvaluation {
-  const { text: rawText, orderTotal, orderCreatedAt } = input;
   const now = input.now ?? new Date();
-  const text = normalizeOcrText(rawText);
+  const text = normalizeOcrText(input.text || '');
+  const orderTotal = input.orderTotal;
+  const orderCreatedAt = input.orderCreatedAt;
 
+  // amount
   const amount = extractAmount(text, orderTotal);
   const amountCheck = amount !== null && Math.abs(amount - orderTotal) <= 0.5;
-  const recipientCheck = checkRecipient(text, input.instapayHandle, input.recipientName);
-  const dateResult = evaluateDate(text, orderCreatedAt, now);
-  const dateCheck = dateResult.matched;
+
+  // recipient
+  const normText = normalizeRecipientText(text);
+  let recipientCheck = false;
+  const handle = (input.instapayHandle || '').trim();
+  const name = (input.recipientName || '').trim();
+  if (handle) {
+    if (normText.includes(normalizeRecipientText(handle))) recipientCheck = true;
+  }
+  if (name) {
+    if (normText.includes(normalizeRecipientText(name))) recipientCheck = true;
+  }
+  if (!handle && !name) recipientCheck = false;
+
+  // date
+  const parsedDates = parseDates(text);
+  let dateCheck = false;
+  let dateToken: string | null = null;
+  if (parsedDates.length === 0) {
+    // DATE_MISSING
+  } else {
+    // try each
+    for (const pd of parsedDates) {
+      if (pd.hasTime) {
+        const min = new Date(orderCreatedAt.getTime() - 15 * 60 * 1000);
+        const max = new Date(now.getTime() + 10 * 60 * 1000);
+        if (pd.utc.getTime() >= min.getTime() && pd.utc.getTime() <= max.getTime()) {
+          dateCheck = true; dateToken = pd.token; break;
+        }
+      } else {
+        // date-only: Cairo calendar day between order day and now day
+        const orderDay = cairoDayString(orderCreatedAt);
+        const nowDay = cairoDayString(now);
+        const pdDay = cairoDayString(pd.utc);
+        if (pdDay >= orderDay && pdDay <= nowDay) {
+          dateCheck = true; dateToken = pd.token; break;
+        }
+      }
+    }
+    if (!dateCheck) {
+      // maybe no token? date missing if no valid parse? We'll set token null
+      dateToken = null;
+    }
+  }
+  // if no parsed dates at all -> dateToken null
+  if (parsedDates.length === 0) dateToken = null;
+
   const reference = extractReference(text);
 
   const reasons: PaymentReceiptReason[] = [];
   if (amount === null) reasons.push('AMOUNT_MISSING');
   else if (!amountCheck) reasons.push('AMOUNT_MISMATCH');
   if (!recipientCheck) reasons.push('RECIPIENT_UNVERIFIED');
-  if (!dateResult.parsed) reasons.push('DATE_MISSING');
+  if (parsedDates.length === 0) reasons.push('DATE_MISSING');
   else if (!dateCheck) reasons.push('DATE_OUT_OF_RANGE');
 
-  const checks: PaymentReceiptChecks = {
-    amount: amountCheck,
-    recipient: recipientCheck,
-    date: dateCheck,
-  };
+  // order reasons: amount, recipient, date
+  const ordered: PaymentReceiptReason[] = [];
+  if (amount === null || !amountCheck) {
+    if (amount === null) ordered.push('AMOUNT_MISSING'); else ordered.push('AMOUNT_MISMATCH');
+  }
+  if (!recipientCheck) ordered.push('RECIPIENT_UNVERIFIED');
+  if (parsedDates.length === 0) ordered.push('DATE_MISSING');
+  else if (!dateCheck) ordered.push('DATE_OUT_OF_RANGE');
+
+  const decision = (amountCheck && recipientCheck && dateCheck) ? 'AUTO_VERIFY' : 'NEEDS_REVIEW';
 
   return {
-    decision: amountCheck && recipientCheck && dateCheck ? 'AUTO_VERIFY' : 'NEEDS_REVIEW',
-    checks,
-    extracted: { amount, date: dateResult.token, reference },
-    reasons,
+    decision,
+    checks: { amount: amountCheck, recipient: recipientCheck, date: dateCheck },
+    extracted: { amount, date: dateToken, reference },
+    reasons: ordered,
   };
 }
