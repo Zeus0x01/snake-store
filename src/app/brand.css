@@ -4670,9 +4670,6 @@
   padding-top: 12px;
   border-top: 1px solid var(--snk-line);
 }
-.home-piece-name {
-  min-height: 74px;
-}
 .home-piece-buy {
   display: flex;
   align-items: center;
@@ -4831,9 +4828,6 @@
   .shop-piece-copy,
   .pdp-rail-copy {
     padding-top: 10px;
-  }
-  .home-piece-name {
-    min-height: 68px;
   }
   .home-piece-actions,
   .shop-piece-actions {
