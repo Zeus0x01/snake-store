@@ -83,10 +83,6 @@ export default function ShopList({ products }: { products: PublicProduct[] }) {
                     : 'CURRENTLY UNAVAILABLE'}
               </p>
 
-              <p className="shop-piece-blurb" lang="ar" dir="rtl">
-                {p.blurb}
-              </p>
-
               <Link className="shop-piece-color-hint" href={`/product/${p.slug}`} lang="ar">
                 {p.variants.length > 1
                   ? 'فيه ألوان تانية — دوس هنا'
