@@ -30,10 +30,6 @@ export default function ShopList({ products }: { products: PublicProduct[] }) {
               <h2>
                 <Link href={`/product/${p.slug}`}>{p.name}</Link>
               </h2>
-              <p className="shop-piece-sub" lang="ar" dir="rtl">
-                {p.sub}
-              </p>
-
               <div className="shop-piece-buy">
                 <span className="shop-piece-price">{priced ? egp(p.price) : 'السعر قريبًا'}</span>
                 <div className="shop-piece-colors" aria-label="اللون">

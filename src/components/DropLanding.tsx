@@ -146,7 +146,6 @@ export default function DropLanding({
                     </div>
                     <div className="drop-product-copy">
                       <b>{p.name}</b>
-                      <span>{p.sub}</span>
                       <span>
                         {soldOut
                           ? 'نفدت الكمية'

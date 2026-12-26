@@ -228,9 +228,6 @@ export default function Home({
                   <h2>
                     <Link href={`/product/${p.slug}`}>{p.name}</Link>
                   </h2>
-                  <p lang="ar" dir="rtl">
-                    {p.sub}
-                  </p>
                 </div>
                 <div className="home-piece-buy">
                   <span className="home-piece-price">{priceLabel(p.price)}</span>
